@@ -1,126 +1,10 @@
-import { controlHelp } from './control-help';
-/** Shared property rows and report tables stay inside shell-owned bounds. */
-import { dimension, dimensionSummary, readDimension, writeDimension } from './dimensions';
-import type { PropertyRow } from './types';
-import { element } from './ui';
-import { schematicFonts } from './schematic-font-properties';
-import { appearanceControl } from './appearance-controls';
-import type { Shell } from './shell';
-import { textEditor, applyTextKey } from './text';
-export function renderProperties(
-  shell: Shell,
-  rows: PropertyRow[],
-  count: number,
-  edit: (key: string, value: string) => Promise<void>,
-  editFonts: (changes: Record<string, string | null>) => Promise<void>,
-) {
-  const scroll = shell.inspector.scrollTop;
-  shell.inspector.replaceChildren();
-  shell.inspectorCount.textContent = count ? `${count} SELECTED` : 'NO SELECTION';
-  if (!count) {
-    const note = element('div', 'inspector-empty');
-    note.append(
-      element('strong', '', 'Inspect your design'),
-      element(
-        'p',
-        '',
-        'Select an object in the drawing or project tree. Shift-select to inspect and edit shared properties.',
-      ),
-    );
-    shell.inspector.append(note);
-    return;
-  }
-  const summary = dimensionSummary(
-    [],
-    `${rows.length} properties · lengths in`,
-    'inspector-summary',
-  );
-  shell.inspector.append(summary);
-  const fonts = schematicFonts(rows, editFonts);
-  if (fonts) shell.inspector.append(fonts.root);
-  for (const row of rows) {
-    if (fonts?.keys.includes(row.key)) continue;
-    const group = element('div', 'property-row');
-    group.dataset.property = row.key;
-    const label = element('label', 'property-label', row.label);
-    label.title = `${row.label}\n${row.applicable} applicable · ${row.unsupported} unsupported · ${row.restricted} restricted${row.origin ? '\nSource: ' + row.origin : ''}`;
-    if (row.applicable < count)
-      label.append(element('span', 'property-count', `${row.applicable}/${count}`));
-    if (row.editable) {
-      const multiline = row.kind === 'text';
-      const input = multiline
-        ? textEditor('property-input property-text')
-        : element('input', 'property-input');
-      if (input instanceof HTMLInputElement) input.type = 'text';
-      input.value = row.value ?? '';
-      input.placeholder = row.mixed ? 'Mixed' : '';
-      input.id = `property-${row.key}`;
-      input.dataset.original = input.value;
-      input.setAttribute('aria-label', row.label);
-      label.htmlFor = input.id;
-      if (row.kind === 'length') {
-        dimension(input);
-        input.dataset.original = input.value;
-      }
-      input.title = [
-        row.origin,
-        multiline
-          ? 'Enter inserts a line break; Ctrl/Cmd+Enter applies; Escape reverts'
-          : 'Press Enter to apply; Escape to revert',
-      ]
-        .filter(Boolean)
-        .join('\n');
-      input.addEventListener('keydown', (raw) => {
-        const event = raw as KeyboardEvent;
-        if (event.isComposing) return;
-        if (multiline ? applyTextKey(event) : event.key === 'Enter') {
-          event.preventDefault();
-          event.stopPropagation();
-          void edit(row.key, readDimension(input));
-        }
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          writeDimension(input, row.value ?? '');
-          input.dispatchEvent(new Event('input'));
-          input.blur();
-        }
-      });
-      const editor = element('div', 'property-editor');
-      editor.append(
-        row.kind === 'colour'
-          ? appearanceControl(input, 'colour', () => {
-              void edit(row.key, readDimension(input));
-            })
-          : input,
-      );
-      if (multiline) {
-        const apply = element('button', 'plain property-apply', 'Apply');
-        apply.setAttribute('aria-label', `Apply ${row.label}`);
-        apply.addEventListener('click', () => void edit(row.key, readDimension(input)));
-        editor.append(apply);
-      }
-      group.append(label, editor);
-    } else {
-      const value = element(
-        'div',
-        `property-value${row.kind === 'text' ? ' property-text-value' : ''}`,
-        row.display,
-      );
-      value.title = `${row.display}\n${row.reason}`;
-      value.setAttribute('aria-label', `${row.label}: ${row.display}`);
-      group.append(label, value);
-    }
-    shell.inspector.append(group);
-  }
-  for (const control of shell.inspector.querySelectorAll<HTMLElement>('input,textarea,select')) {
-    controlHelp(
-      control,
-      'Text: Enter adds a line; Ctrl/Cmd+Enter or Apply commits one edit. Other fields use Enter.',
-    );
-  }
-  shell.inspector.scrollTop = scroll;
-}
+/** Electrical report tables stay inside shell-owned bounds. */
+import type { DiagnosticsRow, Target } from './bridge/types';
+import type { Shell } from './workspace/shell';
+import { element } from './shared/controls/ui';
 export function renderReport(shell: Shell, rows: string[][]) {
+  shell.reportPane.dataset.report = 'connections';
+  shell.reportTitle.textContent = 'Connection table';
   shell.reportBody.replaceChildren();
   const table = element('table');
   for (const [index, row] of rows.entries()) {
@@ -133,5 +17,85 @@ export function renderReport(shell: Shell, rows: string[][]) {
     table.append(tr);
   }
   shell.reportBody.append(table);
+  shell.reportPane.hidden = false;
+}
+
+/** Each link retains typed identities and the original revision, including unplaced objects. */
+export function renderDiagnostics(
+  shell: Shell,
+  report: DiagnosticsRow,
+  locate: (target: Target, sheet: string | null, revision: DiagnosticsRow['revision']) => void,
+  refreshAction: () => void,
+  review: (
+    action: 'drawing.conductor.termination' | 'project.cables.edit',
+    target: Target,
+    revision: DiagnosticsRow['revision'],
+  ) => void,
+) {
+  shell.reportPane.dataset.report = 'diagnostics';
+  shell.reportTitle.textContent = 'Project diagnostics';
+  const note = element(
+    'p',
+    'inspector-note',
+    'Draft information · free ends, unconnected terminals and empty cables are valid unfinished or spare content.',
+  );
+  const refresh = element('button', 'plain', 'Refresh diagnostics');
+  refresh.dataset.action = 'reports.diagnostics';
+  refresh.addEventListener('click', refreshAction);
+  const table = element('table');
+  for (const draft of report.drafts) {
+    const row = element('tr');
+    row.dataset.diagnostic = `${draft.target.kind}:${draft.target.id}`;
+    row.dataset.diagnosticKind = draft.kind;
+    row.append(element('td', '', `Draft · ${draft.message}`));
+    const links = element('td');
+    for (const location of draft.locations) {
+      const button = element('button', 'plain', `Locate on ${location.label}`);
+      button.addEventListener('click', () =>
+        locate(location.target, location.sheet, report.revision),
+      );
+      links.append(button);
+    }
+    const inspect = element(
+      'button',
+      'plain',
+      draft.locations.length ? 'Inspect electrical object' : 'Inspect · no sheet placement',
+    );
+    inspect.addEventListener('click', () => locate(draft.target, null, report.revision));
+    links.append(inspect);
+    if (draft.target.kind === 'conductor') {
+      const endpoints = element('button', 'plain', 'Review wire endpoints');
+      endpoints.dataset.diagnosticAction = 'drawing.conductor.termination';
+      endpoints.addEventListener('click', () =>
+        review('drawing.conductor.termination', draft.target, report.revision),
+      );
+      links.append(endpoints);
+    }
+    if (draft.cable) {
+      const target = draft.cable;
+      const cable = element('button', 'plain', 'Review cable');
+      cable.dataset.diagnosticAction = 'project.cables.edit';
+      cable.addEventListener('click', () => review('project.cables.edit', target, report.revision));
+      links.append(cable);
+    }
+    row.append(links);
+    table.append(row);
+  }
+  shell.reportBody.replaceChildren(
+    note,
+    element(
+      'p',
+      'inspector-note',
+      `${report.counts.unconnected_terminals} unconnected terminal(s) · ${report.counts.free_ends} free end(s), including ${report.counts.unterminated_conductors} conductor(s) with both ends free · ${report.counts.empty_cables} empty cable(s).`,
+    ),
+    refresh,
+    report.drafts.length
+      ? table
+      : element(
+          'p',
+          'inspector-note',
+          'No unconnected terminals, free conductor ends or empty cables.',
+        ),
+  );
   shell.reportPane.hidden = false;
 }

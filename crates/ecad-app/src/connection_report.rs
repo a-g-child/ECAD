@@ -15,6 +15,8 @@ pub struct ConnectionReport {
     terminals: BTreeMap<TerminalId, ConnectionTerminal>,
     conductors: BTreeMap<ConductorId, ConnectionConductor>,
     cables: BTreeMap<CableId, ConnectionCable>,
+    terminal_bridges: BTreeMap<TerminalBridgeId, ConnectionTerminalBridge>,
+    internal_links: BTreeMap<(DeviceId, InternalLinkId), ConnectionInternalLink>,
 }
 impl ConnectionReport {
     /// Capture current electrical values, including all spare ends and unconnected terminals.
@@ -23,6 +25,20 @@ impl ConnectionReport {
     pub fn from_session(session: &Session) -> Self {
         let project = session.project();
         let mut report = Self {
+            internal_links: BTreeMap::new(),
+            terminal_bridges: project
+                .terminal_bridges()
+                .map(|b| {
+                    (
+                        b.id(),
+                        ConnectionTerminalBridge {
+                            id: b.id(),
+                            subsystem: b.subsystem(),
+                            terminals: b.terminals().collect(),
+                        },
+                    )
+                })
+                .collect(),
             project: project.id(),
             revision: session.revision(),
             subsystems: project
@@ -47,6 +63,7 @@ impl ConnectionReport {
                     (
                         c.id(),
                         ConnectionCable {
+                            structure: c.structure().into(),
                             id: c.id(),
                             designation: c.designation().into(),
                             endpoints: [c.endpoint(End::A), c.endpoint(End::B)],
@@ -57,9 +74,20 @@ impl ConnectionReport {
                 .collect(),
         };
         for device in project.devices() {
+            for link in device.internal_links() {
+                report.internal_links.insert(
+                    (device.id(), link.id()),
+                    ConnectionInternalLink {
+                        device: device.id(),
+                        id: link.id(),
+                        terminals: link.terminals().collect(),
+                    },
+                );
+            }
             report.devices.insert(
                 device.id(),
                 ConnectionDevice {
+                    kind: device.kind(),
                     id: device.id(),
                     designation: device.designation().into(),
                     subsystem: device.subsystem(),
@@ -83,6 +111,8 @@ impl ConnectionReport {
                 conductor.id(),
                 ConnectionConductor {
                     id: conductor.id(),
+                    physical: conductor.physical().clone(),
+                    wire_number: project.wire_number(conductor.id()).map(str::to_owned),
                     endpoints: [conductor.endpoint(End::A), conductor.endpoint(End::B)],
                     cable: project.conductor_cable(conductor.id()),
                 },
@@ -102,6 +132,26 @@ impl ConnectionReport {
             }
         }
         report
+    }
+    /// Iterate actual installed bridges, without expanding physical wire rows.
+    pub fn terminal_bridges(&self) -> impl ExactSizeIterator<Item = &ConnectionTerminalBridge> {
+        self.terminal_bridges.values()
+    }
+    /// Inspect one real bridge occurrence.
+    pub fn terminal_bridge(&self, id: TerminalBridgeId) -> Option<&ConnectionTerminalBridge> {
+        self.terminal_bridges.get(&id)
+    }
+    /// Iterate explicit fixed links by owning device then local identity.
+    pub fn internal_links(&self) -> impl ExactSizeIterator<Item = &ConnectionInternalLink> {
+        self.internal_links.values()
+    }
+    /// Inspect a device-scoped link without resolving by labels.
+    pub fn internal_link(
+        &self,
+        device: DeviceId,
+        id: InternalLinkId,
+    ) -> Option<&ConnectionInternalLink> {
+        self.internal_links.get(&(device, id))
     }
     /// Persistent lineage, independent of file locations or session epochs.
     pub fn project_id(&self) -> ProjectId {

@@ -480,3 +480,102 @@ fn one_anchor_at_both_route_ends_keeps_a_single_indexed_route_and_exact_loop_und
     session.undo(session.revision()).unwrap();
     assert_eq!(session.project(), &before);
 }
+
+#[test]
+fn waypoint_handles_preserve_neighbors_electrical_state_and_exact_history_offline() {
+    let mut session = setup();
+    run(
+        &mut session,
+        RouteCommand::Edit {
+            route: route(1),
+            edit: RouteEdit::MoveSegment {
+                index: 0,
+                coordinate_um: 4000,
+            },
+        },
+    );
+    let before = session.project().clone();
+    let original = before.drawing().route(route(1)).unwrap();
+    let preview =
+        ecad_app::preview_route_waypoint(&session, route(1), 1, point(-2000, 6000)).unwrap();
+    assert_eq!(session.project(), &before);
+    let changed = preview.route();
+    assert_eq!(
+        changed.points,
+        [
+            point(0, 0),
+            point(0, 6000),
+            point(-2000, 6000),
+            point(10000, 6000),
+            point(10000, 0)
+        ]
+    );
+    assert_eq!(changed.anchors, original.anchors);
+    assert_eq!(changed.conductor, original.conductor);
+    assert_eq!(changed.appearance, original.appearance);
+    run(&mut session, RouteCommand::Replace(changed.clone()));
+    let after = session.project().clone();
+    assert_eq!(
+        decode_project(&encode_project(&after).unwrap()).unwrap(),
+        after
+    );
+    session.undo(session.revision()).unwrap();
+    assert_eq!(session.project(), &before);
+    // A waypoint no-op preserves redo, including explicit collinear waypoints.
+    let noop = ecad_app::preview_route_waypoint(&session, route(1), 1, original.points[1]).unwrap();
+    run(&mut session, RouteCommand::Replace(noop.route().clone()));
+    session.redo(session.revision()).unwrap();
+    assert_eq!(session.project(), &after);
+    let captured = session.project().clone();
+    for index in [
+        0,
+        session
+            .project()
+            .drawing()
+            .route(route(1))
+            .unwrap()
+            .points
+            .len()
+            - 1,
+        usize::MAX,
+    ] {
+        assert!(ecad_app::preview_route_waypoint(&session, route(1), index, point(4, 5)).is_err());
+    }
+    assert_eq!(session.project(), &captured);
+}
+
+#[test]
+fn segment_return_and_removal_simplify_without_rewiring_and_restore_exact_history() {
+    let mut session = setup();
+    let original = session.project().clone();
+    run(
+        &mut session,
+        RouteCommand::Edit {
+            route: route(1),
+            edit: RouteEdit::MoveSegment {
+                index: 0,
+                coordinate_um: 4000,
+            },
+        },
+    );
+    let lifted = session.project().clone();
+    let preview = ecad_app::preview_route_segment(&session, route(1), 1, 0).unwrap();
+    assert_eq!(preview.route().points, [point(0, 0), point(10000, 0)]);
+    run(&mut session, RouteCommand::Replace(preview.route().clone()));
+    assert_eq!(session.project(), &original);
+    session.undo(session.revision()).unwrap();
+    assert_eq!(session.project(), &lifted);
+    let preview = ecad_app::preview_remove_route_segment(&session, route(1), 1).unwrap();
+    assert_eq!(preview.route().points, [point(0, 0), point(10000, 0)]);
+    run(&mut session, RouteCommand::Replace(preview.route().clone()));
+    assert_eq!(session.project(), &original);
+    session.undo(session.revision()).unwrap();
+    assert_eq!(session.project(), &lifted);
+    session.redo(session.revision()).unwrap();
+    assert_eq!(session.project(), &original);
+    let revision = session.revision();
+    assert!(ecad_app::preview_remove_route_segment(&session, route(1), 0).is_err());
+    assert!(ecad_app::preview_remove_route_segment(&session, route(1), usize::MAX).is_err());
+    assert_eq!(session.revision(), revision);
+    assert_eq!(session.project(), &original);
+}

@@ -23,6 +23,8 @@ impl DesktopBridge {
             .transpose()?
             .unwrap_or(SheetKind::Schematic);
         let id = ecad_adapters::RandomIds::sheet().map_err(|e| BridgeError::new("sheet", e))?;
+        let catalog = self.saved_template_catalog()?;
+        let choices = catalog.saved.clone();
         let project = self.document.session().project();
         if project.sheet(id).is_some() {
             return Err(BridgeError::new(
@@ -83,6 +85,7 @@ impl DesktopBridge {
             }
         };
         let sheet = DrawingSheet {
+            entries: Default::default(),
             inherited_variant: None,
             id,
             kind,
@@ -104,7 +107,9 @@ impl DesktopBridge {
         let mut row = SheetRow::from(&sheet);
         row.document = Some(owner.to_string());
         Ok(Response {
+            project_templates: Some(catalog),
             sheet_draft: Some(row),
+            sheet_templates: Some(choices),
             ..Response::default()
         })
     }

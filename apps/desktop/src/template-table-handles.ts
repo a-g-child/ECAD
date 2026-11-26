@@ -1,5 +1,5 @@
 /** Screen-sized selection and table controls rendered above the retained paper scene. */
-import type { TemplateTable, TemplateCell } from './types';
+import type { TemplateTable, TemplateCell } from './bridge/types';
 const ns = 'http://www.w3.org/2000/svg';
 function node(tag: string, attrs: Record<string, string | number>) {
   const n = document.createElementNS(ns, tag);

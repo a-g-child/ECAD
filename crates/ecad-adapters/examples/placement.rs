@@ -31,6 +31,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 terminals: true,
                 endpoints: true,
                 midpoints: true,
+                centres: true,
+                quadrants: true,
+                intersections: true,
                 grid: Some(DrawingGrid {
                     origin: DrawingPoint::default(),
                     spacing: DrawingLength::new(1000)?,

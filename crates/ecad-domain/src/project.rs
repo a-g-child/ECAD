@@ -11,12 +11,20 @@ use std::sync::Arc;
 
 #[path = "project_adoption.rs"]
 mod adoption;
+#[path = "project_cable_parts.rs"]
+mod cable_parts;
 #[path = "project_cables.rs"]
 mod cables;
+#[path = "project_conductor_physical.rs"]
+mod conductor_physical;
+#[path = "project_connection_labels.rs"]
+mod connection_labels;
 #[path = "project_drawing.rs"]
 mod drawing;
 #[path = "project_hierarchy.rs"]
 mod hierarchy;
+#[path = "project_hierarchy_drawing.rs"]
+mod hierarchy_drawing;
 #[path = "project_instance_checks.rs"]
 mod instance_checks;
 #[path = "project_instance_states.rs"]
@@ -25,17 +33,41 @@ mod instance_states;
 mod instances;
 #[path = "project_interfaces.rs"]
 mod interfaces;
+#[path = "project_internal_links.rs"]
+mod internal_links;
 #[path = "project_labels.rs"]
 mod labels;
+#[path = "project_parts.rs"]
+mod parts;
 #[path = "project_properties.rs"]
 mod properties;
 #[path = "project_routes.rs"]
 mod routes;
+#[path = "project_symbol_adoption.rs"]
+mod symbol_adoption;
+#[path = "project_symbol_layout.rs"]
+mod symbol_layout;
+#[path = "project_symbol_properties.rs"]
+mod symbol_properties;
+#[path = "project_symbols.rs"]
+mod symbols;
+#[path = "project_terminal_bridges.rs"]
+mod terminal_bridges;
+#[path = "project_wire_numbers.rs"]
+mod wire_numbers;
+pub use wire_numbers::validate_wire_number_text;
 
 /// A validated project with electrical identity and separate view-local drawing representations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
+    cable_parts: BTreeMap<crate::ManufacturerPartRef, Arc<crate::CablePart>>,
+    cable_part_states: BTreeMap<CableId, crate::CablePartState>,
+    manufacturer_parts: BTreeMap<crate::ManufacturerPartRef, Arc<crate::ManufacturerPart>>,
+    device_part_states: BTreeMap<DeviceId, crate::DevicePartState>,
     id: ProjectId,
+    symbol_revisions: BTreeMap<crate::SymbolRef, Arc<crate::SymbolRevision>>,
+    symbols: BTreeMap<crate::SymbolRepresentationId, crate::SymbolRepresentation>,
+    symbol_anchor_owners: BTreeMap<crate::AnchorId, crate::SymbolRepresentationId>,
     pub(crate) drawing_documents: Vec<crate::ProjectDrawingDocument>,
     pub(crate) sheet_owners: BTreeMap<crate::SheetId, crate::DrawingDocumentId>,
     pub(crate) sheets: Vec<crate::DrawingSheet>,
@@ -52,6 +84,8 @@ pub struct Project {
     exports: BTreeMap<(SubsystemId, TerminalId), BTreeSet<InterfacePortId>>,
     cables: BTreeMap<CableId, Cable>,
     conductor_cables: BTreeMap<ConductorId, CableId>,
+    wire_numbers: BTreeMap<ConductorId, String>,
+    terminal_bridges: BTreeMap<crate::TerminalBridgeId, crate::TerminalBridge>,
     definitions: BTreeMap<DefinitionRef, Arc<SubsystemRevision>>,
     instances: BTreeMap<SubsystemId, InstanceBinding>,
     local_origins: BTreeMap<SubsystemId, InstanceBinding>,
@@ -63,7 +97,14 @@ impl Project {
     /// Production callers should supply a generated ID; fixtures may use fixed IDs.
     pub fn new(id: ProjectId) -> Self {
         Self {
+            cable_parts: BTreeMap::new(),
+            cable_part_states: BTreeMap::new(),
+            manufacturer_parts: BTreeMap::new(),
+            device_part_states: BTreeMap::new(),
             id,
+            symbol_revisions: BTreeMap::new(),
+            symbols: BTreeMap::new(),
+            symbol_anchor_owners: BTreeMap::new(),
             drawing_documents: vec![crate::ProjectDrawingDocument::initial(id)],
             sheet_owners: BTreeMap::new(),
             sheets: Vec::new(),
@@ -79,6 +120,8 @@ impl Project {
             exports: BTreeMap::new(),
             cables: BTreeMap::new(),
             conductor_cables: BTreeMap::new(),
+            wire_numbers: BTreeMap::new(),
+            terminal_bridges: BTreeMap::new(),
             definitions: BTreeMap::new(),
             instances: BTreeMap::new(),
             local_origins: BTreeMap::new(),
@@ -142,6 +185,28 @@ impl Project {
     /// Missing, connected, placed-anchor, or interface/cable-referenced devices are rejected without mutation.
     /// Currently scans conductors; the scale harness should inform a reverse index.
     pub fn remove_device(&mut self, id: DeviceId) -> Result<Device, ModelError> {
+        if self.device_part_states.contains_key(&id) {
+            return Err(crate::PartError::Invalid("Clear device part requirements and selection explicitly before deleting the device".into()).into());
+        }
+        if self.connection_labels().any(|l| l.device == id) {
+            return Err(crate::ConnectionLabelError::Invalid(
+                "Remove affected connection labels before deleting their device".into(),
+            )
+            .into());
+        }
+
+        if self
+            .drawing
+            .hierarchy
+            .values()
+            .any(|h| h.nodes.contains_key(&crate::HierarchyNode::Device(id)))
+        {
+            return Err(crate::HierarchyDrawingError(
+                "Remove the device's hierarchy representations first".into(),
+            )
+            .into());
+        }
+
         if self
             .drawing
             .terminal_anchors()
@@ -173,6 +238,13 @@ impl Project {
         {
             return Err(ModelError::DeviceReferenced(id));
         }
+        if self
+            .terminal_bridges
+            .values()
+            .any(|b| b.terminals().any(|t| self.terminal_owner(t) == Some(id)))
+        {
+            return Err(ModelError::DeviceReferenced(id));
+        }
         for terminal in device.terminals() {
             self.terminal_owners.remove(&terminal.id());
         }
@@ -193,6 +265,14 @@ impl Project {
         Ok(())
     }
 
+    /// Check indexed pinned ownership before an electrical edit, including both-free wires.
+    /// # Errors
+    /// Missing conductors or immutable pinned-instance internals reject without mutation.
+    pub fn require_editable_conductor(&self, id: ConductorId) -> Result<(), ModelError> {
+        self.conductor(id).ok_or(ModelError::MissingConductor(id))?;
+        self.ensure_editable(OwnedObject::Conductor(id))
+    }
+
     /// Remove a conductor, retaining its identity and endpoints in the return value.
     /// # Errors
     /// Returns a missing-conductor, drawing-route, ownership, or cable-membership error without mutation.
@@ -204,9 +284,12 @@ impl Project {
         if self.conductor_cables.contains_key(&id) {
             return Err(ModelError::ConductorInCable(id));
         }
-        self.conductors
+        let conductor = self
+            .conductors
             .remove(&id)
-            .ok_or(ModelError::MissingConductor(id))
+            .ok_or(ModelError::MissingConductor(id))?;
+        self.wire_numbers.remove(&id);
+        Ok(conductor)
     }
 
     /// Set one termination, returning the previous attachment for undo.
@@ -242,12 +325,20 @@ impl Project {
     /// # Errors
     /// Returns the first structural/boundary error in deterministic validation order.
     pub fn validate(&self) -> Result<(), ModelError> {
+        self.validate_parts()?;
+        self.validate_cable_parts()?;
         self.validate_hierarchy()?;
+        self.validate_hierarchy_drawings()?;
+        self.validate_connection_labels()?;
+        self.validate_wire_numbers()?;
         for conductor in self.conductors.values() {
             self.check_conductor(conductor)?;
         }
         for cable in self.cables.values() {
             self.check_cable(cable)?;
+        }
+        for bridge in self.terminal_bridges.values() {
+            self.check_terminal_bridge(bridge)?;
         }
         self.validate_instances()?;
         self.drawing.validate()?;
@@ -264,6 +355,7 @@ impl Project {
         self.validate_sheets()?;
         self.validate_drawing_documents()?;
         self.check_drawing_references(&self.drawing)?;
+        self.validate_symbols()?;
         Ok(())
     }
 

@@ -1,0 +1,35 @@
+.core-jacket {
+  position: relative;
+  width: min(11rem, 90%);
+  aspect-ratio: 1;
+  margin: 8px auto;
+  border: 4px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+}
+.core-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.core-dot[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.core-dot span {
+  border-radius: 50%;
+  padding: 0 2px;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 10px system-ui;
+  background: var(--panel);
+  color: var(--text);
+}

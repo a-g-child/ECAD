@@ -1,22 +1,8 @@
 //! Checked two-point and multi-vertex artwork placement; source vertices and variable runs survive translation.
 use crate::{
-    FrameRect, SheetPaper, TemplateError, TemplateGraphic, TemplateGraphicId, TemplateGraphicShape,
-    TemplateTextRun,
+    DrawingPoint, FrameRect, SheetPaper, TemplateError, TemplateGraphic, TemplateGraphicId,
+    TemplateGraphicShape, TemplatePrimitive, TemplateTextRun,
 };
-/// Initial pointer primitive. A line is retained as one two-vertex polyline.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TemplatePrimitive {
-    /// Multiline anchored text, initially containing the literal "Text".
-    Text,
-    /// Ordered line endpoints, including horizontal and vertical lines.
-    Line,
-    /// Ordered multi-point graphical path, retained as one polyline.
-    Polyline,
-    /// Rectangular outline.
-    Rectangle,
-    /// Ellipse bounded by the two corners.
-    Ellipse,
-}
 impl TemplateGraphic {
     /// Build one ordered paper path, retaining closing and nonconsecutive repeated vertices.
     /// Bounds and local vertices are exact integer micrometres; appearance uses creation defaults.
@@ -74,30 +60,85 @@ impl TemplateGraphic {
                 u32::try_from(p[1]).map_err(|_| TemplateError::Graphic)?,
             ])
         };
+        let (start, end) = if kind == TemplatePrimitive::Circle {
+            let as_point = |[x, y]: [i64; 2]| DrawingPoint { x, y };
+            let [a, b] = crate::DrawingRectangle::from_radius_point(as_point(start), as_point(end))
+                .map_err(|_| TemplateError::Graphic)?
+                .corners();
+            ([a.x, a.y], [b.x, b.y])
+        } else {
+            (start, end)
+        };
         let a = point(start)?;
         let b = point(end)?;
         if a[0] > paper.width || b[0] > paper.width || a[1] > paper.height || b[1] > paper.height {
             return Err(TemplateError::Graphic);
         }
-        let x = a[0].min(b[0]);
-        let y = a[1].min(b[1]);
+        // Retain the shared engine's exact vertices, adapting only their paper-local carrier.
+        let vertices = if matches!(
+            kind,
+            TemplatePrimitive::Line
+                | TemplatePrimitive::Polyline
+                | TemplatePrimitive::Rectangle
+                | TemplatePrimitive::Polygon(_)
+        ) {
+            kind.vertices(
+                DrawingPoint {
+                    x: start[0],
+                    y: start[1],
+                },
+                DrawingPoint {
+                    x: end[0],
+                    y: end[1],
+                },
+            )
+            .map_err(|_| TemplateError::Graphic)?
+            .into_iter()
+            .map(|p| point([p.x, p.y]))
+            .collect::<Result<Vec<_>, _>>()?
+        } else {
+            vec![a, b]
+        };
+        let x = vertices
+            .iter()
+            .map(|p| p[0])
+            .min()
+            .expect("primitive vertices");
+        let y = vertices
+            .iter()
+            .map(|p| p[1])
+            .min()
+            .expect("primitive vertices");
+        let right = vertices
+            .iter()
+            .map(|p| p[0])
+            .max()
+            .expect("primitive vertices");
+        let bottom = vertices
+            .iter()
+            .map(|p| p[1])
+            .max()
+            .expect("primitive vertices");
         let bounds = FrameRect {
             x,
             y,
-            width: a[0].abs_diff(b[0]),
-            height: a[1].abs_diff(b[1]),
+            width: right - x,
+            height: bottom - y,
         };
         let shape = match kind {
             TemplatePrimitive::Text => {
                 TemplateGraphicShape::Text(vec![TemplateTextRun::Literal("Text".into())])
             }
-            TemplatePrimitive::Line | TemplatePrimitive::Polyline => {
-                TemplateGraphicShape::Polyline(vec![[a[0] - x, a[1] - y], [b[0] - x, b[1] - y]])
-            }
+            TemplatePrimitive::Line
+            | TemplatePrimitive::Polyline
+            | TemplatePrimitive::Polygon(_) => TemplateGraphicShape::Polyline(
+                vertices.into_iter().map(|p| [p[0] - x, p[1] - y]).collect(),
+            ),
             TemplatePrimitive::Rectangle => TemplateGraphicShape::Rectangle,
-            TemplatePrimitive::Ellipse => TemplateGraphicShape::Ellipse,
+            TemplatePrimitive::Ellipse | TemplatePrimitive::Circle => TemplateGraphicShape::Ellipse,
         };
         let graphic = Self {
+            text_format: crate::TextFormat::default(),
             id,
             bounds,
             shape,

@@ -1,23 +1,6 @@
 /** Paper text style resolution and alignment shared by template and sheet frame rendering. */
-import type { TemplateTextStyle, TemplateTextStyles } from './types';
-export function frameTextStyle(
-  style: TemplateTextStyle | undefined,
-  font: string,
-  height: number,
-  colour: string,
-) {
-  return {
-    size: style?.height ? Number(style.height) / 1000 : height,
-    attrs: {
-      'font-family': style?.font ?? font,
-      fill: style?.colour ?? colour,
-      'font-weight': style?.bold ? 'bold' : 'normal',
-      'font-style': style?.italic ? 'italic' : 'normal',
-      'text-anchor':
-        style?.horizontal === 'center' ? 'middle' : style?.horizontal === 'right' ? 'end' : 'start',
-    },
-  };
-}
+import type { TemplateTextStyle, TemplateTextStyles } from './bridge/types';
+export { textAppearance as frameTextStyle } from './text-appearance';
 export function frameTextPosition(
   value: string,
   style: TemplateTextStyle | undefined,

@@ -37,6 +37,7 @@ fn setup() -> Project {
         .unwrap();
     project
         .insert_drawing_polyline(DrawingPolyline {
+            ellipse: false,
             id: line(),
             view: view(),
             points: vec![point(9000, 0), point(11000, 0)],
@@ -73,6 +74,9 @@ fn pointer(position: DrawingPoint, choice: SnapChoice) -> MovePlacement {
             terminals: true,
             endpoints: true,
             midpoints: true,
+            centres: true,
+            quadrants: true,
+            intersections: true,
             grid: Some(DrawingGrid {
                 origin: point(0, 0),
                 spacing: DrawingLength::new(1000).unwrap(),
@@ -83,6 +87,7 @@ fn pointer(position: DrawingPoint, choice: SnapChoice) -> MovePlacement {
 fn assert_projection(project: &Project, preview: &LayoutPreview) {
     for object in preview.objects() {
         match object {
+            PreviewObject::Symbol(s) => assert_eq!(project.symbol_representation(s.id), Some(s)),
             PreviewObject::Anchor(a) => {
                 assert_eq!(project.drawing().terminal_anchor(a.id), Some(a))
             }

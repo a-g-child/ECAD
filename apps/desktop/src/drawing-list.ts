@@ -1,5 +1,5 @@
 /** Generated paper-space navigation. Cell text stays literal; link targets are stable sheet IDs. */
-import type { DrawingListRow, FrameRow } from './types';
+import type { DrawingListRow, FrameRow } from './bridge/types';
 import { renderText } from './text';
 const ns = 'http://www.w3.org/2000/svg';
 let serial = 0;

@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Pane state changes only shell tracks; mounted controls, selections and history survive. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,13 +14,15 @@ export function registerWorkspacePaneTests({ page, button, until, bounds, root }
     await font.fill('Uncommitted family');
     const before = await bounds(p);
     const originalCanvas = await p.locator('.canvas').boundingBox();
+    const originalTabs = await p.locator('.drawing-tabs').boundingBox();
     const title = await p.title();
     const undo = await button(p, 'Undo').isDisabled();
     await button(p, 'Collapse properties pane').click();
     await ready(p);
     assert.equal(await font.isVisible(), false);
     assert.equal(await button(p, 'Expand properties pane').getAttribute('aria-expanded'), 'false');
-    assert.ok((await p.locator('.canvas').boundingBox()).width > originalCanvas.width);
+    assert.deepEqual(await p.locator('.canvas').boundingBox(), originalCanvas);
+    assert.ok((await p.locator('.drawing-tabs').boundingBox()).width > originalTabs.width);
     await button(p, 'Collapse explorer pane').click();
     await ready(p);
     assert.equal(await p.locator('.tree').isVisible(), false);
@@ -32,7 +35,11 @@ export function registerWorkspacePaneTests({ page, button, until, bounds, root }
     await p.keyboard.press('Enter');
     await ready(p);
     assert.equal(await font.inputValue(), 'Uncommitted family');
-    await p.locator('.menu').filter({ hasText: 'View' }).locator('summary').click();
+    await p
+      .locator('.menu')
+      .filter({ has: p.locator('summary', { hasText: /^View$/ }) })
+      .locator('summary')
+      .click();
     await p.getByRole('button', { name: 'Toggle explorer pane', exact: true }).click();
     await ready(p);
     assert.equal(await p.locator('.tree').isVisible(), false);
@@ -51,6 +58,9 @@ export function registerWorkspacePaneTests({ page, button, until, bounds, root }
     await p.locator('.canvas').focus();
     await p.keyboard.press('e');
     await until(async () => await font.isVisible());
+    await font.press('Escape');
+    await ready(p);
+    await until(async () => (await font.inputValue()) !== 'Uncommitted family');
     assert.deepEqual(p.errors, []);
     await p.close();
   });
@@ -96,7 +106,7 @@ export function registerWorkspacePaneTests({ page, button, until, bounds, root }
     assert.equal(await name.inputValue(), original);
     await editor.getByRole('button', { name: 'Collapse explorer pane' }).click();
     await idle();
-    await ribbon.getByRole('button', { name: 'Close template editor', exact: true }).click();
+    await clickCommand(p, 'Close template editor', ribbon);
     await editor.waitFor({ state: 'hidden' });
     await ready(p);
     assert.equal(await button(p, 'Expand explorer pane').isVisible(), true);

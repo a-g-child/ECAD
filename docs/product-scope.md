@@ -1,10 +1,8 @@
 # Electrical CAD — product scope
 
-Current editor integration direction: [contextual editor roadmap](contextual-editor-integration.md). It supersedes earlier form-heavy template UI proposals: one selection owner, automatic contextual properties, simplified Insert/Draw tools, shared field/tool modules and explicit persistence evolution. Historical implementation sections remain records of their respective slices.
+This document defines product intent and acceptance requirements, including future work. It is not a list of delivered features. The [capability checklist](implementation-checklist.md) records current behavior; the [roadmap](roadmap.md) owns the remaining delivery order. Detailed interaction contracts are indexed in the [documentation guide](README.md).
 
-Status: initial scope for discussion, not a final requirements specification or architecture.
-
-Implementation has begun with a small headless Rust slice. See the [implementation checklist](implementation-checklist.md) for working behavior, verification, and remaining scope.
+The implementation now includes a headless Rust engine and a bounded Tauri desktop editor. Symbols, template editing and pin-to-pin wiring are working; the complete controller/conveyor milestone below remains unfinished.
 
 ## Product intent
 
@@ -26,7 +24,7 @@ The initial target is a complete equipment system at roughly the scale of a car,
 - Use a document-based editing model with undo and redo.
 - Build defaults, shared drawing styles, and explicit overrides into the document model from the beginning.
 - Provide consistent, complete property access and bulk editing across both similar and mixed selections.
-- Use a stable desktop workspace with shared UI controls and explicit layout contracts for panes, toolbars, inspectors, and notifications. Organise tools into File, Drawing and Library ribbons, preserving the canvas when switching.
+- Use a stable desktop workspace with shared UI controls and explicit layout contracts for panes, toolbars, inspectors, and notifications. Organise tools into Drawing, Electrical, Library and Review ribbons with File access, preserving the canvas when switching.
 - Treat routes, connected drawing paths, groups, and image attachments as coherent editable objects, with deterministic placement and explicit connectivity behavior.
 - Make version control an important product capability, with Git accessible through the application interface.
 - Prefer a deterministic, text-based authoritative project format suitable for Git review and merging.
@@ -35,7 +33,7 @@ The initial target is a complete equipment system at roughly the scale of a car,
 - Target Linux, Windows, and macOS as desktop platforms from the beginning.
 - Design keyboard-first control around a complete registry of user actions, with direct shortcuts for frequent operations and extensible, contextual remapping.
 
-Tauri with a Rust core is a preferred candidate, subject to interaction and rendering prototypes. SQLite is a candidate for indexing and caching; its role is not settled. Neither choice is a finalized architecture.
+Tauri with a Rust core is the implemented bounded desktop prototype. Broader native interaction, rendering capacity and release suitability still require validation. SQLite remains an unselected candidate for derived indexing/caching, not authoritative storage.
 
 ## Drawing sheets and reusable layouts
 
@@ -77,7 +75,7 @@ Drawing geometry must not implicitly determine electrical identity. A device may
 
 ### Hierarchy and navigation
 
-Users can create nested subsystems, define their interfaces, and navigate between an overview and internal detail. Renaming, moving, or reorganizing objects preserves their identities and valid references.
+Users can create nested subsystems, define their interfaces, and navigate between an overview and internal detail. The bounded desktop now supports captured local subsystem/interface authoring, numeric hierarchy layouts, live cable/core inspection and explicit detail/continuation/return navigation ([ADR 0106](decisions/0106-hierarchy-overview-detail-integration.md)). Renaming, moving, or reorganizing objects preserves their identities and valid references.
 
 A subsystem may span multiple sheets and physical locations. A sheet does not own the electrical objects it displays. Cable continuity can extend through hierarchy boundaries.
 
@@ -113,7 +111,7 @@ See [Drawing and editing workflows](drawing-workflows.md) for the detailed draft
 
 Users can place generic devices, define or select suitable symbols, and work with terminal counts and terminal functions before selecting a manufacturer part.
 
-Wire and cable definitions store reusable attributes such as cross-section, colour, conductor count, pairing, shielding, and ratings where applicable. The requirements phase will distinguish mandatory properties from optional metadata.
+Wire and cable definitions store reusable attributes such as cross-section, colour, conductor count, pairing, shielding, and ratings where applicable. The accepted [electrical-field and numbering contract](electrical-fields-and-numbering.md) distinguishes optional project wire numbers from source-owned physical attributes and cable-local core marks. Manual wire numbers are implemented; literal physical colour, nominal area and cable core marks are implemented; ratings, type libraries and manufacturer compatibility need later contracts.
 
 Project instances retain enough definition data and version information to reopen reliably without depending on a changing external library. Library updates must not silently alter existing designs.
 
@@ -192,7 +190,7 @@ Combine properties by compatible meaning, type, and units, not merely by matchin
 
 Changing an inherited presentation property through the inspector creates explicit overrides on the applicable selection unless the user explicitly chooses to edit a shared style. Bulk reset to inheritance is also available. Editing a shared style must make its wider impact clear because it may affect unselected objects.
 
-Each bulk edit is one coherent undoable operation. Validate the proposed values against the applicable objects before applying the edit; report restrictions and avoid silently leaving a partially changed selection after a failure. The interface should support successive edits to different subsets within one retained selection. Whether several pending edits can be applied as one compound operation remains a requirements decision.
+Each bulk edit is one coherent undoable operation. Validate the proposed values against the applicable objects before applying the edit; report restrictions and avoid silently leaving a partially changed selection after a failure. The interface should support successive edits to different subsets within one retained selection. Captured compound inspector completion is now implemented for supported fields; broader custom properties must preserve the same atomic validation contract.
 
 Define property metadata as a foundational contract shared by inspection, editing, validation, and persistence. It must describe stable property identity, meaning, type, units, applicability, editability, constraints, ownership, and inheritance behavior. The exact implementation remains an architecture decision.
 
@@ -216,7 +214,7 @@ Validate the shell early with long names and values, empty and large selections,
 
 ### Keyboard control and action mapping
 
-Make frequent CAD operations directly accessible through mnemonic single keys in the drawing context, with `W` for wire as an initial candidate. Define all eligible user-facing operations as named, discoverable, bindable actions from the beginning. This covers tools and operations, not a separate action for every property value or internal function.
+Make frequent CAD operations directly accessible through mnemonic single keys in the drawing context, with the current `W` binding reserved for geometry-only routing of an existing conductor. The separate Wire tool creates a connection; changing bindings requires an explicit compatibility decision. Define all eligible user-facing operations as named, discoverable, bindable actions from the beginning. This covers tools and operations, not a separate action for every property value or internal function.
 
 Use one action registry for menus, toolbars, context menus, keyboard bindings, and a searchable command palette. Give each action a stable identity, applicability/enabled rules, required context, and binding policy. Keyboard invocation must use the same behavior and validation as other entry points.
 
@@ -258,7 +256,7 @@ Test document invariants, commands and undo/redo, property/style behavior, deter
 
 Add locally reproducible scalability experiments using representative car-scale designs, controlled synthetic growth, and bounded stress/soak workloads. Measure usability as well as throughput: interaction latency, frame times, memory, undo growth, loading, saving, and complete validation. Use measured growth and bottlenecks to refine the engine and set supported limits; verify electrical correctness throughout. See [scalability experiments](testing-strategy.md#scalability-experiments).
 
-See [Testing and platform strategy](testing-strategy.md) for suite boundaries, local check profiles, and cross-platform verification requirements. Local core checks and a bounded headless scale probe are implemented; native desktop testing, Linux/Windows execution, and CI remain pending.
+See [Testing and platform strategy](testing-strategy.md) for suite boundaries, local check profiles, and cross-platform verification requirements. Local core/browser/native-host checks and a bounded headless scale probe are implemented. Actual macOS DOM-driven native smoke is recorded separately; physical native interaction, Linux/Windows execution and a release matrix remain pending.
 
 ## Initial boundaries
 
@@ -297,10 +295,12 @@ Design a small control system containing a controller and a nested conveyor subs
 
 Success means the model stays coherent through editing, persistence, and Git operations. A large catalogue or polished 3D presentation is not required to demonstrate this milestone.
 
-## Requirements to resolve next
+## Design questions by area
+
+These are requirement areas, not a current unchecked queue. Several foundational choices are now resolved in the linked contracts/ADRs; use the [roadmap](roadmap.md) for remaining design and delivery priorities.
 
 1. **Primary users and jobs:** For the car-scale equipment target, what is a representative combination of components, cables, connector assemblies, and reusable subsystems? What build documentation is required? Building services are outside the initial target.
-2. **Electrical semantics:** How should nets, wire segments, cable conductors, shields, splices, terminal bridges, connectors, and hierarchical interfaces relate?
+2. **Electrical semantics:** The [topology contract](electrical-topology.md) defines junctions/splices, explicit conductive links, pairs, screens and derived continuity. Fixed internal links and continuity observations are implemented headlessly. Junction/splice classification, captured one-terminal creation and classified device inventory export are implemented; installed terminal bridges now support captured membership/removal, pinned occurrence mapping/adoption, continuity and explicit CSV ([ADR 0104](decisions/0104-installed-terminal-bridges.md)). Cable pairs, continuous screens and explicit bonds now support captured construction review, source ownership/adoption, declared continuity and explicit structure export ([ADR 0105](decisions/0105-cable-pairs-screens-and-bonds.md)). Persistent net identities, switched contacts, connector compatibility and richer cable branching need later decisions.
 3. **Hierarchy behavior:** Which interfaces can a subsystem expose? How should repeated assemblies, device identifiers, and cross-references behave?
 4. **Editing experience:** Which placement, wiring, snapping, selection, annotation, and keyboard workflows are essential? How are objects shown in multiple views?
 5. **Libraries and parts:** Which attributes are required? How are symbols authored, parts mapped, library updates applied, and missing definitions handled?
@@ -322,4 +322,8 @@ See [Architecture direction](architecture.md) for the proposed module boundaries
 
 Use representative workflows and sample projects to specify the domain model and invariants first, including defaults, style references, explicit overrides, the property metadata and bulk-editing contract, and structured drawing objects. Then define the command/undo model, persistence boundaries, library resolution, Git lifecycle, rendering approach, and frontend/core interface.
 
-Prototype the highest-risk assumptions: navigating and editing a large drawing smoothly; preserving connectivity across hierarchy and views; and producing stable, understandable project diffs. Use those results to confirm Tauri, the rendering technology, and any SQLite role before committing to the full implementation.
+Prototype the highest-risk assumptions: navigating and editing a large drawing smoothly; preserving connectivity across hierarchy and views; and producing stable, understandable project diffs. Use those results to reassess the bounded Tauri/SVG prototype and any future indexing role before claiming full product capacity.
+
+## Scope and integration review — 2026-11-10
+
+The [original assessment](scope-review-2026-11-10.md) is archived. Use the [current roadmap](roadmap.md) for remaining design/integration work; later delivered symbol, library and wiring features supersede that review’s status claims.

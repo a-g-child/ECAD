@@ -1,13 +1,12 @@
-import { controlHelp } from './control-help';
+import { controlHelp } from './shared/controls/control-help';
 /** Row-count and per-row column inputs. The core owns repartitioning and identity retention. */
-import type { TemplateTable } from './types';
-import { element } from './ui';
+import type { TemplateTable } from './bridge/types';
+import { element } from './shared/controls/ui';
 export class TableLayoutFields {
   readonly root = element('div', 'metadata-fields');
   private rows = element('select', 'property-input');
   private columns = element('div', 'metadata-fields');
-  private removal = element('label', 'settings-note');
-  private acknowledge = element('input');
+  private removal = element('p', 'settings-note');
   private counts: string[];
   private original: number[];
   constructor(table: TemplateTable) {
@@ -28,9 +27,6 @@ export class TableLayoutFields {
     this.rows.setAttribute('aria-label', 'Number of rows');
     const rowLabel = element('label', 'settings-field');
     rowLabel.append(element('span', '', 'Number of rows'), this.rows);
-    this.acknowledge.type = 'checkbox';
-    this.acknowledge.setAttribute('aria-label', 'Remove surplus cells and their contents');
-    this.removal.append(this.acknowledge, element('span'));
     this.rows.addEventListener('change', () => this.renderColumns());
     controlHelp(
       this.rows,
@@ -46,7 +42,7 @@ export class TableLayoutFields {
       input.type = 'number';
       controlHelp(
         input,
-        'Set the number of columns in this row. Outer table bounds stay fixed; removed cells require acknowledgement.',
+        'Set the number of columns in this row. Outer table bounds stay fixed; Undo restores removed cells and their contents.',
       );
       input.min = '1';
       input.max = '4096';
@@ -66,21 +62,20 @@ export class TableLayoutFields {
     this.reviewRemoval();
   }
   private reviewRemoval() {
-    this.acknowledge.checked = false;
     const count = Number(this.rows.value);
     const removed = this.original.reduce(
       (sum, n, i) => sum + Math.max(0, n - (i < count ? Number(this.counts[i]) || 0 : 0)),
       0,
     );
     this.removal.hidden = removed === 0;
-    this.removal.querySelector('span')!.textContent =
-      `Remove ${removed} surplus cell(s) and their contents (rightmost cells and bottom rows).`;
+    this.removal.textContent = `Remove ${removed} surplus cell(s) and their contents (rightmost cells and bottom rows).`;
   }
   proposal() {
     return {
       operation: 'layout',
       columns: this.counts.slice(0, Number(this.rows.value)),
-      allow_removal: this.acknowledge.checked,
+      // Applying the requested layout includes removal; exact undo retains all old cells.
+      allow_removal: true,
     };
   }
 }

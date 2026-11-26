@@ -1,12 +1,15 @@
+import { CanvasToolPanel, exactPositionFields } from './shared/tools/canvas-tool-panel';
+import { gridInput } from './shared/drawing/grid';
 /** Clicks are ordered draft intents; pointer-only previews coalesce without losing vertices. */
-import { dimension, readDimension, writeDimension } from './dimensions';
-import type { Context, PathRow, Reply, Target } from './types';
-import type { Shell } from './shell';
+import { dimension, readDimension, writeDimension } from './shared/controls/dimensions';
+import type { Context, PathRow, Reply, Target } from './bridge/types';
+import type { Shell } from './workspace/shell';
 import type { DrawingCanvas } from './canvas';
-import { pathCommand } from './path-keys';
-import { element } from './ui';
-import { send, inputId, errorText } from './transport';
+import { pathCommand } from './shared/tools/path-keys';
+import { element } from './shared/controls/ui';
+import { send, inputId, errorText } from './bridge/transport';
 interface Placement {
+  grid?: ReturnType<typeof gridInput>;
   x: string;
   y: string;
   exact: boolean;
@@ -19,6 +22,9 @@ export class PathTool {
   active = false;
   private generation = 0;
   private row: PathRow | null = null;
+  private panel: CanvasToolPanel;
+  private errorMessage = '';
+  private previewMessage = '';
   private valid = false;
   private pumping = false;
   private finishing = false;
@@ -53,13 +59,22 @@ export class PathTool {
     this.backButton.title = 'Remove last accepted point · Backspace';
     for (const input of [this.x, this.y]) {
       input.inputMode = 'numeric';
-      input.addEventListener('input', () => {
+      const edited = () => {
         this.pointer = null;
         this.choice = null;
+        this.errorMessage = '';
         this.queue();
+      };
+      input.addEventListener('input', (event) => {
+        if (!(event as InputEvent).isComposing) edited();
       });
+      input.addEventListener('compositionend', edited);
       input.addEventListener('keydown', (e) => {
         if (e.isComposing) return;
+        if (e.repeat && ['Enter', 'Escape'].includes(e.key)) {
+          e.preventDefault();
+          return;
+        }
         if (e.key === 'Enter') {
           e.preventDefault();
           this.add();
@@ -74,17 +89,12 @@ export class PathTool {
     this.backButton.addEventListener('click', () => this.back());
     this.finishButton.addEventListener('click', () => this.finish());
     this.cancelButton.addEventListener('click', () => this.cancelAction());
-    this.bar.append(
-      this.count,
-      element('span', '', 'X'),
-      this.x,
-      element('span', '', 'Y'),
-      this.y,
-      this.addButton,
-      this.backButton,
-      this.finishButton,
-      this.cancelButton,
-    );
+    this.panel = new CanvasToolPanel(this.bar, {
+      content: [this.count, exactPositionFields(this.x, this.y)],
+      fields: [this.x, this.y],
+      actions: [this.addButton, this.backButton, this.finishButton, this.cancelButton],
+      hint: 'Canvas Enter: Finish · Coordinate Enter: Add · Backspace: Back · Escape: Cancel',
+    });
     shell.placement.append(this.bar);
     this.controls();
   }
@@ -95,14 +105,59 @@ export class PathTool {
       .querySelector('.tool[data-action="drawing.polyline.create"]')
       ?.classList.toggle('active', this.active);
     this.shell.app.querySelector('[data-tool="select"]')?.classList.toggle('active', !this.active);
-    this.count.textContent = `${this.row?.vertices.length ?? 0} points`;
+    const count = this.row?.vertices.length ?? 0;
+    const label = `${count} points`;
+    if (this.count.textContent !== label) this.count.textContent = label;
     for (const node of [this.x, this.y, this.addButton, this.backButton, this.finishButton])
       node.disabled = !this.row || this.finishing || this.committing;
     this.finishButton.disabled ||= !this.valid || !this.row?.can_finish;
     this.backButton.disabled ||= !this.row?.vertices.length;
     this.cancelButton.disabled = !this.row || this.committing;
+    const stage = !this.row
+      ? 'Preparing path'
+      : this.committing
+        ? 'Finishing path'
+        : this.finishing
+          ? 'Checking accepted points'
+          : this.errorMessage
+            ? 'Check the path'
+            : count === 0
+              ? '1 · Start the path'
+              : count === 1
+                ? '2 · Add the next point'
+                : '3 · Continue or finish';
+    const instruction = !this.row
+      ? 'Wait for the path controls.'
+      : this.committing
+        ? 'Placing the accepted path…'
+        : this.finishing
+          ? 'Checking the latest coordinates and queued points before finishing…'
+          : this.errorMessage
+            ? 'Correct the input, remove a point, or Finish the accepted path when available.'
+            : count < 2
+              ? 'Click the sheet or enter exact coordinates and Add a point.'
+              : `Add more points, or Finish the ${count} accepted points.`;
+    this.panel.update({
+      active: this.active,
+      stage,
+      instruction,
+      error: this.errorMessage,
+      feedback:
+        this.pumping || this.pending || this.intents.length
+          ? 'Checking queued points…'
+          : this.row?.snap
+            ? `${this.row.snap} snap · ${(this.row.chosen ?? 0) + 1}/${this.row.candidates}`
+            : '',
+    });
+    this.finishButton.title = this.committing
+      ? 'Finishing the accepted path'
+      : count < 2
+        ? 'Accept at least two points before finishing'
+        : !this.valid
+          ? 'Correct invalid coordinates before finishing'
+          : 'Finish the accepted points';
+    this.finishButton.setAttribute('aria-description', this.finishButton.title);
     if (this.active) {
-      this.shell.sheets.disabled = true;
       this.shell.inspector.inert = true;
     }
     this.changed();
@@ -138,6 +193,7 @@ export class PathTool {
   }
   private placement(): Placement {
     return {
+      grid: gridInput(),
       x: this.pointer?.x ?? readDimension(this.x),
       y: this.pointer?.y ?? readDimension(this.y),
       exact: !this.pointer,
@@ -181,7 +237,8 @@ export class PathTool {
     if (intent.kind === 'add') {
       if (!(await this.preview(intent.placement, generation))) return;
       if (!this.row?.can_add) {
-        this.status('Choose a different point before adding a vertex', true);
+        this.errorMessage = 'Choose a different point before adding a vertex';
+        this.report(this.errorMessage, true);
         return;
       }
       const reply = await send({ type: 'add_path_vertex', token: this.row.token });
@@ -211,7 +268,8 @@ export class PathTool {
     } else {
       if (!this.valid || !this.row?.can_finish) {
         this.finishing = false;
-        this.status('Accept at least two points with valid coordinates before finishing', true);
+        this.errorMessage = 'Accept at least two points with valid coordinates before finishing';
+        this.report(this.errorMessage, true);
         this.controls();
         return;
       }
@@ -258,7 +316,8 @@ export class PathTool {
             this.finishing = false;
             this.drawing.clearPreview();
             if (failedCommit) this.clear();
-            this.status(errorText(error), true);
+            else this.errorMessage = errorText(error);
+            this.report(errorText(error), true);
           }
         }
       }
@@ -271,20 +330,21 @@ export class PathTool {
   private accept(reply: Reply) {
     if (!reply.path) throw new Error('Missing path draft');
     this.row = reply.path;
+    this.errorMessage = '';
     this.valid = true;
     if (document.activeElement !== this.x) writeDimension(this.x, this.row.x);
     if (document.activeElement !== this.y) writeDimension(this.y, this.row.y);
-    this.drawing.pathPreview(
-      this.row.scene,
-      this.row.rubber,
-      this.row.vertices,
-      [Number(this.row.x) / 1000, Number(this.row.y) / 1000],
-      this.row.snap !== null,
-    );
-    this.status(
+    this.drawing.pathPreview(this.row);
+    this.report(
       `${this.row.vertices.length} accepted points${this.row.snap ? ` · ${this.row.snap} snap ${(this.row.chosen ?? 0) + 1}/${this.row.candidates}` : ''} · Click/Add point · Enter finishes · Backspace removes · Escape cancels`,
     );
     this.controls();
+  }
+  private report(message: string, error = false) {
+    const key = `${error}:${message}`;
+    if (key === this.previewMessage) return;
+    this.previewMessage = key;
+    this.status(message, error);
   }
   key(event: KeyboardEvent): boolean {
     if (!this.active) return false;
@@ -322,6 +382,8 @@ export class PathTool {
     this.active = false;
     this.row = null;
     this.valid = false;
+    this.errorMessage = '';
+    this.previewMessage = '';
     this.pending = null;
     this.intents = [];
     this.finishing = false;
@@ -332,7 +394,6 @@ export class PathTool {
     if (wasActive) {
       this.drawing.movement = null;
       this.drawing.clearPreview();
-      this.shell.sheets.disabled = false;
       this.shell.inspector.inert = false;
     }
     this.controls();

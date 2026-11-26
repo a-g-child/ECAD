@@ -13,6 +13,9 @@
     "windows": [
       {
         "label": "main",
+        "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
         "title": "ECAD \u2014 Electrical design",
         "width": 1360,
         "height": 880,

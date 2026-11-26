@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Direct table interactions use real Rust previews, exact history and stable inserted IDs. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { resolve } from 'node:path';
 export function registerTemplateTableInteractionTests({ page, button, until, project, root }) {
   const editor = (p) => p.getByRole('region', { name: 'Drawing template editor', exact: true });
   const ribbon = (p) => p.getByRole('tabpanel', { name: 'Template', exact: true });
-  const rectangles = (p) => editor(p).locator('.frame-cell > rect');
+  const rectangles = (p) => editor(p).locator('.template-preview .frame-cell > rect');
   const ids = (p) =>
     editor(p)
       .locator('.template-structure [data-template-cell]')
@@ -40,7 +41,7 @@ export function registerTemplateTableInteractionTests({ page, button, until, pro
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
     await editor(p).waitFor();
-    await ribbon(p).getByRole('button', { name: 'New template', exact: true }).click();
+    await clickCommand(p, 'New template', ribbon(p));
     await p.waitForFunction(
       () => document.querySelector('.status-message')?.textContent === 'New template draft',
     );
@@ -62,7 +63,7 @@ export function registerTemplateTableInteractionTests({ page, button, until, pro
     await ready(p);
   }
   async function command(p, name) {
-    await ribbon(p).getByRole('button', { name, exact: true }).click();
+    await clickCommand(p, name, ribbon(p));
     if (!['Close template editor', 'Discard template draft'].includes(name)) await ready(p);
   }
   async function bounds(p) {
@@ -96,7 +97,7 @@ export function registerTemplateTableInteractionTests({ page, button, until, pro
       await point(rectangles(p).nth(3), 0.75, 0.5),
     );
     assert.equal(await editor(p).locator('[data-selected-cell]').count(), 4);
-    await ribbon(p).getByRole('button', { name: 'Merge title-block cells', exact: true }).click();
+    await clickCommand(p, 'Merge title-block cells', ribbon(p));
     const d = p.getByRole('dialog', { name: 'Merge title-block cells', exact: true });
     await d.waitFor();
     assert.equal(await d.getByRole('checkbox').count(), 0);

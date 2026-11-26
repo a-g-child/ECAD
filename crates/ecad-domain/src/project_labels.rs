@@ -11,9 +11,12 @@ impl Project {
     ) -> Result<(), ModelError> {
         // Caller has checked target existence, property applicability, and pinned ownership.
         match target {
+            ObjectRef::Symbol(_) => unreachable!("symbol labels resolve through their device"),
             ObjectRef::Device(id) => {
                 let old = &self.devices[&id];
-                let mut replacement = Device::new(id, text, old.terminals().cloned())?;
+                let mut replacement = Device::new(id, text, old.terminals().cloned())?
+                    .with_kind(old.kind())
+                    .with_internal_links(old.internal_links().cloned())?;
                 if let Some(scope) = old.subsystem() {
                     replacement = replacement.in_subsystem(scope);
                 }
@@ -34,7 +37,9 @@ impl Project {
                         }
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let mut replacement = Device::new(owner, old.designation(), terminals)?;
+                let mut replacement = Device::new(owner, old.designation(), terminals)?
+                    .with_kind(old.kind())
+                    .with_internal_links(old.internal_links().cloned())?;
                 if let Some(scope) = old.subsystem() {
                     replacement = replacement.in_subsystem(scope);
                 }
@@ -68,7 +73,9 @@ impl Project {
                     old.endpoint(End::A),
                     old.endpoint(End::B),
                     old.conductors(),
-                )?;
+                )?
+                .with_class(old.class().to_owned())?
+                .with_structure(old.structure().clone())?;
                 self.cables.insert(id, replacement);
             }
             ObjectRef::Picture(_)

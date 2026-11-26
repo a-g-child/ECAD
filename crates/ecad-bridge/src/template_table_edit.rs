@@ -22,6 +22,8 @@ enum Edit {
         allow_removal: bool,
     },
     Pointer {
+        #[serde(default)]
+        grid: Option<crate::GridInput>,
         drag: PointerDrag,
         snap_tolerance: Option<String>,
     },
@@ -251,6 +253,7 @@ impl TableEditRow {
             (
                 TableOperation::Resize,
                 Edit::Pointer {
+                    grid,
                     drag,
                     snap_tolerance,
                 },
@@ -266,9 +269,20 @@ impl TableEditRow {
                     },
                 };
                 let tolerance = snap_tolerance.map(|s| number(&s)).transpose()?;
-                let placement =
+                if let Some(grid) = &grid {
+                    grid.resolve()?;
+                }
+                let mut placement =
                     table_border_placement(old.bounds(), draft.layout().border(), drag, tolerance)
                         .map_err(error)?;
+                if placement.snapped.is_empty()
+                    && let (Some(grid), Some(tolerance)) = (grid, tolerance)
+                {
+                    let drag = crate::grid::snap_table_drag(&grid, drag, tolerance)?;
+                    placement =
+                        table_border_placement(old.bounds(), draft.layout().border(), drag, None)
+                            .map_err(error)?;
+                }
                 snapped = placement.snapped.into_iter().map(margin_key).collect();
                 old.resized(placement.bounds)
             }
@@ -433,6 +447,7 @@ impl TableEditRow {
         )
         .and_then(|layout| layout.with_graphics(draft.layout().graphics().to_vec()))
         .and_then(|layout| layout.with_text_defaults(draft.layout().text_defaults().clone()))
+        .and_then(|layout| layout.with_fields(draft.layout().fields().to_vec()))
         .map_err(error)?;
         Ok((
             ActionParameters::TemplateEdit {

@@ -1,36 +1,38 @@
 .inspector-empty {
   padding: 25px 17px;
-  color: #76838e;
+  color: var(--muted);
   line-height: 1.8;
 }
 .inspector-empty strong {
   font-size: 12px;
   font-weight: 500;
-  color: #46535e;
+  color: var(--text);
 }
 .inspector-empty p {
   margin: 8px 0;
 }
 .inspector-summary {
-  height: 34px;
-  padding: 11px 12px 0;
-  font-size: 10px;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px var(--property-inset);
+  font-size: 11px;
   color: var(--muted);
-  border-bottom: 1px solid #e1e5e7;
+  border-bottom: 1px solid var(--line);
 }
 .property-row {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
   min-height: 32px;
-  border-bottom: 1px solid #e2e6e8;
+  border-bottom: 1px solid var(--line);
   align-items: center;
-  padding: 6px var(--property-inset);
+  padding: 4px var(--property-inset);
   gap: 6px;
   min-width: 0;
 }
 .property-label {
-  font-size: 10px;
-  color: #66737e;
+  font-size: 11px;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -40,7 +42,7 @@
 }
 .property-count {
   font-size: 8px;
-  background: #e1e8e5;
+  background: var(--selection);
   padding: 2px 3px;
   border-radius: 2px;
   flex-shrink: 0;
@@ -48,10 +50,10 @@
 .property-input {
   width: 100%;
   min-width: 0;
-  height: 24px;
+  height: var(--property-control-height);
   padding: 2px 6px;
-  background: #fff;
-  font-size: 11px;
+  background: var(--field);
+  font-size: 12px;
 }
 .property-value {
   min-width: 0;
@@ -59,13 +61,13 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 10px;
-  color: #79848e;
-  padding: 3px 2px;
+  font-size: var(--ui-caption-size);
+  color: var(--muted);
+  padding: 3px 0;
 }
 .inspector-note {
   font-size: 10px;
-  color: #8a959b;
+  color: var(--muted);
   line-height: 1.7;
   padding: 5px 12px 15px;
 }
@@ -147,17 +149,18 @@
 .property-section {
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-top: 1px solid var(--line);
 }
 .property-section > summary {
-  padding: 6px 8px;
+  padding: 6px var(--property-inset);
+  background: var(--panel);
+  color: var(--text);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
-.property-section[open] > summary {
-  border-bottom: 1px solid var(--line);
+.property-section > summary:hover {
+  background: var(--hover);
 }
 .property-section > summary:focus-visible {
   outline: 1px solid var(--accent);
@@ -165,9 +168,9 @@
 }
 .property-section-body {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding: 8px;
+  padding: 0 var(--property-inset) 8px;
 }
 .property-section-body h4 {
   margin: 0;
@@ -185,4 +188,80 @@
 }
 .property-section-body > .picture-properties > h4 {
   display: none;
+}
+
+.sheet-inspector > .property-section {
+  margin: 0;
+}
+.sheet-inspector > .property-section:first-of-type {
+  border-top: 0;
+}
+.property-section [placeholder='Mixed']::placeholder {
+  color: var(--muted);
+  font-style: italic;
+  opacity: 1;
+}
+
+.sheet-inspector > .picture-properties {
+  margin: 8px var(--property-inset);
+}
+.sheet-inspector .property-row {
+  font-variant-numeric: tabular-nums;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  padding: 2px 0;
+  border: 0;
+}
+.sheet-inspector [data-property='drawing_text'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.artwork-selection {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.template-artwork > h3 {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* Shared stacked inputs keep composite property controls inside existing pane bounds. */
+.control-stack {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Scope sits below the name so compact labels and mixed counts remain readable. */
+.property-label:has(.property-scope) {
+  flex-wrap: wrap;
+  gap: 1px 5px;
+}
+.property-scope {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+dialog.inline-annotation {
+  position: fixed;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--raised);
+}
+.inline-annotation::backdrop {
+  background: transparent;
+}
+.inline-annotation-input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  resize: none;
+  padding: 3px 4px;
 }

@@ -78,6 +78,45 @@ pub(crate) fn move_end(route: &mut DrawingRoute, end: usize, point: DrawingPoint
     }
 }
 impl DrawingRoute {
+    /// Copy a route with duplicate and redundant between-points on straight axis-aligned legs removed.
+    /// Electrical anchors, appearance, reversals and diagonal vertices remain exact.
+    pub fn simplified(&self) -> Self {
+        let mut result = self.clone();
+        result.points = crate::route_simplification::simplified(&self.points);
+        result
+    }
+
+    /// Prepare an explicitly rebound drawing end without changing electrical topology.
+    /// A free end retains its exact position; an anchor locally adjusts the original endpoint leg.
+    /// The project must validate that the resulting A/B bindings match its actual conductor.
+    /// # Errors
+    /// Rejects foreign-view anchors and invalid resulting geometry without mutating this route.
+    pub fn rebound_endpoint(
+        &self,
+        end: crate::End,
+        anchor: Option<&crate::TerminalAnchor>,
+    ) -> Result<Self, RouteError> {
+        let index = if end == crate::End::A { 0 } else { 1 };
+        let mut result = self.clone();
+        if let Some(anchor) = anchor {
+            if anchor.view != self.view {
+                return Err(RouteError::AttachmentConflict(self.id));
+            }
+            let point_index = if index == 0 {
+                0
+            } else {
+                self.points.len().saturating_sub(1)
+            };
+            self.validate_geometry()?;
+            if self.points[point_index] != anchor.position {
+                move_end(&mut result, index, anchor.position);
+            }
+        }
+        result.anchors[index] = anchor.map(|a| a.id);
+        result.validate_geometry()?;
+        Ok(result)
+    }
+
     /// Prepare a geometry-only edit without changing this route or any electrical data.
     /// Anchor/view/conductor/appearance identities are retained; commit validates attachment positions.
     /// # Errors
@@ -97,6 +136,32 @@ impl DrawingRoute {
                 }
                 result.points[index] = position;
             }
+            RouteEdit::MoveWaypoint { index, position } => {
+                if index == 0 || index >= self.points.len().saturating_sub(1) {
+                    return Err(RouteError::InvalidIndex(self.id));
+                }
+                if position != self.points[index] {
+                    if self.mode == RouteMode::Free {
+                        result.points[index] = position;
+                    } else {
+                        let previous = self.points[index - 1];
+                        let old = self.points[index];
+                        let next = self.points[index + 1];
+                        let mut points = self.points[..index].to_vec();
+                        if let Some(bend) = elbow(previous, position, previous, old) {
+                            append(&mut points, bend);
+                        }
+                        append(&mut points, position);
+                        if let Some(bend) = elbow(position, next, old, next) {
+                            append(&mut points, bend);
+                        }
+                        for p in &self.points[index + 1..] {
+                            append(&mut points, *p);
+                        }
+                        result.points = points;
+                    }
+                }
+            }
             RouteEdit::InsertVertex { index, position } => {
                 if index == 0 || index >= self.points.len() {
                     return Err(RouteError::InvalidIndex(self.id));
@@ -108,6 +173,9 @@ impl DrawingRoute {
                     return Err(RouteError::InvalidIndex(self.id));
                 }
                 result.points.remove(index);
+            }
+            RouteEdit::RemoveSegment { index } => {
+                result.points = crate::route_simplification::remove_segment(self, index)?;
             }
             RouteEdit::MoveSegment {
                 index,
@@ -153,6 +221,16 @@ impl DrawingRoute {
                 }
                 result.points = points;
             }
+        }
+        // A literal no-op retains explicit geometry and redo. Actual direct edits
+        // shed redundant waypoints; endpoint/anchor records are never rewritten.
+        if result.points != self.points
+            && matches!(
+                edit,
+                RouteEdit::MoveSegment { .. } | RouteEdit::MoveWaypoint { .. }
+            )
+        {
+            result.points = crate::route_simplification::simplified(&result.points);
         }
         result.validate_geometry()?;
         Ok(result)

@@ -1,0 +1,15 @@
+# 0082: Save edited symbol drafts as separate definitions
+
+Date: 2026-11-11
+
+Status: Accepted remaining save operation in stage 4 of the [symbol-library plan](../symbol-library-and-editor-plan.md).
+
+Save as new symbol is distinct from saving another revision or duplicating a saved library body. Its main-workspace review captures the active draft/revision, asks for a new name and explicit project/library destination, and defaults to the owning destination. Only publication-ready content can start the operation. The registered action opens the review and marks its captured revision in the session; submission uses the same dispatcher, monotonic input stream and central eligibility. An unreviewed or stale submission cannot write a copy. Cancel clears only transient review state; invalid fields or failed writes retain the review fields and source work.
+
+The pure application `copy_symbol` operation accepts caller-allocated complete identity maps. It creates a fresh definition/revision and fresh local artwork/pin identities, preserving ordered geometry, literal text attributes, labels, pin-facing and leads. It rejects reused source identities, incomplete/extra maps, collisions and invalid publication content. Library Duplicate and Save as new use this same implementation. The bridge allocates OS-random IDs and keeps those values out of UI input. No copy creates drawing occurrences or physical equipment, or updates existing consuming revision pins.
+
+Project copies enter the document through one `InsertRevision` command. Library copies enter the versioned publisher outside project history, with a new recommendation and copied category/description/tags where available; Removed is cleared only on the new definition. Old bodies, metadata and recommendations remain untouched. Both paths validate before writing, and the new clean editor session is installed only after success. The source session retains its content, exact undo/redo, checkpoint and dirty state. Project undo/redo reconciles the retained copy's publication checkpoint without changing its local geometry.
+
+The save dialog is protected as a transient review for native close/quit, editor switching and other library handoffs. Its explicit submission can finish that review while unrelated drawing/template/inspector/library operations remain blocked. Failed writes do not clear the source's protection or install an extra tab. The frontend dialog is a separate module; the roughly 580-line symbol controller retains selection/session orchestration. Split another cohesive owner before adding an independent workflow or reaching 800 lines.
+
+Action inventory is 103. Existing published formats and unfinished-draft validity are unchanged. Headless tests cover fresh identities, exact body intent, invalid maps, source/history isolation, project undo/checkpoints, stale review and cooperating-writer failure. Browser/native coverage exercises the dialog and destination behavior. Verification is recorded in the implementation checklist.

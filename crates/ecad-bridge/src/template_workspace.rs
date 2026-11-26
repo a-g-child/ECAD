@@ -7,13 +7,14 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[derive(Default)]
 pub(crate) struct TemplateWorkspace {
     pub editor: Option<TemplateDocument>,
+    pub active: bool,
     pub selected: Option<TemplateVariantId>,
     pub gesture: Option<crate::template_table_preview::TableGesture>,
     pub pending: bool,
     pub pending_table: Option<TableOperation>,
     pub pending_selection: Option<TemplateSelection>,
     pub path: Option<PathBuf>,
-    publisher: Option<TemplatePublisher<TemplateLibraryFile>>,
+    pub(crate) publisher: Option<TemplatePublisher<TemplateLibraryFile>>,
 }
 impl TemplateWorkspace {
     pub(crate) fn dirty(&self) -> bool {
@@ -21,7 +22,7 @@ impl TemplateWorkspace {
             || self.pending
             || self.editor.as_ref().is_some_and(TemplateDocument::is_dirty)
     }
-    fn load(&mut self) -> Result<(), BridgeError> {
+    pub(crate) fn load(&mut self) -> Result<(), BridgeError> {
         if self.publisher.is_some() {
             return Ok(());
         }
@@ -38,7 +39,7 @@ impl TemplateWorkspace {
         });
         Ok(())
     }
-    fn catalog(
+    pub(crate) fn catalog(
         &self,
         project: &Project,
     ) -> Result<BTreeMap<TemplateRevisionRef, TemplateRevision>, BridgeError> {
@@ -94,6 +95,7 @@ impl TemplateWorkspace {
             .filter(|b| b.variant(pin.variant).is_some())
             .ok_or_else(|| BridgeError::new("template", "Saved template is unavailable"))?;
         self.editor = Some(TemplateDocument::open(body));
+        self.active = true;
         self.selected = Some(pin.variant);
         self.pending = false;
         Ok(())
@@ -118,14 +120,16 @@ impl DesktopBridge {
         Ok(())
     }
     pub(crate) fn open_templates(&mut self) -> Result<Response, BridgeError> {
-        if self.templates.editor.is_some() {
-            return Ok(self.snapshot());
-        }
         if self.has_active_tools() {
             return Err(BridgeError::new(
                 "template",
                 "Finish or cancel the drawing tool before opening templates",
             ));
+        }
+        if self.templates.editor.is_some() {
+            self.templates.active = true;
+            self.router.cancel_pending();
+            return Ok(self.snapshot());
         }
         self.templates.load()?;
         let catalog = self.templates.catalog(self.document.session().project())?;
@@ -199,6 +203,11 @@ impl DesktopBridge {
             )
             .map_err(|e| BridgeError::new("template", e))?;
         let message = match outcome {
+            TemplateActionOutcome::Editor(operation) => {
+                let mut response = self.snapshot();
+                response.request = Some(operation.request_name().into());
+                return Ok(response);
+            }
             TemplateActionOutcome::Request(TemplateOperation::Draw(kind)) => {
                 let mut response = self.snapshot();
                 response.request = Some(
@@ -207,6 +216,8 @@ impl DesktopBridge {
                         Some(TemplatePrimitive::Line) => "template_draw_line",
                         Some(TemplatePrimitive::Polyline) => "template_draw_polyline",
                         Some(TemplatePrimitive::Rectangle) => "template_draw_rectangle",
+                        Some(TemplatePrimitive::Polygon(_)) => "template_draw_polygon",
+                        Some(TemplatePrimitive::Circle) => "template_draw_circle",
                         Some(TemplatePrimitive::Ellipse) => "template_draw_ellipse",
                         None => "template_artwork_move",
                     }
@@ -309,10 +320,17 @@ impl DesktopBridge {
                 self.templates.selected = Some(variant);
                 "New template draft"
             }
+            TemplateActionOutcome::Request(TemplateOperation::Duplicate) => {
+                return self.copy_template(false);
+            }
+            TemplateActionOutcome::Request(TemplateOperation::SaveAsNew) => {
+                return self.copy_template(true);
+            }
             TemplateActionOutcome::Request(
                 TemplateOperation::Close | TemplateOperation::Discard,
             ) => {
                 self.templates.editor = None;
+                self.templates.active = false;
                 self.templates.selected = None;
                 self.templates.pending = false;
                 self.templates.pending_table = None;
@@ -364,6 +382,26 @@ impl DesktopBridge {
             TemplateActionOutcome::Fit => {
                 let mut response = self.snapshot();
                 response.request = Some("template_fit".into());
+                return Ok(response);
+            }
+            TemplateActionOutcome::RepeatShape => {
+                let mut response = self.snapshot();
+                response.request = Some("repeat_shape".into());
+                return Ok(response);
+            }
+            TemplateActionOutcome::CameraViews => {
+                let mut response = self.snapshot();
+                response.request = Some("camera_views".into());
+                return Ok(response);
+            }
+            TemplateActionOutcome::AppearanceSettings => {
+                let mut response = self.snapshot();
+                response.request = Some("appearance_settings".into());
+                return Ok(response);
+            }
+            TemplateActionOutcome::WorkspaceLayout(layout) => {
+                let mut response = self.snapshot();
+                response.request = Some(layout.request_name().into());
                 return Ok(response);
             }
             TemplateActionOutcome::Properties => {

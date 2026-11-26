@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 pub struct AdoptionPlan {
     /// Deterministic source-body changes suitable for a future review panel.
     pub changes: RevisionChanges,
-    /// One atomic, reversible replacement, retaining only bindings in history.
+    /// One atomic replacement with localized binding, occurrence-parameter and catalogue history.
     pub command: Command,
 }
 
@@ -57,6 +57,7 @@ pub fn adoption_plan(
     preserve(&mut ids.ports, &old.ports);
     preserve(&mut ids.conductors, &old.conductors);
     preserve(&mut ids.cables, &old.cables);
+    preserve(&mut ids.terminal_bridges, &old.terminal_bridges);
     let block = project.subsystem(root).expect("pin has root");
     let target = after
         .materialize(ids, block.parent(), block.name(), limits)?

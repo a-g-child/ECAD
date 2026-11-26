@@ -1,0 +1,50 @@
+.cable-colour {
+  min-width: 0;
+}
+.cable-colour summary,
+.cable-colour-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.cable-colour summary {
+  padding: 3px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.cable-colour summary::-webkit-details-marker {
+  display: none;
+}
+.cable-colour summary span:last-child {
+  margin-left: auto;
+}
+.cable-colour .cable-colour-chip {
+  display: block;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 3px;
+  border: 1px solid var(--muted);
+  padding: 0;
+}
+.cable-colour-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 22px);
+  gap: 3px;
+  margin-block: 6px;
+}
+.cable-colour-grid [aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cable-colour-custom {
+  display: inline-flex;
+  margin-inline-start: 6px;
+}
+.cable-colour-custom input[type='color'] {
+  width: 26px;
+  padding: 0;
+}

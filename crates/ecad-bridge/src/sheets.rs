@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SheetRow {
+    #[serde(default)]
+    pub entries: Option<Vec<crate::sheet_fields::EntryRow>>,
     pub id: String,
     #[serde(default = "schematic_kind")]
     pub kind: String,
@@ -38,6 +40,7 @@ impl From<&DrawingSheet> for SheetRow {
     fn from(s: &DrawingSheet) -> Self {
         let p = s.placement.as_ref();
         Self {
+            entries: Some(s.entries.iter().map(Into::into).collect()),
             id: s.id.to_string(),
             kind: s.kind.key().into(),
             template: s.template.map(|t| t.key()),
@@ -93,6 +96,7 @@ impl SheetRow {
             })
             .transpose()?;
         Ok(DrawingSheet {
+            entries: crate::sheet_fields::entries(self.entries.unwrap_or_default())?,
             inherited_variant: self
                 .inherited_variant
                 .map(|s| s.parse())
@@ -132,6 +136,7 @@ pub(crate) struct SheetPreviewRow {
 }
 #[derive(Default)]
 pub(crate) struct SheetTool {
+    pub entry_pending: Option<crate::sheet_entry_pending::PendingSheetEntries>,
     pub preview: Option<(String, SheetPreview)>,
     pub new_view: Option<(SheetId, DrawingView)>,
 }
@@ -140,14 +145,23 @@ impl DesktopBridge {
         match request {
             Request::NewSheet { context, kind } => self.new_sheet_draft(context, kind),
             Request::PreviewSheet {
+                template_catalog,
                 context,
                 sheet,
                 create,
             } => {
                 self.sheet_tool.preview = None;
                 self.context(context)?;
-                let row: SheetRow =
+                self.validate_template_catalog(template_catalog.as_deref())?;
+                let mut row: SheetRow =
                     serde_json::from_value(sheet).map_err(|e| BridgeError::new("sheet", e))?;
+                if row.entries.is_none()
+                    && !create
+                    && let Ok(id) = row.id.parse::<SheetId>()
+                    && let Some(old) = self.document.session().project().sheet(id)
+                {
+                    row.entries = Some(old.entries.iter().map(Into::into).collect());
+                }
                 let owner = row
                     .document
                     .as_deref()
@@ -155,6 +169,14 @@ impl DesktopBridge {
                     .transpose()
                     .map_err(|e| BridgeError::new("sheet", e))?;
                 let sheet = row.sheet()?;
+                if self.sheet_tool.entry_pending.as_ref().is_some_and(|p| {
+                    p.sheet != sheet.id || p.revision != self.document.session().revision()
+                }) {
+                    return Err(BridgeError::new(
+                        "sheet_entries",
+                        "Keep the original sheet while completing its entries",
+                    ));
+                }
                 if sheet
                     .template
                     .is_some_and(|t| !matches!(t, SheetTemplate::Saved(_)))
@@ -173,12 +195,19 @@ impl DesktopBridge {
                         ..view.clone()
                     });
                 let preview = if let Some(owner) = owner {
-                    preview_sheet_in_document(
+                    let template = if let Some(SheetTemplate::Saved(pin)) = sheet.template {
+                        Some(self.saved_template_body(template_catalog.as_deref(), pin)?)
+                    } else {
+                        self.validate_template_catalog(template_catalog.as_deref())?;
+                        None
+                    };
+                    preview_sheet_with_template(
                         self.document.session(),
                         sheet,
                         create,
                         owner,
                         new_view,
+                        template,
                     )
                 } else {
                     preview_sheet(self.document.session(), sheet, create)
@@ -232,6 +261,7 @@ impl DesktopBridge {
                     self.invoke_sheet(context, ActionParameters::SheetPreview(preview), &input)?;
                 response.activate_sheet = activate;
                 self.sheet_tool.new_view = None;
+                self.sheet_tool.entry_pending = None;
                 Ok(response)
             }
             Request::ChangeSheet {
@@ -251,7 +281,20 @@ impl DesktopBridge {
                 };
                 self.invoke_sheet(context, ActionParameters::Sheet(command), &input)
             }
-            Request::CancelSheet {} => {
+            Request::CancelSheet { entries } => {
+                if entries.as_deref()
+                    != self
+                        .sheet_tool
+                        .entry_pending
+                        .as_ref()
+                        .map(|p| p.token.as_str())
+                {
+                    return Err(BridgeError::new(
+                        "stale",
+                        "Sheet entry draft was replaced; keep the current dialog open",
+                    ));
+                }
+                self.sheet_tool.entry_pending = None;
                 self.sheet_tool.preview = None;
                 self.sheet_tool.new_view = None;
                 Ok(Response::default())

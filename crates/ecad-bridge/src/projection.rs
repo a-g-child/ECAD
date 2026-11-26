@@ -37,14 +37,22 @@ pub(crate) fn snapshot(
             None,
         ));
     }
+    let mut junction_ends = std::collections::BTreeMap::new();
     for d in project.devices() {
         objects.push(tree(
             ObjectRef::Device(d.id()),
-            d.designation().into(),
+            match d.kind() {
+                DeviceKind::Equipment => d.designation().into(),
+                DeviceKind::Junction => format!("Junction · {}", d.designation()),
+                DeviceKind::Splice => format!("Splice · {}", d.designation()),
+            },
             d.subsystem().map(ObjectRef::Subsystem),
             None,
         ));
         for t in d.terminals() {
+            if matches!(d.kind(), DeviceKind::Junction | DeviceKind::Splice) {
+                junction_ends.insert(t.id(), 0usize);
+            }
             objects.push(tree(
                 ObjectRef::Terminal(t.id()),
                 format!("Terminal {}", t.number()),
@@ -62,9 +70,14 @@ pub(crate) fn snapshot(
         ));
     }
     for c in project.conductors() {
+        for end in [End::A, End::B] {
+            if let Some(count) = c.endpoint(end).and_then(|id| junction_ends.get_mut(&id)) {
+                *count += 1;
+            }
+        }
         objects.push(tree(
             ObjectRef::Conductor(c.id()),
-            format!("Conductor {}", c.id()),
+            crate::object_caption::conductor(project, c.id()),
             project.conductor_cable(c.id()).map(ObjectRef::Cable),
             None,
         ));
@@ -105,37 +118,53 @@ pub(crate) fn snapshot(
         scene.push(label(project, l));
     }
     for p in drawing.polylines() {
-        let target = ObjectRef::Polyline(p.id);
+        let row = polyline(project, p);
         objects.push(tree(
-            target,
-            "Graphical path".into(),
+            ObjectRef::Polyline(p.id),
+            row.label.clone(),
             Some(ObjectRef::View(p.view)),
             Some(p.view),
         ));
-        scene.push(polyline(project, p));
+        scene.push(row);
     }
     for r in drawing.routes() {
         let target = ObjectRef::Route(r.id);
-        let label = format!("Route · conductor {}", r.conductor);
+        let label = format!(
+            "Route · {}",
+            crate::object_caption::conductor(project, r.conductor)
+        );
         objects.push(tree(
             target,
             label.clone(),
             Some(ObjectRef::View(r.view)),
             Some(r.view),
         ));
-        let (colour, width) = properties::stroke(project, target);
-        scene.push(SceneRow {
-            picture: None,
-            target: target.into(),
-            view: r.view.to_string(),
-            label,
-            shape: "path".into(),
-            points: r.points.iter().copied().map(mm).collect(),
-            colour,
-            width,
-            text_height: 0.0,
-            font: String::new(),
+        let mut row = route(project, r);
+        let wire = project.conductor(r.conductor).expect("route conductor");
+        let ends = [End::A, End::B].map(|end| {
+            let id = wire.endpoint(end)?;
+            Some(crate::snapshot_rows::JunctionAttachment {
+                terminal: id.to_string(),
+                attached_ends: *junction_ends.get(&id)?,
+            })
         });
+        if ends.iter().any(Option::is_some) {
+            row.route_junctions = Some(ends);
+        }
+        scene.push(row);
+    }
+    for value in project.symbol_representations() {
+        objects.push(tree(
+            ObjectRef::Symbol(value.id),
+            project
+                .device(value.device)
+                .expect("validated device")
+                .designation()
+                .into(),
+            Some(ObjectRef::View(value.view)),
+            Some(value.view),
+        ));
+        scene.push(crate::symbol_rows::symbol(project, value));
     }
     for a in drawing.terminal_anchors() {
         let device = project
@@ -157,18 +186,11 @@ pub(crate) fn snapshot(
             Some(ObjectRef::View(a.view)),
             Some(a.view),
         ));
-        scene.push(SceneRow {
-            picture: None,
-            target: target.into(),
-            view: a.view.to_string(),
-            label,
-            shape: "anchor".into(),
-            points: vec![mm(a.position)],
-            colour: "#344454".into(),
-            width: 0.25,
-            text_height: 2.3,
-            font: "sans-serif".into(),
-        });
+        let mut row = crate::symbol_rows::anchor(project, a);
+        if row.shape == "junction" {
+            row.junction_attached_ends = junction_ends.get(&a.terminal).copied();
+        }
+        scene.push(row);
     }
     let mut context = ActionContext::for_session(session);
     context.view = drawing.views().next().map(|v| v.id);
@@ -177,18 +199,46 @@ pub(crate) fn snapshot(
         .map(|d| {
             let supported = matches!(
                 d.handler,
-                ActionHandler::Sheets
+                ActionHandler::SymbolLibrary(_)
+                    | ActionHandler::CableLibrary(_)
+                    | ActionHandler::Symbol(SymbolOperation::Open | SymbolOperation::New)
+                    | ActionHandler::Editor(_)
+                    | ActionHandler::Sheets
                     | ActionHandler::TemplateLibrary
                     | ActionHandler::NewSheet(_)
+                    | ActionHandler::RibbonSettings
+                    | ActionHandler::WorkspaceLayout(_)
+                    | ActionHandler::AppearanceSettings
+                    | ActionHandler::Bom(_)
+                    | ActionHandler::ExportBom(_)
+                    | ActionHandler::RepeatShape
+                    | ActionHandler::CameraViews
                     | ActionHandler::ToggleExplorer
                     | ActionHandler::ToggleProperties
                     | ActionHandler::ExplorerPages
                     | ActionHandler::ExplorerElectrical
+                    | ActionHandler::NewProject
                     | ActionHandler::OpenProject
                     | ActionHandler::CompanyProfiles
+                    | ActionHandler::Ownership(_)
+                    | ActionHandler::ReviewSubsystemAdoption
+                    | ActionHandler::ReviewCableParts
+                    | ActionHandler::ReviewManufacturerParts
+                    | ActionHandler::ReviewConnectionLabels
+                    | ActionHandler::ReviewHierarchy
+                    | ActionHandler::HierarchyBack
+                    | ActionHandler::ReviewTerminalBridges
+                    | ActionHandler::CreateJunction
+                    | ActionHandler::NumberWires
+                    | ActionHandler::ReviewCables
                     | ActionHandler::ProjectMetadata
                     | ActionHandler::DrawingSettings
                     | ActionHandler::Picture
+                    | ActionHandler::PlaceSymbol
+                    | ActionHandler::ConnectTerminals
+                    | ActionHandler::DrawingGrid { .. }
+                    | ActionHandler::EditRouteSegment
+                    | ActionHandler::DeleteDrawing
                     | ActionHandler::CreateLabel
                     | ActionHandler::CreatePolyline
                     | ActionHandler::FitDrawing
@@ -200,9 +250,23 @@ pub(crate) fn snapshot(
                     | ActionHandler::Undo
                     | ActionHandler::Redo
                     | ActionHandler::Save
+                    | ActionHandler::SelectOther
+                    | ActionHandler::FindInExplorer
+                    | ActionHandler::LocateOnDrawing
                     | ActionHandler::Properties
                     | ActionHandler::Palette
+                    | ActionHandler::ProjectDiagnostics
+                    | ActionHandler::AdoptTemplateRevision
+                    | ActionHandler::CreateRoute
                     | ActionHandler::ConnectionReport
+                    | ActionHandler::ContinuityTrace
+                    | ActionHandler::PhysicalTrace
+                    | ActionHandler::ExportTerminalBridges
+                    | ActionHandler::ExportCableStructure
+                    | ActionHandler::ExportDeviceInventory
+                    | ActionHandler::ExportPhysicalWireList
+                    | ActionHandler::ExportNumberedWireList
+                    | ActionHandler::ExportWireList
             );
             let mut target = context.clone();
             if d.handler == ActionHandler::FitDrawing
@@ -215,18 +279,31 @@ pub(crate) fn snapshot(
             ActionRow {
                 id: d.id.to_string(),
                 label: d.label.clone(),
+                description: d.description.clone(),
+                category: d.category.clone(),
+                search_terms: d.search_terms.clone(),
                 enabled: supported
                     && (state.enabled()
                         || matches!(
                             d.handler,
-                            ActionHandler::Properties
+                            ActionHandler::EditRouteSegment
+                                | ActionHandler::DeleteDrawing
+                                | ActionHandler::FindInExplorer
+                                | ActionHandler::LocateOnDrawing
+                                | ActionHandler::Properties
                                 | ActionHandler::MoveSelection
                                 | ActionHandler::RotateSelection
                                 | ActionHandler::MirrorSelection
                                 | ActionHandler::AlignSelection
                                 | ActionHandler::DistributeSelection
                         )),
-                reason: if !supported {
+                reason: if !supported
+                    && matches!(
+                        d.handler,
+                        ActionHandler::Symbol(_) | ActionHandler::Template(_)
+                    ) {
+                    Some("NoDocument".into())
+                } else if !supported {
                     Some("Tool UI is planned".into())
                 } else {
                     state.disabled.map(|r| format!("{r:?}"))
@@ -236,7 +313,21 @@ pub(crate) fn snapshot(
         })
         .collect();
     Snapshot {
+        project_id: project.id().to_string(),
+        hierarchy_trail: vec![],
+        design_search: crate::design_search::rows(project),
+        object_links: crate::object_links::rows(project),
+        connection_labels: crate::connection_label_scene::scenes(document.session()),
+        hierarchy: crate::hierarchy_scene::scenes(project),
+        symbol_bodies: vec![],
+        symbol_editor: None,
+        symbol_tab: None,
+        symbol_tabs: vec![],
+        symbol_choices: vec![],
         template_editor: None,
+        template_tab: None,
+        inspector_pending: None,
+        project_handle: session.revision().epoch().get().to_string(),
         template_choices: crate::project_templates::choices(project),
         drawing_documents: crate::document_rows::project(project),
         sheets: project
@@ -365,6 +456,7 @@ pub(crate) fn demo() -> Result<Project, BridgeError> {
         })?;
         project.insert_sheet(
             DrawingSheet {
+                entries: Default::default(),
                 inherited_variant: None,
                 kind: ecad_domain::SheetKind::Schematic,
                 template: None,
@@ -409,6 +501,49 @@ pub(crate) fn label(project: &Project, l: &DrawingLabel) -> SceneRow {
         _ => "sans-serif".into(),
     };
     SceneRow {
+        rectangle_vertices: None,
+        route_mode: None,
+        route_free_ends: None,
+        route_terminals: None,
+        route_cable: None,
+        route_wire_number: None,
+        route_core_mark: None,
+        junction_attached_ends: None,
+        route_junctions: None,
+        route_conductor: None,
+        symbol: None,
+        symbol_pin: None,
+        text_format: (&TextFormat {
+            bold: match project
+                .property(target, PropertyId::TextBold)
+                .map(|v| v.value)
+            {
+                Ok(PropertyValue::Boolean(v)) => Some(v),
+                _ => None,
+            },
+            italic: match project
+                .property(target, PropertyId::TextItalic)
+                .map(|v| v.value)
+            {
+                Ok(PropertyValue::Boolean(v)) => Some(v),
+                _ => None,
+            },
+            horizontal: match project
+                .property(target, PropertyId::TextHorizontal)
+                .map(|v| v.value)
+            {
+                Ok(PropertyValue::Text(v)) => v.parse().ok(),
+                _ => None,
+            },
+            vertical: match project
+                .property(target, PropertyId::TextVertical)
+                .map(|v| v.value)
+            {
+                Ok(PropertyValue::Text(v)) => v.parse().ok(),
+                _ => None,
+            },
+        })
+            .into(),
         picture: None,
         target: target.into(),
         view: l.view.to_string(),
@@ -426,11 +561,36 @@ pub(crate) fn polyline(project: &Project, p: &DrawingPolyline) -> SceneRow {
     let target = ObjectRef::Polyline(p.id);
     let (colour, width) = properties::stroke(project, target);
     SceneRow {
+        rectangle_vertices: (p.ellipse
+            || ecad_domain::DrawingRectangle::from_outline(&p.points).is_some())
+        .then(|| {
+            p.points
+                .iter()
+                .map(|v| [v.x.to_string(), v.y.to_string()])
+                .collect()
+        }),
+        route_mode: None,
+        route_free_ends: None,
+        route_terminals: None,
+        route_cable: None,
+        route_wire_number: None,
+        route_core_mark: None,
+        junction_attached_ends: None,
+        route_junctions: None,
+        route_conductor: None,
+        symbol: None,
+        symbol_pin: None,
+        text_format: Default::default(),
         picture: None,
         target: target.into(),
         view: p.view.to_string(),
-        label: "Graphical path".into(),
-        shape: "path".into(),
+        label: match p.points.as_slice() {
+            [a, b] if p.ellipse && a.x.abs_diff(b.x) == a.y.abs_diff(b.y) => "Circle",
+            _ if p.ellipse => "Ellipse",
+            _ => "Graphical path",
+        }
+        .into(),
+        shape: if p.ellipse { "ellipse" } else { "path" }.into(),
         points: p.points.iter().copied().map(mm).collect(),
         colour,
         width,
@@ -441,6 +601,19 @@ pub(crate) fn polyline(project: &Project, p: &DrawingPolyline) -> SceneRow {
 
 pub(crate) fn picture(p: &DrawingPicture) -> SceneRow {
     SceneRow {
+        rectangle_vertices: None,
+        route_mode: None,
+        route_free_ends: None,
+        route_terminals: None,
+        route_cable: None,
+        route_wire_number: None,
+        route_core_mark: None,
+        junction_attached_ends: None,
+        route_junctions: None,
+        route_conductor: None,
+        symbol: None,
+        symbol_pin: None,
+        text_format: Default::default(),
         picture: Some(crate::picture_rows::PlacementRow::from(p)),
         target: ObjectRef::Picture(p.id).into(),
         view: p.view.to_string(),
@@ -455,6 +628,55 @@ pub(crate) fn picture(p: &DrawingPicture) -> SceneRow {
         ],
         colour: "#000000".into(),
         width: 0.0,
+        text_height: 0.0,
+        font: String::new(),
+    }
+}
+
+/// Display projection shared by committed routes and closed connection previews.
+pub(crate) fn route(project: &Project, r: &DrawingRoute) -> SceneRow {
+    let target = ObjectRef::Route(r.id);
+    let (colour, width) = properties::stroke(project, target);
+    let wire = project.conductor(r.conductor).expect("route conductor");
+    let endpoints = [ecad_domain::End::A, ecad_domain::End::B].map(|end| wire.endpoint(end));
+    SceneRow {
+        rectangle_vertices: None,
+        route_mode: Some(if r.mode == RouteMode::Orthogonal {
+            "orthogonal"
+        } else {
+            "free"
+        }),
+        route_free_ends: Some(endpoints.map(|terminal| terminal.is_none())),
+        route_wire_number: project.wire_number(r.conductor).map(str::to_owned),
+        route_core_mark: wire
+            .physical()
+            .core_mark
+            .as_ref()
+            .map(|m| m.as_str().to_owned()),
+        junction_attached_ends: None,
+        route_junctions: None,
+        route_conductor: Some(r.conductor.to_string()),
+        route_cable: project
+            .conductor_cable(r.conductor)
+            .and_then(|id| project.cable(id))
+            .map(|cable| cable.designation().to_owned()),
+        route_terminals: Some(endpoints.map(|terminal| {
+            terminal.and_then(|id| crate::termination_rows::terminal_designation(project, id))
+        })),
+        symbol: None,
+        symbol_pin: None,
+        text_format: Default::default(),
+        picture: None,
+        target: target.into(),
+        view: r.view.to_string(),
+        label: format!(
+            "Route · {}",
+            crate::object_caption::conductor(project, r.conductor)
+        ),
+        shape: "path".into(),
+        points: r.points.iter().copied().map(mm).collect(),
+        colour,
+        width,
         text_height: 0.0,
         font: String::new(),
     }

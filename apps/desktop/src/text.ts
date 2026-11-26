@@ -1,5 +1,5 @@
 /** One text value supports any line count; line layout never changes the document object type. */
-import { element } from './ui';
+import { element } from './shared/controls/ui';
 export function textEditor(className: string, rows = 3) {
   const editor = element('textarea', className);
   editor.rows = rows;
@@ -36,6 +36,8 @@ export function reserveTextBounds(
   className = 'text-bounds',
   includeSingleLine = false,
 ) {
+  const first = text.querySelector('tspan');
+  y = Number(first?.getAttribute('y') ?? y);
   const count = Number(text.dataset.lines);
   const glyphs = text.getBBox();
   // Empty strings have an SVG box at (0, 0), not at the text anchor.

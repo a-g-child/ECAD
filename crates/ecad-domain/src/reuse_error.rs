@@ -8,6 +8,8 @@ use std::{error::Error, fmt};
 pub enum ReuseError {
     /// Project-wide metadata cannot be published inside an electrical subsystem body.
     ProjectMetadataUnsupported,
+    /// Project occurrence wire numbers must be excluded explicitly before publication.
+    ProjectWireNumbersUnsupported,
     /// A reusable body must contain exactly one rooted hierarchy and no root-level devices.
     InvalidDefinitionRoot,
     /// Nested reusable references are deferred; local nested blocks remain supported.
@@ -48,6 +50,9 @@ pub enum ReuseError {
 impl fmt::Display for ReuseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::ProjectWireNumbersUnsupported => {
+                write!(f, "reusable bodies cannot contain project wire numbers")
+            }
             Self::ProjectMetadataUnsupported => {
                 write!(f, "project metadata is not subsystem content")
             }

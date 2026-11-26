@@ -48,6 +48,7 @@ fn setup() -> Project {
     }
     project
         .insert_drawing_polyline(DrawingPolyline {
+            ellipse: false,
             id: line(),
             view: view(),
             points: vec![point(2, 4), point(12, 4), point(12, 9)],

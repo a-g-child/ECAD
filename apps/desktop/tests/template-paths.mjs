@@ -1,9 +1,10 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Rapid click intents retain every vertex even while replaceable whole-path previews coalesce. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 export function registerTemplatePaths({ page, button, until }) {
   test('template paths preserve rapid clicks, revise invalid points, ignore hover on finish and reopen as whole objects', async () => {
-    const p = await page({ electrical: false });
+    const p = await page({ electrical: false, units: 'mm' });
     const editor = p.getByRole('region', { name: 'Drawing template editor', exact: true });
     const ribbon = p.getByRole('tabpanel', { name: 'Template', exact: true });
     const svg = editor.locator('.template-preview');
@@ -16,7 +17,7 @@ export function registerTemplatePaths({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
     };
     const point = (x, y) =>
       svg.evaluate(
@@ -86,16 +87,30 @@ export function registerTemplatePaths({ page, button, until }) {
     assert.equal(await art.count(), 1);
     const id = await art.getAttribute('data-template-graphic');
     const points = await art.locator('polyline').getAttribute('points');
-    const local = await editor
-      .getByRole('textbox', { name: 'Local points (µm, x,y per line)', exact: true })
-      .inputValue();
+    const vertexXs = editor.getByRole('spinbutton', { name: /^Vertex \d+ X/ });
+    const xs = () => vertexXs.evaluateAll((inputs) => inputs.map((input) => Number(input.value)));
     const vertices = points
       .trim()
       .split(/\s+/)
       .map((s) => s.split(',').map(Number));
+    assert.deepEqual(
+      await xs(),
+      vertices.slice(0, -1).map((v) => v[0]),
+    );
     assert.equal(vertices.length, 4);
     assert.deepEqual(vertices[0], vertices[3]);
     assert.ok(vertices.every(([x, y]) => x < 71 && y < 61));
+    const vertex = vertexXs.nth(1);
+    await vertex.focus();
+    assert.equal(await svg.locator('[data-vertex-source="1"].inspected-vertex').count(), 1);
+    await vertex.fill('25');
+    await vertex.press('Control+Enter');
+    await ready();
+    assert.equal(await art.getAttribute('data-template-graphic'), id);
+    assert.match(await art.locator('polyline').getAttribute('points'), / 25,60 /);
+    await command('Undo');
+    await ready();
+    assert.equal(await art.locator('polyline').getAttribute('points'), points);
     await command('Undo');
     await ready();
     assert.equal(await art.count(), 0);
@@ -126,16 +141,14 @@ export function registerTemplatePaths({ page, button, until }) {
     await p.mouse.up();
     await ready();
     assert.equal(await art.getAttribute('data-template-graphic'), id);
-    assert.equal(
-      await editor
-        .getByRole('textbox', { name: 'Local points (µm, x,y per line)', exact: true })
-        .inputValue(),
-      local,
-    );
     const moved = (await art.locator('polyline').getAttribute('points'))
       .trim()
       .split(/\s+/)
       .map((v) => v.split(',').map(Number));
+    assert.deepEqual(
+      await xs(),
+      moved.slice(0, -1).map((v) => v[0]),
+    );
     assert.ok(
       moved.every((v, i) => v.every((n, axis) => Math.abs(n - vertices[i][axis] - 10) < 0.5)),
     );

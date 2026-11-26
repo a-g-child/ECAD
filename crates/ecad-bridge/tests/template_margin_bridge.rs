@@ -147,3 +147,27 @@ fn explicit_uniform_margin_fit_restores_full_layout_history_and_saved_checkpoint
     .unwrap();
     assert_eq!(library.revisions().len(), 2);
 }
+
+#[test]
+fn template_table_pointer_grid_respects_margin_priority_and_alt_bypass() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = bridge(&dir);
+    let values = table_values(
+        &b,
+        json!({"operation":"resize","bounds":["40000","40000","40000","20000"]}),
+    );
+    apply(&mut b, "template.table.resize", values).unwrap();
+    let grid = json!({"enabled":true,"spacing":"2000"});
+    let p=preview(&mut b,json!({"operation":"pointer","drag":{"kind":"move","x":"41100","y":"41100"},"snap_tolerance":"1500","grid":grid})).unwrap()["table_preview"].clone();
+    assert_eq!(
+        p["tables"][0]["bounds"],
+        json!(["42000", "42000", "40000", "20000"])
+    );
+    action(&mut b, "placement.cancel").unwrap();
+    let p=preview(&mut b,json!({"operation":"pointer","drag":{"kind":"move","x":"41100","y":"41100"},"snap_tolerance":null,"grid":grid})).unwrap()["table_preview"].clone();
+    assert_eq!(p["tables"][0]["bounds"][0], "41100");
+    action(&mut b, "placement.cancel").unwrap();
+    let p=preview(&mut b,json!({"operation":"pointer","drag":{"kind":"move","x":"10100","y":"40000"},"snap_tolerance":"1500","grid":{"enabled":true,"spacing":"3000"}})).unwrap()["table_preview"].clone();
+    assert_eq!(p["snapped"], json!(["left"]));
+    assert_eq!(p["tables"][0]["bounds"][0], "10000");
+}

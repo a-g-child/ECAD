@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Shared choices preserve owner-specific commits, exact custom values and fixed pane bounds. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,9 @@ export function registerAppearanceTests({ page, button, until, bounds, pressActi
     const label = 'label:00000000000000000000000000000001';
     await p.locator(`.tree-item[data-object="${label}"]`).click();
     const font = p.locator('[data-property="font_family"]');
-    await font.locator('select').selectOption('monospace');
+    await font
+      .getByRole('combobox', { name: 'Font family choices', exact: true })
+      .selectOption('monospace');
     await until(async () =>
       (await font.locator('textarea').getAttribute('title')).includes('Object override'),
     );
@@ -58,7 +61,7 @@ export function registerAppearanceTests({ page, button, until, bounds, pressActi
       await colour.locator('input:not([type="color"])').getAttribute('placeholder'),
       'Mixed',
     );
-    await button(p, 'Drawing defaults and styles').click();
+    await clickCommand(p, 'Drawing defaults and styles');
     const dialog = p.getByRole('dialog', { name: 'Drawing defaults', exact: true });
     const exact = dialog.getByRole('textbox', { name: 'Default font family', exact: true });
     await exact.fill('Custom\nFamily');
@@ -96,7 +99,7 @@ export function registerTemplateAppearanceTests({ page, button, until }) {
     await button(p, 'Drawing templates').click();
     const editor = p.getByRole('region', { name: 'Drawing template editor', exact: true });
     const ribbon = p.getByRole('tabpanel', { name: 'Template', exact: true });
-    const command = (name) => ribbon.getByRole('button', { name, exact: true }).click();
+    const command = (name) => clickCommand(p, name, ribbon);
     const ready = () =>
       until(
         async () =>

@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Exact origin layout integrates ribbon/palette controls with reviewed connected-route geometry. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +31,7 @@ export function registerArrangementTests({
     const original = await routePoints(p),
       before = await bounds(p);
     await group(p);
-    await button(p, 'Align drawing origins').click();
+    await clickCommand(p, 'Align drawing origins');
     await coordinate(p).waitFor();
     await p.getByRole('combobox', { name: 'Alignment axis', exact: true }).selectOption('align_y');
     await coordinate(p).fill('-10000');
@@ -86,14 +87,16 @@ export function registerArrangementTests({
     await p.keyboard.press(`${primary}+Shift+p`);
     await p.getByRole('textbox', { name: 'Search commands', exact: true }).fill('Distribute');
     assert.equal(
-      await p.locator('.palette-results button').filter({ hasText: 'Distribute' }).isDisabled(),
+      await p
+        .locator('.palette-results [data-command="drawing.selection.distribute"]')
+        .isDisabled(),
       true,
     );
     await p.keyboard.press('Escape');
     await tree(p, anchor(3)).click({ modifiers: ['Shift'] });
     assert.equal(await button(p, 'Distribute drawing origins').isDisabled(), false);
     const redo = await button(p, 'Redo').isDisabled();
-    await button(p, 'Distribute drawing origins').click();
+    await clickCommand(p, 'Distribute drawing origins');
     await p.getByRole('combobox', { name: 'Distribution axis', exact: true }).waitFor();
     await until(async () => !(await button(p, 'Apply').isDisabled()));
     await button(p, 'Apply').click();
@@ -120,7 +123,7 @@ export function registerArrangementTests({
     await p.locator('.canvas').focus();
     await p.keyboard.press(`${primary}+Shift+p`);
     await p.getByRole('textbox', { name: 'Search commands', exact: true }).fill('Distribute');
-    await p.locator('.palette-results button').filter({ hasText: 'Distribute' }).click();
+    await p.locator('.palette-results [data-command="drawing.selection.distribute"]').click();
     const axis = p.getByRole('combobox', { name: 'Distribution axis', exact: true });
     await axis.waitFor();
     await until(async () => (await cx(p, 2)) === '50');

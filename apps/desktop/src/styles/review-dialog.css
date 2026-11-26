@@ -1,0 +1,184 @@
+/* Shared review dialogs keep evidence scrollable and actions visible. */
+.settings-dialog.review-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  border-radius: var(--control-radius);
+  overflow: hidden;
+}
+.review-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.settings-dialog.review-dialog-wide {
+  width: min(900px, calc(100vw - 32px));
+}
+.review-dialog .settings-header {
+  justify-content: flex-start;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.review-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--dialog-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.review-dialog-body > * {
+  flex-shrink: 0;
+}
+.review-dialog .settings-form {
+  padding: 0;
+  gap: 8px;
+}
+.review-dialog h3 {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.review-dialog .settings-field {
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.review-dialog .settings-field > span {
+  padding-top: 0;
+}
+.review-dialog .settings-field:has(> input[type='checkbox']) {
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+}
+.review-dialog .settings-field > input[type='checkbox'] {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 2px;
+}
+.review-dialog .settings-field:has(> input[type='checkbox']) > span {
+  grid-column: 2;
+  grid-row: 1;
+}
+.review-dialog input:not([type='checkbox'], [type='radio'], [type='color'], [type='hidden']),
+.review-dialog select {
+  min-height: var(--control-height);
+  padding: 5px 8px;
+  min-width: 0;
+  width: 100%;
+}
+.review-dialog input[type='checkbox'] {
+  accent-color: var(--accent-solid);
+}
+.review-dialog .settings-error {
+  margin: 0;
+  height: auto;
+  max-height: 120px;
+}
+.review-dialog .settings-error:empty {
+  display: none;
+}
+.review-dialog > .settings-error {
+  flex-shrink: 0;
+  padding: 0 var(--dialog-inset) 8px;
+}
+.review-dialog .settings-footer {
+  margin: 0;
+  flex-shrink: 0;
+}
+/* Keep native form ownership while giving long editors one bounded scrolling area. */
+.review-dialog > .dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: inherit;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.review-dialog .dialog-form > .settings-error {
+  flex: 0 0 auto;
+  padding: 0 var(--dialog-inset) 8px;
+}
+.review-dialog.metadata-dialog .review-dialog-body,
+.review-dialog.sheet-dialog .review-dialog-body {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.review-dialog-body > .metadata-fields,
+.review-dialog-body > .sheet-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.settings-dialog.review-dialog.profiles-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+.settings-dialog.review-dialog.sheet-dialog {
+  width: min(1040px, calc(100vw - 32px));
+}
+.dialog-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dialog-toolbar > select {
+  flex: 1 1 180px;
+  width: auto;
+}
+.dialog-toolbar > button {
+  min-height: var(--control-height);
+  padding: 5px 8px;
+}
+@media (max-width: 720px) {
+  .review-dialog.sheet-dialog .review-dialog-body {
+    overflow: auto;
+  }
+  .review-dialog .sheet-editor {
+    grid-template-columns: minmax(0, 1fr);
+    flex: 0 0 auto;
+  }
+  .review-dialog .sheet-fields {
+    overflow: visible;
+  }
+  .review-dialog .sheet-draft-preview {
+    height: 220px;
+  }
+}
+@media (max-width: 560px) {
+  .review-dialog .settings-field:not(:has(> input[type='checkbox'])) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+}
+
+/* Placement keeps native form submission and a bounded pin-mapping list. */
+.settings-dialog.symbol-placement-dialog {
+  height: min(680px, calc(100dvh - 48px));
+}
+.review-dialog.symbol-placement-dialog .review-dialog-body {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.review-dialog .symbol-revision-mappings {
+  overflow-x: auto;
+}
+@media (max-width: 720px) {
+  .review-dialog .revision-previews,
+  .review-dialog .symbol-revision-previews {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.settings-dialog.junction-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+.junction-dialog .junction-identifiers {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.junction-identifiers dd {
+  margin: 0;
+  font-family: monospace;
+}

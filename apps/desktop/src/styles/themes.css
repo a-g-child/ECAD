@@ -1,0 +1,265 @@
+/* ECAD-owned palettes. Components consume semantic roles, never palette literals.
+   Palette changes affect chrome only; paper, electrical ink and preview geometry
+   retain their own contracts. Layout/density tokens belong in base.css. */
+:root {
+  color-scheme: light;
+  --text: #29343f;
+  --surface: #edf0f2;
+  --panel: #f5f6f7;
+  --raised: #ffffff;
+  --field: #ffffff;
+  --chrome: #f7f8f9;
+  --ribbon: #f1f3f4;
+  --canvas-surround: #dde3e7;
+  --canvas-surround-gradient: radial-gradient(
+    ellipse at 50% 40%,
+    rgb(255 255 255 / 16%) 0%,
+    rgb(255 255 255 / 0%) 55%,
+    rgb(0 0 0 / 22%) 100%
+  );
+  --paper-shadow: drop-shadow(0 3px 6px rgb(0 0 0 / 32%));
+  --line: #d0d6da;
+  --muted: #586673;
+  --accent: #28755f;
+  --hover: #e5ecea;
+  --selection: #137e60;
+  --selection-text: #ffffff;
+  --accent-solid: #28755f;
+  --accent-ink: #ffffff;
+  --disabled: #747a81;
+  --connectivity: #32734a;
+  --annotation: #805719;
+  --error: #a63838;
+  --workbench-shadow: 0 3px 12px #18243218;
+  --sheet-accent: #236692;
+  --sheet-soft: #e0eef8;
+  --template-accent: #7750a3;
+  --template-soft: #eee5f7;
+  --symbol-accent: #955c18;
+  --symbol-soft: #f8ead3;
+  --symbol-contact: #13645d;
+  --symbol-contact-fill: #d3e9e4;
+  --symbol-wiring-grid: #476f87;
+  --symbol-fine-grid: #7e8a94;
+  --symbol-warning: #98570d;
+  --draft-preselection: #946000;
+  --draft-selection: #176ca3;
+  --symbol-selected: #095fa8;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --text: #e8edf1;
+  --surface: #252d35;
+  --panel: #191f25;
+  --raised: #252e37;
+  --field: #202830;
+  --chrome: #191f25;
+  --ribbon: #191f25;
+  --canvas-surround: #2b343d;
+  --line: #48545f;
+  --muted: #afbac4;
+  --accent: #76d6ba;
+  --hover: #33433e;
+  --selection: #00d6ad;
+  --selection-text: #06251f;
+  --disabled: #737a83;
+  --connectivity: #79b98a;
+  --annotation: #d9ad60;
+  --error: #ffa8a8;
+  --workbench-shadow: 0 3px 12px #00000040;
+  --sheet-accent: #8bc8f0;
+  --sheet-soft: #223c50;
+  --template-accent: #c9a7ed;
+  --template-soft: #3c2e50;
+  --symbol-accent: #efc080;
+  --symbol-soft: #493921;
+  --symbol-contact: #98d9cc;
+  --symbol-contact-fill: #244842;
+  --symbol-wiring-grid: #81a4b9;
+  --symbol-fine-grid: #727e89;
+  --symbol-warning: #ffd08c;
+  --draft-preselection: #efbc67;
+  --symbol-selected: #83c6ff;
+}
+:root[data-palette='harbour'] {
+  --text: #25374b;
+  --surface: #edf2f8;
+  --panel: #f5f8fc;
+  --chrome: #f5f8fc;
+  --ribbon: #f5f8fc;
+  --canvas-surround: #dce5ef;
+  --line: #c8d3e0;
+  --muted: #506278;
+  --accent: #315fa6;
+  --accent-solid: #315fa6;
+  --hover: #e4ecf8;
+  --selection: #245fce;
+  --selection-text: #ffffff;
+}
+:root[data-palette='harbour'][data-theme='dark'] {
+  --text: #e6edf7;
+  --surface: #232f40;
+  --panel: #182331;
+  --raised: #27364a;
+  --field: #1d2a3b;
+  --chrome: #182331;
+  --ribbon: #182331;
+  --canvas-surround: #2d3c50;
+  --line: #4a5d75;
+  --muted: #acbed6;
+  --accent: #9cc2ff;
+  --hover: #304765;
+  --selection: #58a1ff;
+  --selection-text: #111b2a;
+}
+:root[data-palette='kiln'] {
+  --text: #40332e;
+  --surface: #f1ece7;
+  --panel: #faf6f1;
+  --chrome: #faf6f1;
+  --ribbon: #faf6f1;
+  --canvas-surround: #e6ddd3;
+  --line: #d5c8bd;
+  --muted: #6d5c51;
+  --accent: #a34f2b;
+  --accent-solid: #a34f2b;
+  --hover: #f4e6da;
+  --selection: #bb4d16;
+  --selection-text: #ffffff;
+}
+:root[data-palette='kiln'][data-theme='dark'] {
+  --text: #f3e9df;
+  --surface: #342d28;
+  --panel: #26211e;
+  --raised: #3d342e;
+  --field: #2e2723;
+  --chrome: #26211e;
+  --ribbon: #26211e;
+  --canvas-surround: #40372f;
+  --line: #68584b;
+  --muted: #c8b5a5;
+  --accent: #f1b388;
+  --hover: #514033;
+  --selection: #ff9b55;
+  --selection-text: #29180c;
+}
+/* Neutral structural surfaces let saturated interaction colours carry emphasis. */
+:root[data-palette='cobalt'],
+:root[data-palette='tangerine'],
+:root[data-palette='teal'],
+:root[data-palette='tomato'] {
+  --text: #292929;
+  --surface: #ededed;
+  --panel: #f7f7f7;
+  --raised: #ffffff;
+  --field: #ffffff;
+  --chrome: #f7f7f7;
+  --ribbon: #f7f7f7;
+  --canvas-surround: #dedede;
+  --line: #cccccc;
+  --muted: #606060;
+  --hover: #e8e8e8;
+}
+:root[data-palette='cobalt'][data-theme='dark'],
+:root[data-palette='tangerine'][data-theme='dark'],
+:root[data-palette='teal'][data-theme='dark'],
+:root[data-palette='tomato'][data-theme='dark'] {
+  --text: #eeeeee;
+  --surface: #292929;
+  --panel: #202020;
+  --raised: #303030;
+  --field: #272727;
+  --chrome: #202020;
+  --ribbon: #202020;
+  --canvas-surround: #363636;
+  --line: #555555;
+  --muted: #bbbbbb;
+  --hover: #3a3a3a;
+}
+:root[data-palette='cobalt'] {
+  --accent: #1258df;
+  --accent-solid: #1258df;
+  --accent-ink: #ffffff;
+  --selection: #1258df;
+  --selection-text: #ffffff;
+}
+:root[data-palette='cobalt'][data-theme='dark'] {
+  --accent: #428dff;
+  --accent-solid: #428dff;
+  --accent-ink: #101c2e;
+  --selection: #428dff;
+  --selection-text: #101c2e;
+}
+:root[data-palette='tangerine'] {
+  --accent: #b34300;
+  --accent-solid: #ff8900;
+  --accent-ink: #251500;
+  --selection: #ff8900;
+  --selection-text: #251500;
+}
+:root[data-palette='tangerine'][data-theme='dark'] {
+  --accent: #ff8900;
+  --accent-solid: #ff8900;
+  --accent-ink: #251500;
+  --selection: #ff8900;
+  --selection-text: #251500;
+}
+:root[data-palette='teal'] {
+  --accent: #007e65;
+  --accent-solid: #00d6ad;
+  --accent-ink: #06251f;
+  --selection: #00d6ad;
+  --selection-text: #06251f;
+}
+:root[data-palette='teal'][data-theme='dark'] {
+  --accent: #00d6ad;
+  --accent-solid: #00d6ad;
+  --accent-ink: #06251f;
+  --selection: #00d6ad;
+  --selection-text: #06251f;
+}
+:root[data-palette='tomato'] {
+  --accent: #c4321b;
+  --accent-solid: #ff6347;
+  --accent-ink: #2a100b;
+  --selection: #ff6347;
+  --selection-text: #2a100b;
+}
+:root[data-palette='tomato'][data-theme='dark'] {
+  --accent: #ff6347;
+  --accent-solid: #ff6347;
+  --accent-ink: #2a100b;
+  --selection: #ff6347;
+  --selection-text: #2a100b;
+}
+:root[data-palette='charcoal'] {
+  --surface: #e3e5e7;
+  --panel: #f5f5f6;
+  --chrome: var(--panel);
+  --ribbon: #f5f5f6;
+  --canvas-surround: #d8dbde;
+  --muted: #505e6a;
+  --hover: #e6e9ec;
+  --accent: #25639a;
+  --accent-solid: #25639a;
+  --selection: #d4e4f0;
+  --selection-text: #203746;
+}
+:root[data-palette='charcoal'][data-theme='dark'] {
+  --surface: #181a1d;
+  --panel: #202327;
+  --raised: #292d32;
+  --field: #292d32;
+  --ribbon: #202327;
+  --canvas-surround: #30343a;
+  --hover: #343940;
+  --line: #353a40;
+  --text: #e1e4e8;
+  --muted: #a5acb5;
+  --accent: #5ba4e5;
+  --accent-solid: #5ba4e5;
+  --accent-ink: #181a1d;
+  --selection: #304658;
+  --selection-text: #e1e4e8;
+  --error: #df7474;
+}

@@ -57,6 +57,8 @@ impl From<TemplateError> for TemplateFileError {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct VariantData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fields: Option<Vec<crate::sheet_field_data::FieldData>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -141,10 +143,20 @@ impl From<&SavedTemplateVariant> for VariantData {
             });
         let assets = crate::picture_data::asset_table(value.layout().pictures());
         Self {
+            fields: (!value.layout().fields().is_empty())
+                .then(|| value.layout().fields().iter().map(Into::into).collect()),
             assets: (!assets.is_empty()).then_some(assets.clone()),
             text_defaults: styled.then(|| value.layout().text_defaults().into()),
-            schema_version: if value.layout().text_defaults().layout
-                != TemplateCellTextLayout::default()
+            schema_version: if !value.layout().fields().is_empty() {
+                9
+            } else if value
+                .layout()
+                .graphics()
+                .iter()
+                .any(|g| g.text_format != TextFormat::default())
+            {
+                8
+            } else if value.layout().text_defaults().layout != TemplateCellTextLayout::default()
                 || value
                     .layout()
                     .tables()
@@ -204,9 +216,7 @@ impl From<&SavedTemplateVariant> for VariantData {
                                     TemplateTextRun::Literal(text) => {
                                         RunData::Literal(text.clone())
                                     }
-                                    TemplateTextRun::Field(field) => {
-                                        RunData::Field(field.key().to_owned())
-                                    }
+                                    TemplateTextRun::Field(field) => RunData::Field(field.key()),
                                 })
                                 .collect(),
                         })
@@ -223,7 +233,7 @@ impl From<&SavedTemplateVariant> for VariantData {
 /// Reading a body has no publication, project migration or filesystem side effects.
 pub fn decode_template_variant(text: &str) -> Result<SavedTemplateVariant, TemplateFileError> {
     let version: crate::schema::VersionEnvelope = serde_json::from_str(text)?;
-    if ![1, 2, 3, 4, 5, 6, 7].contains(&version.schema_version) {
+    if ![1, 2, 3, 4, 5, 6, 7, 8, 9].contains(&version.schema_version) {
         return Err(TemplateFileError::Version(version.schema_version));
     }
     let data: VariantData = serde_json::from_str(text)?;
@@ -232,7 +242,12 @@ pub fn decode_template_variant(text: &str) -> Result<SavedTemplateVariant, Templ
 impl TryFrom<VariantData> for SavedTemplateVariant {
     type Error = TemplateFileError;
     fn try_from(data: VariantData) -> Result<Self, Self::Error> {
-        if ![1, 2, 3, 4, 5, 6, 7].contains(&data.schema_version) {
+        if ![1, 2, 3, 4, 5, 6, 7, 8, 9].contains(&data.schema_version) {
+            return Err(TemplateFileError::Version(data.schema_version));
+        }
+        if (data.schema_version < 9 && data.fields.is_some())
+            || (data.schema_version == 9 && data.fields.is_none())
+        {
             return Err(TemplateFileError::Version(data.schema_version));
         }
         if (data.schema_version == 1 && data.new_assignments.is_some())
@@ -246,6 +261,14 @@ impl TryFrom<VariantData> for SavedTemplateVariant {
         }
         if (data.schema_version < 3 && data.graphics.is_some())
             || (data.schema_version == 3 && data.graphics.is_none())
+        {
+            return Err(TemplateFileError::Version(data.schema_version));
+        }
+        if data.schema_version < 8
+            && data
+                .graphics
+                .as_ref()
+                .is_some_and(|g| g.iter().any(|g| g.has_text_format()))
         {
             return Err(TemplateFileError::Version(data.schema_version));
         }
@@ -342,6 +365,13 @@ impl TryFrom<VariantData> for SavedTemplateVariant {
         }
         let layout =
             layout.with_text_defaults(data.text_defaults.map(Into::into).unwrap_or_default())?;
+        let layout = layout.with_fields(
+            data.fields
+                .unwrap_or_default()
+                .into_iter()
+                .map(SheetFieldDefinition::try_from)
+                .collect::<Result<_, _>>()?,
+        )?;
         if retained && !layout.tables().is_empty() {
             return Err(TemplateFileError::Json(
                 <serde_json::Error as serde::de::Error>::custom(
@@ -370,7 +400,7 @@ impl From<&TemplateTextRun> for RunData {
     fn from(run: &TemplateTextRun) -> Self {
         match run {
             TemplateTextRun::Literal(s) => Self::Literal(s.clone()),
-            TemplateTextRun::Field(f) => Self::Field(f.key().into()),
+            TemplateTextRun::Field(f) => Self::Field(f.key()),
         }
     }
 }

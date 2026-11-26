@@ -145,12 +145,34 @@ pub fn preview_sheet_in_document(
     document: DrawingDocumentId,
     new_view: Option<DrawingView>,
 ) -> Result<SheetPreview, ModelError> {
-    if let Some(owner) = session.project().drawing_document(document)
+    preview_sheet_with_template(session, sheet, create, document, new_view, None)
+}
+/// Validate a sheet and optional library revision as one closed, atomic project edit.
+/// The imported body is retained in the preview; commit never re-reads the library.
+/// # Errors
+/// Rejects immutable body conflicts, invalid assignments and invalid sheets without mutation.
+pub fn preview_sheet_with_template(
+    session: &Session,
+    sheet: DrawingSheet,
+    create: bool,
+    document: DrawingDocumentId,
+    new_view: Option<DrawingView>,
+    template: Option<std::sync::Arc<TemplateRevision>>,
+) -> Result<SheetPreview, ModelError> {
+    let mut commands = Vec::new();
+    let mut candidate = session.project().clone();
+    if let Some(body) = template {
+        let command = Command::InsertTemplateRevision(body);
+        command.apply(&mut candidate)?;
+        commands.push(command);
+    }
+    let imported_commands = commands.len();
+    if let Some(owner) = candidate.drawing_document(document)
         && let Some(pin) = session
             .project()
             .sheet_template_pin(&sheet, owner.default_template)
     {
-        let body = session.project().saved_template(pin)?;
+        let body = candidate.saved_template(pin)?;
         let unchanged = !create
             && session.project().sheet(sheet.id).is_some_and(|old| {
                 session
@@ -162,7 +184,6 @@ pub fn preview_sheet_in_document(
             return Err(TemplateAssignmentError::Retained.into());
         }
     }
-    let mut commands = Vec::new();
     if let Some(view) = new_view {
         if !create
             || sheet.kind != SheetKind::Schematic
@@ -185,8 +206,7 @@ pub fn preview_sheet_in_document(
         SheetCommand::Replace(sheet.clone())
     };
     commands.push(Command::Sheet(command));
-    let mut candidate = session.project().clone();
-    for command in &commands {
+    for command in &commands[imported_commands..] {
         command.apply(&mut candidate)?;
     }
     candidate.validate()?;

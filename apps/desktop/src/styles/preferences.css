@@ -1,0 +1,122 @@
+/* Implemented workspace settings share one searchable, bounded modal surface. */
+.preferences-dialog {
+  width: min(820px, calc(100vw - 32px));
+  height: min(540px, calc(100dvh - 48px));
+  overflow: hidden;
+}
+.preferences-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.preferences-dialog .settings-header,
+.preferences-dialog .settings-footer {
+  flex-shrink: 0;
+}
+.preferences-search-box {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  max-width: 360px;
+  flex: 1;
+}
+.preferences-search {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 5px 8px;
+}
+.preferences-search-box button {
+  white-space: nowrap;
+}
+.preferences-body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.preferences-navigation {
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  background: var(--chrome);
+}
+.preferences-category {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  margin-bottom: 4px;
+  min-height: var(--control-height);
+  border: 0;
+  background: transparent;
+}
+.preferences-category[aria-selected='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
+  font-weight: 600;
+}
+.preferences-content {
+  min-width: 0;
+  overflow: auto;
+  padding: 20px;
+}
+.preferences-page h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.preferences-page > .settings-note {
+  margin-bottom: 24px;
+}
+.preferences-page .settings-form {
+  padding: 0;
+  gap: 16px;
+}
+.preference-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-height);
+}
+.preference-checkbox input {
+  accent-color: var(--accent-solid);
+}
+.preference-setting[data-search-match='true'] {
+  background: var(--hover);
+  outline: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.preferences-feedback,
+.preferences-error {
+  margin: 0;
+  padding: 8px 16px;
+  height: auto;
+  flex-shrink: 0;
+}
+@media (max-width: 650px) {
+  .preferences-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .preferences-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    gap: 4px;
+    padding: 8px;
+  }
+  .preferences-category {
+    width: auto;
+    margin: 0;
+  }
+  .preferences-dialog .settings-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .preferences-search-box {
+    max-width: none;
+  }
+}

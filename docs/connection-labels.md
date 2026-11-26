@@ -1,6 +1,6 @@
 # Pinouts and connection labels
 
-Status: connector profiles, templates, placed live labels, and existing Pinout Generator integration remain proposed. A revision-bound electrical connection projection and CSV schedules are now implemented as the value-source foundation; no generator code migration has been performed. See [connection reports](connection-reports.md).
+Status: the headless model and bounded desktop authoring are implemented. **Edit → Connection labels and profiles** supports real connector-device creation, project-local profiles/copies, explicit terminal maps, live face/table/combined labels, shared appearance controls and reviewed pasted Pinout Generator document-v1 geometry import. Exact commands/history and offline project v28 storage preserve their source intent. Generic pointer/bulk-inspector integration, shared profile publication and custom label templates remain extensions. See [ADR 0108](decisions/0108-desktop-connection-label-authoring.md), [core decision](decisions/0107-live-connection-label-core.md) and [connection reports](connection-reports.md).
 
 ## Existing work reviewed
 
@@ -58,7 +58,7 @@ Profiles and templates are reusable independently. For example, one company-stan
 
 `ConnectionReport` captures current real device occurrences, all terminals, every attached conductor end, cable membership, and functional hierarchy by stable identity. A terminal with several wires retains all of them; a self-loop retains both ordered ends, and an unconnected terminal remains present. Cable overview endpoints and actual individual core terminations remain separate. Reports ignore drawing copies and unplaced immutable library bodies.
 
-Reports are immutable observations at a session revision. Requery after model edits to refresh values; current-value export rejects stale or different-session snapshots. Old snapshots remain explicitly available for historical output. These contracts prepare the shared value source for future labels without implementing placed field bindings, automatic UI refresh, connector geometry, templates, orientation, or legacy import. CSV outputs provide wire lists, terminal tables, and cable schedules now; they are derived snapshots rather than editable project storage.
+Reports are revision-bound observations; current-value export rejects stale or different-session snapshots. The label batch now shares one electrical snapshot and renders current values without storing generated text. Wire lists, terminal tables and cable schedules remain derived CSV snapshots; visible labels do not add physical objects or alter existing report formats.
 
 ## Live values and editing
 
@@ -118,3 +118,10 @@ Copying or linking SVG/PNG artwork remains useful for reference material, but do
 - Supported orientation transforms and required profile verification/source metadata.
 - Large-table layout rules, blank-template outputs, and the policy for deleted or unmapped objects.
 - How much existing implementation to reuse after confirming the CAD architecture.
+
+New labels offer **Place another** after Preview. This commits one label and opens
+a fresh review/identity, retaining its explicit device, pinned profile, terminal
+mapping, composition, geometry and appearance. Another Preview is required before
+placing the next label. Editing/removing labels and creating/importing profiles or
+connector devices keep their one-shot behavior. See
+[ADR 0144](decisions/0144-explicit-repeated-sheet-placement.md).

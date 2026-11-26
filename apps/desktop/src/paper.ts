@@ -1,6 +1,8 @@
+import { sheetEllipse } from './shared/drawing/sheet-ellipse';
+import { renderTerminalAnchor } from './symbol-pin-render';
 import { renderPicture } from './picture-render';
 /** Paper-space review projection; the editable canvas shares this background/frame renderer. */
-import type { DrawingListRow, FrameRow, SceneRow, SheetRow } from './types';
+import type { DrawingListRow, FrameRow, SceneRow, SheetRow } from './bridge/types';
 import { renderText } from './text';
 import { renderDrawingList } from './drawing-list';
 import { renderFrame } from './frame';
@@ -45,6 +47,7 @@ export function renderPaper(
         width: row.points[1][0] - x,
         height: row.points[1][1] - y,
       });
+    else if (row.shape === 'ellipse') group.append(sheetEllipse(row));
     else if (row.shape === 'path')
       group.append(
         node('polyline', {
@@ -57,25 +60,7 @@ export function renderPaper(
         }),
       );
     else if (row.shape === 'anchor') {
-      group.append(
-        node('circle', {
-          cx: x,
-          cy: y,
-          r: 1.25,
-          fill: '#fff',
-          stroke: row.colour,
-          'stroke-width': 0.35,
-        }),
-      );
-      const text = node('text', {
-        x,
-        y: y + 6,
-        'text-anchor': 'middle',
-        'font-size': 2.3,
-        fill: '#46525e',
-      });
-      renderText(text, row.label, x, y + 6, 2.3);
-      group.append(text);
+      renderTerminalAnchor(group, row);
     } else {
       const text = node('text', {
         x,

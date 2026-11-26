@@ -6,6 +6,8 @@ use std::{collections::BTreeMap, error::Error, fmt, sync::Arc};
 /// A shared catalog operation violates immutability or recommendation resolution.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryError {
+    /// A nested part reference identifies conflicting bodies or declaration kinds.
+    PartConflict(crate::ManufacturerPartRef),
     /// An existing key already identifies different content.
     RevisionConflict(DefinitionRef),
     /// The requested revision is not published here.
@@ -20,6 +22,11 @@ pub enum LibraryError {
 impl fmt::Display for LibraryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::PartConflict(id) => write!(
+                f,
+                "published part {}@{} has different content",
+                id.definition, id.revision
+            ),
             Self::RevisionConflict(id) => {
                 write!(f, "published revision {id} has different content")
             }
@@ -72,6 +79,13 @@ impl SubsystemLibrary {
                 return Ok(false);
             }
             return Err(LibraryError::RevisionConflict(revision.source()));
+        }
+        for old in self.revisions() {
+            if let Err(crate::PartError::Conflict(reference)) =
+                old.content().check_part_catalogue(revision.content())
+            {
+                return Err(LibraryError::PartConflict(reference));
+            }
         }
         self.revisions.insert(revision.source(), revision);
         Ok(true)

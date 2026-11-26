@@ -1,0 +1,21 @@
+# 0080: Identified symbol artwork and group editing
+
+Date: 2026-11-11
+
+Status: Accepted second part of stage 4 of the [symbol-library completion plan](../symbol-library-and-editor-plan.md).
+
+Symbol bodies now contain ordered, identified artwork rather than anonymous stroke arrays. Paths retain exact vertices; ellipses retain two corners; text retains a literal multiline string, exact anchor, font, height, colour and the shared base text attributes. Surviving artwork keeps its identity across edits and publications. Duplication allocates fresh identities while preserving relative paint order. The legacy `strokes()` projection derives paths from this authoritative collection; it is not a second editable model. Revisit that compatibility projection if large-body profiling shows material repeated allocation.
+
+Legacy symbol bodies receive deterministic definition-local ordinal artwork IDs when decoded. Bodies that remain representable by the old format retain their canonical encoding. Identified/richer bodies use nested symbol schema v2, project envelope v18 and standalone symbol-library v2. Old project v17/library v1 documents remain readable and unchanged when encoded without richer content. Strict DTOs reject unknown fields, duplicate IDs, invalid shapes/styles, foreign pin presentation and old envelopes carrying richer records. Internal types, persistence records and exact-string bridge rows remain separate.
+
+Pin presentation is keyed by stable local pin identity. Facing points from the electrical terminal into the graphical body; lead length is a nonnegative integer in micrometres, with zero preserving the legacy marker-only appearance. Leads do not move connection points or alter device-terminal mapping. Rotation/mirroring transforms facing along with positions; text anchors transform while glyphs stay upright. Placement validates translated artwork and lead endpoints with checked arithmetic.
+
+Shift-click in the canvas or explorer adds/removes objects from a mixed pin/artwork selection. Dragging a selected member moves the whole group. Arrange exposes exact offsets, explicit rotation/mirror pivots, origin alignment and distribution through the shared checked layout arithmetic. Each accepted group operation is one validated command with exact snapshot undo/redo. Duplicate preserves artwork order and pin presentation and generates unique pin labels. Delete keeps the current published-body requirement of at least one pin and one artwork object. Selection uses IDs; removing an earlier path cannot retarget an edit to its successor. Legacy index requests resolve against the captured draft revision.
+
+Ellipse and line/rectangle authoring share the two-point gesture adapter; pin/text placement share point placement; paths use shared path keys and preview queues. Text properties reuse the common content editor, font palette and renderer. Editors, library previews and placed sheet symbols share artwork rendering. Preview tokens capture exact targets and revision, remain transient and commit only their closed proposal.
+
+Frontend creation/modal gestures and canvas rendering have been extracted from the editor controller. The roughly 510-line controller retains session/surface/selection orchestration; split further when a new independent responsibility is added or before 800 lines. Bridge edit DTO parsing remains a cohesive roughly 460-line module; split shape/property conversion when unfinished drafts add a separate validity lifecycle. The bridge context DTO remains below 800 lines; extract editor contexts before further expansion.
+
+Regression coverage includes mixed groups, deduplication, checked overflow, exact history, stable identity after deletion, duplicate paint order, publication, literal text/explicit false attributes, strict golden files, envelope compatibility, captured bridge previews and browser interaction. Verification results are recorded in the implementation checklist.
+
+Unfinished/blank drafts and navigable validation remain the next editor slice. This change deliberately retains valid generic New bodies and does not weaken published-body invariants. Thumbnail browsing, explicit revision adoption and additional electrical pin types remain separate tasks.

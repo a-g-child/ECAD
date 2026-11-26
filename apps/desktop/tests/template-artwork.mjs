@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 import { insertVariable } from './template-variable-helpers.mjs';
 /** Template artwork runs through real Rust history, validation and library saves. */
 import { test } from 'node:test';
@@ -15,7 +16,7 @@ export function registerTemplateArtworkTests({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
       await ready();
     };
     const apply = async () => {
@@ -128,7 +129,7 @@ export function registerTemplateArtworkTests({ page, button, until }) {
     await editor.getByRole('button', { name: 'Revert fields', exact: true }).click();
     await ready();
     await command('Save template revision');
-    await ribbon.getByRole('button', { name: 'Close template editor', exact: true }).click();
+    await clickCommand(p, 'Close template editor', ribbon);
     await editor.waitFor({ state: 'hidden' });
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
@@ -142,7 +143,7 @@ export function registerTemplateArtworkTests({ page, button, until }) {
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     assert.equal(await art.count(), 4);
-    await ribbon.getByRole('button', { name: 'Close template editor', exact: true }).click();
+    await clickCommand(p, 'Close template editor', ribbon);
     await editor.waitFor({ state: 'hidden' });
     await p.close();
   });

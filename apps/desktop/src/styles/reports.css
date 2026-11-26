@@ -4,7 +4,7 @@
   border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--raised);
   min-height: 0;
 }
 .report-pane[hidden] {
@@ -25,7 +25,7 @@
 .report-body th,
 .report-body td {
   padding: 6px 12px;
-  border-bottom: 1px solid #e6eaed;
+  border-bottom: 1px solid var(--line);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: hidden;
@@ -33,8 +33,8 @@
   text-align: left;
 }
 .report-body th {
-  color: #71808b;
-  background: #f7f8f9;
+  color: var(--muted);
+  background: var(--chrome);
   font-weight: 500;
   position: sticky;
   top: 0;
@@ -46,7 +46,7 @@
   padding: 3px 5px;
 }
 .palette {
-  width: 470px;
+  width: 600px;
   max-width: 80vw;
   max-height: 65vh;
   padding: 0;
@@ -73,18 +73,94 @@
 }
 .palette-item {
   width: 100%;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
   justify-content: space-between;
   align-items: center;
   border: 0;
   padding: 9px 10px;
   text-align: left;
-  background: #fff;
+  background: var(--raised);
 }
 .palette-item kbd {
   font-size: 9px;
-  color: #869198;
+  color: var(--muted);
 }
 .palette-item:disabled {
-  opacity: 0.48;
+  opacity: 1;
+  color: var(--muted);
+}
+.palette-status,
+.palette-empty {
+  padding: 8px 15px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.palette-location,
+.palette-description,
+.palette-reason {
+  grid-column: 1 / 3;
+  font-size: 11px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+.palette-location {
+  color: var(--accent);
+}
+.palette-description,
+.palette-reason {
+  color: var(--muted);
+}
+.palette-reason {
+  font-weight: 600;
+}
+.palette-description:empty,
+.palette-reason:empty {
+  display: none;
+}
+
+.palette-mode {
+  margin: 8px 12px;
+}
+.palette-group-heading {
+  margin: 4px 5px;
+  padding: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.palette-item small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.palette-search,
+.palette-mode,
+.palette-status {
+  flex: 0 0 auto;
+}
+.palette-results {
+  min-height: 0;
+}
+
+/* Wide literal identifiers scroll within the shared report body without resizing the canvas. */
+.report-pane[data-report='bom'] table {
+  min-width: 1000px;
+  table-layout: auto;
+}
+.report-pane[data-report='bom'] > .pane-header > [data-action='reports.wires.export'] {
+  display: none;
+}
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--field-gap);
+  padding: 0 12px 6px;
 }

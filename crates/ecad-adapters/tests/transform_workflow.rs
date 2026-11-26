@@ -35,6 +35,7 @@ fn setup() -> Project {
     let mut project = decode_project(include_str!("fixtures/routed-conveyor-v6.json")).unwrap();
     project
         .insert_drawing_polyline(DrawingPolyline {
+            ellipse: false,
             id: line(),
             view: view(),
             points: vec![point(0, 0), point(100, 0), point(100, 200)],
@@ -86,6 +87,7 @@ fn commit(
 fn assert_projection(project: &Project, preview: &LayoutPreview) {
     for record in preview.objects() {
         match record {
+            PreviewObject::Symbol(s) => assert_eq!(project.symbol_representation(s.id), Some(s)),
             PreviewObject::Anchor(a) => {
                 assert_eq!(project.drawing().terminal_anchor(a.id), Some(a))
             }

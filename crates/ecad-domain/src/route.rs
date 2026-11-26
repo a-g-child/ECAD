@@ -87,6 +87,14 @@ pub enum RouteEdit {
         /// Explicit document coordinate.
         position: DrawingPoint,
     },
+    /// Move an interior waypoint, adding local orthogonal elbows while retaining its neighbors.
+    /// Endpoints are never eligible, including free ends; no connectivity changes are inferred.
+    MoveWaypoint {
+        /// Interior index in the original complete path.
+        index: usize,
+        /// Exact destination in document micrometres.
+        position: DrawingPoint,
+    },
     /// Insert a waypoint before an existing noninitial vertex.
     InsertVertex {
         /// Insertion index, from 1 through current length minus one.
@@ -97,6 +105,11 @@ pub enum RouteEdit {
     /// Remove an interior waypoint only.
     RemoveVertex {
         /// Interior vertex index.
+        index: usize,
+    },
+    /// Remove a segment and reconnect its outer neighbors, retaining both endpoint positions.
+    RemoveSegment {
+        /// Zero-based segment index in the original route.
         index: usize,
     },
     /// Drag an orthogonal segment perpendicular to its current direction.

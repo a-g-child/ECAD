@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Margin editing and screen-distance border snaps use real Rust proposals/history. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,14 +26,14 @@ export function registerTemplateMarginTests({ page, button, until, project, root
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
     await editor(p).waitFor();
-    await ribbon(p).getByRole('button', { name: 'New template', exact: true }).click();
+    await clickCommand(p, 'New template', ribbon(p));
     await p.waitForFunction(
       () => document.querySelector('.status-message')?.textContent === 'New template draft',
     );
     await ready(p);
   }
   async function command(p, name) {
-    await ribbon(p).getByRole('button', { name, exact: true }).click();
+    await clickCommand(p, name, ribbon(p));
     if (!['Close template editor', 'Discard template draft'].includes(name)) await ready(p);
   }
   async function apply(p) {
@@ -44,7 +45,7 @@ export function registerTemplateMarginTests({ page, button, until, project, root
   }
   async function box(p) {
     return editor(p)
-      .locator('.frame-cell > rect')
+      .locator('.template-preview .frame-cell > rect')
       .evaluateAll((nodes) => {
         const b = nodes.map((n) =>
           ['x', 'y', 'width', 'height'].map((k) => Number(n.getAttribute(k))),

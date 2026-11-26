@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 import { insertVariable } from './template-variable-helpers.mjs';
 /** Real Rust table partitions, exact history and local immutable publication through Chromium. */
 import { test } from 'node:test';
@@ -13,7 +14,7 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
     await editor(p).waitFor();
-    await ribbon(p).getByRole('button', { name: 'New template', exact: true }).click();
+    await clickCommand(p, 'New template', ribbon(p));
     // An already-open saved template can also have eight cells. Wait for the new draft,
     // not merely the old projection's count, before capturing its stable identities.
     await p.waitForFunction(
@@ -22,7 +23,7 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     await until(async () => (await cells(p).count()) === 8);
   }
   async function range(p, first, last) {
-    const rects = editor(p).locator('.frame-cell > rect');
+    const rects = editor(p).locator('.template-preview .frame-cell > rect');
     const point = (i) =>
       rects.nth(i).evaluate((n) => {
         const r = n.getBoundingClientRect();
@@ -43,7 +44,7 @@ export function registerTemplateTableTests({ page, button, until, project, root 
         .getByRole('textbox', { name: 'Search commands', exact: true })
         .fill('template.table.resize');
       await p.locator('.palette-item').first().click();
-    } else await ribbon(p).getByRole('button', { name, exact: true }).click();
+    } else await clickCommand(p, name, ribbon(p));
     const d = dialog(p, name);
     await d.waitFor();
     return d;
@@ -53,7 +54,7 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     await d.waitFor({ state: 'hidden' });
   }
   async function command(p, name) {
-    await ribbon(p).getByRole('button', { name, exact: true }).click();
+    await clickCommand(p, name, ribbon(p));
     if (name === 'Close template editor' || name === 'Discard template draft') return;
     await until(
       async () =>
@@ -164,12 +165,15 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     ])
       await d.getByRole('textbox', { name, exact: true }).fill(value);
     await apply(d);
-    const resized = await editor(p).locator('.frame-cell').first().getAttribute('data-field');
+    const resized = await editor(p)
+      .locator('.template-preview .frame-cell')
+      .first()
+      .getAttribute('data-field');
     d = await tool(p, 'Move table boundary');
     await d.getByRole('textbox', { name: 'Boundary to (µm)', exact: true }).fill('80000');
     await apply(d);
     assert.equal(
-      await editor(p).locator('.frame-cell').first().getAttribute('data-field'),
+      await editor(p).locator('.template-preview .frame-cell').first().getAttribute('data-field'),
       resized,
     );
     await p.setViewportSize({ width: 960, height: 640 });
@@ -184,12 +188,12 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     await p.close();
   });
 
-  test('table layout configures per-row columns, confirms removal and restores exact cells through undo and cancellation', async () => {
+  test('table layout applies per-row columns and surplus removal once, restoring exact cells through undo', async () => {
     const p = await page({ electrical: false });
     await open(p);
     const geometry = () =>
       editor(p)
-        .locator('.frame-cell')
+        .locator('.template-preview .frame-cell')
         .evaluateAll((nodes) =>
           nodes.map((n) => ({
             id: n.dataset.field,
@@ -207,10 +211,6 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     ])
       await d.getByRole('spinbutton', { name: `Row ${row} columns`, exact: true }).fill(count);
     assert.equal(await d.getByRole('spinbutton').count(), 3);
-    await d.getByRole('button', { name: 'Apply table edit', exact: true }).click();
-    await until(async () => (await d.getByRole('alert').textContent()).includes('Confirm removal'));
-    assert.deepEqual(await geometry(), original);
-    await d.getByRole('checkbox', { name: 'Remove surplus cells and their contents' }).check();
     await apply(d);
     assert.equal(await cells(p).count(), 6);
     const changed = await geometry();

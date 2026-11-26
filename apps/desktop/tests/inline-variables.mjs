@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Inline notation and variable picking preserve literal identity, caret and document boundaries. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,8 +9,9 @@ export function registerInlineVariables({ page, button, until, root }) {
   test('inline variable notation preserves literal lookalikes, adjacent runs and unknown typed bindings', async () => {
     const p = await page({ electrical: false });
     const result = await p.evaluate(async () => {
-      const { formatTemplateText, parseTemplateText } = await import('/src/template-text-codec.ts');
-      const { TemplateRuns } = await import('/src/template-runs.ts');
+      const { formatTemplateText, parseTemplateText } =
+        await import('/src/shared/text/template-text-codec.ts');
+      const { TemplateRuns } = await import('/src/shared/text/template-runs.ts');
       const source = [
         { kind: 'literal', value: '{' },
         { kind: 'literal', value: '{project.title}}\\path\n' },
@@ -47,7 +49,7 @@ export function registerInlineVariables({ page, button, until, root }) {
     await button(p, 'Drawing templates').click();
     const editor = p.getByRole('region', { name: 'Drawing template editor', exact: true });
     const ribbon = p.getByRole('tabpanel', { name: 'Template', exact: true });
-    const command = (name) => ribbon.getByRole('button', { name, exact: true }).click();
+    const command = (name) => clickCommand(p, name, ribbon);
     const ready = () =>
       until(
         async () =>

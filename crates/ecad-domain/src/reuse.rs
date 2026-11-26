@@ -59,13 +59,19 @@ impl SubsystemRevision {
         content: Project,
     ) -> Result<Self, ModelError> {
         content.validate()?;
+        if content.wire_numbers().next().is_some() {
+            return Err(crate::ReuseError::ProjectWireNumbersUnsupported.into());
+        }
         if content.has_custom_drawing_documents() {
             return Err(crate::DrawingDocumentError::ReusableDocumentsUnsupported.into());
         }
         if !content.sheets().is_empty() {
             return Err(crate::SheetError::ReusableSheetsUnsupported.into());
         }
-        if content.template_revisions().len() != 0 {
+        if content.template_revisions().len() != 0
+            || content.symbol_revisions().len() != 0
+            || content.symbol_representations().len() != 0
+        {
             return Err(crate::DrawingError::ReusableDrawingsUnsupported.into());
         }
         if !content.metadata().values().is_empty() {
@@ -111,18 +117,36 @@ impl SubsystemRevision {
     pub fn content(&self) -> &Project {
         &self.content
     }
-    /// Count all objects that must receive occurrence identities, including terminals.
+    /// Count materialized objects for the expansion budget, including terminals and
+    /// device-local links, part contacts/cores and occurrence requirement/map entries.
+    /// Links keep local IDs scoped by their mapped owning device.
     pub fn object_count(&self) -> usize {
-        self.content.subsystems().len()
+        crate::reusable_parts::object_count(&self.content)
+            + self.content.subsystems().len()
             + self.content.devices().len()
             + self
                 .content
                 .devices()
                 .map(|d| d.terminals().len())
                 .sum::<usize>()
+            + self
+                .content
+                .devices()
+                .map(|d| d.internal_links().len())
+                .sum::<usize>()
             + self.content.ports().len()
             + self.content.conductors().len()
             + self.content.cables().len()
+            + self.content.terminal_bridges().len()
+            + self
+                .content
+                .cables()
+                .map(|c| {
+                    c.structure().pairs().len()
+                        + 3 * c.structure().shields().len()
+                        + c.structure().bonds().len()
+                })
+                .sum::<usize>()
     }
 }
 
@@ -130,6 +154,8 @@ impl SubsystemRevision {
 /// These are plan inputs, never mutable access to committed model storage.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InstanceIds {
+    /// Definition-local installed bridges to independent placed bridges.
+    pub terminal_bridges: BTreeMap<crate::TerminalBridgeId, crate::TerminalBridgeId>,
     /// Definition-local blocks to placed blocks.
     pub subsystems: BTreeMap<SubsystemId, SubsystemId>,
     /// Definition-local devices to placed devices.
@@ -197,6 +223,10 @@ impl Default for InstanceLimits {
 
 /// Validated materialization values in dependency order, ready for one transaction.
 pub struct InstancePlan {
+    /// Immutable part sources and source-owned requirements/selections remapped to this occurrence.
+    pub parts: crate::InstanceParts,
+    /// Installed connections remapped to the placed terminal identities.
+    pub terminal_bridges: Vec<crate::TerminalBridge>,
     /// Parent-first placed blocks.
     pub subsystems: Vec<Subsystem>,
     /// Devices with remapped terminals and owners.
@@ -220,6 +250,7 @@ pub(crate) enum OwnedObject {
     Port(InterfacePortId),
     Conductor(ConductorId),
     Cable(CableId),
+    TerminalBridge(crate::TerminalBridgeId),
 }
 impl InstanceIds {
     pub(crate) fn owned(&self) -> impl Iterator<Item = OwnedObject> + '_ {
@@ -237,5 +268,11 @@ impl InstanceIds {
                     .map(OwnedObject::Conductor),
             )
             .chain(self.cables.values().copied().map(OwnedObject::Cable))
+            .chain(
+                self.terminal_bridges
+                    .values()
+                    .copied()
+                    .map(OwnedObject::TerminalBridge),
+            )
     }
 }

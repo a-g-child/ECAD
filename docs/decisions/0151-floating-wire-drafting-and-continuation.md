@@ -1,0 +1,17 @@
+# 0151: Floating wire drafting and free-end continuation
+
+Date: 2026-11-23
+
+Status: implemented; verification recorded in the implementation checklist.
+
+Drawing → Wire (registered as Draw wire) starts directly on the canvas with a compact toolbar. The first click may accept a real pin or an empty snapped position. Later empty clicks accept bends. Clicking a real terminal finishes an explicit attachment; Enter or a double-click finishes the current path with a free end. Both ends may be floating. These are real conductors with independently optional A/B terminations, not graphical substitutes. Unmarked free ends remain unresolved; creating or continuing a draft never declares intentional no-connect state. Existing terminal-to-terminal matches still require an explicit existing/new choice.
+
+Every actual free route end has a constant screen-size hover grip. Dragging the grip captures the original route, conductor, A/B end, revision and grab tolerance. Release accepts the first new bend and leaves normal click routing active, without requiring the button to remain held. A release on an eligible terminal explicitly finishes attachment. Escape during the drag or later routing cancels the whole extension. Hover, ordinary snaps, crossings and coincident free ends never create electrical connections. Alt retains shared snapping suppression.
+
+Creation and continuation prepare closed validated application commands. New floating creation copies the normal route creation preset. Continuation appends to the original route and retains its exact prefix, A/B identity, conductor/route identity, appearance, physical values, cable membership and wire number. End A uses reversed local construction and restores original orientation. One commit is one exact undo transaction; rejected/stale/superseded previews and cancellation preserve the original document. End attachment marks the proposal as new electrical connectivity, so the geometry-only routing dispatcher rejects it while the electrical connection action can commit it.
+
+Floating geometry extension is view-local. Attaching a shared conductor's free end changes real electrical state, so direct continuation currently permits attachment only when it has one route representation. Multi-view attachment remains the explicit Review wire endpoints flow, with all-view anchors/removal reviewed together. The tool explains this limit and permits finishing floating instead. All endpoint attachments pass existing cable, hierarchy and indexed pinned-ownership validation. The existing W / Route existing conductor workflow retains its separate conductor-first contract.
+
+The bridge derives free-end flags from actual conductor terminations. They are transient scene metadata, not persisted connection intent. Exact origins, coordinates and IDs cross the bridge as strings; the backend validates the original endpoint rather than trusting the client's claimed origin. Commit consumes the retained proposal without querying a new target.
+
+The WireTool class remains above the usual 500-line review threshold because it cohesively owns serialized click intent, preview lifetime, keyboard actions and cancellation. Stage presentation stays in WireToolPanel; gesture dispatch was extracted into sheet-drag.ts, and floating backend proposal assembly into wire_open_draft.rs. Revisit the state-machine boundary before adding another independent wiring mode; avoid adding unrelated electrical review state to this class.

@@ -1,17 +1,24 @@
 /* Collapsed rails retain a keyboard-accessible reopening control; content stays mounted. */
 .workspace[data-explorer-collapsed='true'] {
-  --explorer-width: 28px;
+  --explorer-width: var(--pane-rail-width);
 }
 .workspace[data-properties-collapsed='true'] {
-  --properties-width: 28px;
+  --properties-width: var(--pane-rail-width);
 }
 .pane-toggle {
-  width: 22px;
-  height: 24px;
-  flex: 0 0 22px;
-  margin-left: 5px;
+  width: 24px;
+  height: 26px;
+  flex: 0 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 0;
   padding: 0;
   font-size: 18px;
+}
+.pane-toggle .icon {
+  width: 16px;
+  height: 16px;
 }
 .pane-rail {
   display: none;
@@ -28,4 +35,23 @@
   border-radius: 0;
   min-height: 90px;
   background: var(--panel);
+}
+
+.pane-separator {
+  position: absolute;
+  inset-block: 0;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.project-pane > .pane-separator {
+  right: 0;
+}
+.inspector-pane > .pane-separator {
+  left: 0;
+}
+.pane-separator:is(:hover, :active, :focus-visible) {
+  background: var(--accent);
+  outline: none;
 }

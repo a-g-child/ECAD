@@ -3,6 +3,14 @@ use crate::{
     annotation::Annotation, defaults, dto::*, layout_tool::LayoutTool, metadata,
     movement::Movement, path::PathDraft, projection, properties,
 };
+#[path = "request_guards.rs"]
+mod request_guards;
+#[path = "request_input.rs"]
+mod request_input;
+#[path = "review_lifecycle.rs"]
+mod review_lifecycle;
+#[path = "controller_snapshot.rs"]
+mod snapshot;
 use ecad_adapters::JsonFile;
 use ecad_app::*;
 
@@ -10,6 +18,8 @@ use std::{
     num::NonZeroU64,
     path::{Path, PathBuf},
 };
+#[path = "new_project.rs"]
+mod new_project;
 #[path = "outcomes.rs"]
 mod outcomes;
 #[path = "settings_requests.rs"]
@@ -18,20 +28,47 @@ mod settings_requests;
 mod tools;
 /// One desktop document controller, independent of Tauri/windowing and testable locally.
 pub struct DesktopBridge {
+    pub(crate) ownership_review: Option<crate::ownership_review::PendingOwnership>,
+    pub(crate) subsystem_adoption_review: Option<crate::subsystem_adoption_rows::Review>,
+    pub(crate) cable_part_review: Option<crate::cable_part_rows::Review>,
+    pub(crate) part_review: Option<crate::manufacturer_part_rows::Review>,
+    pub(crate) connection_label_review: Option<crate::connection_label_rows::Review>,
+    pub(crate) hierarchy_review: Option<crate::hierarchy_rows::Review>,
+    pub(crate) hierarchy_history: Vec<(ecad_domain::SheetId, ecad_domain::SheetId)>,
     pub(crate) document: Document<JsonFile>,
     path: Option<PathBuf>,
+    pub(crate) project_handle: String,
     pub(crate) registry: ActionRegistry,
     keymap: EffectiveKeymap,
     pub(crate) router: ActionInputRouter,
     pub(crate) dispatcher: ActionDispatcher,
+    pub(crate) inspector_pending: Option<serde_json::Value>,
     demo: bool,
-    last_input: u64,
+    pub(crate) report_export: Option<crate::report_export::PendingWireExport>,
+    pub(crate) report_export_serial: u64,
+    pub(crate) last_input: u64,
     clock: std::time::Instant,
     movement: Option<Movement>,
     layout: Option<LayoutTool>,
     annotation: Option<Annotation>,
+    symbol_pointer: Option<crate::symbol_pointer::SymbolPointer>,
+    pub(crate) generic_symbol: Option<std::sync::Arc<ecad_domain::SymbolRevision>>,
+    pub(crate) cable_library: crate::cable_library::CableWorkspace,
+    pub(crate) symbol_library: crate::symbol_library::LibraryWorkspace,
+    pub(crate) symbols: crate::symbol_workspace::SymbolWorkspace,
     path_draft: Option<PathDraft>,
-    move_serial: u64,
+    pub(crate) move_serial: u64,
+    pub(crate) wire_draft: Option<crate::wire_draft::WireDraft>,
+    pub(crate) cable_review: Option<crate::cable_rows::CableReview>,
+    pub(crate) bridge_review: Option<crate::terminal_bridge_rows::BridgeReview>,
+    pub(crate) junction_review: Option<crate::junction_rows::JunctionReview>,
+    pub(crate) numbering_review: Option<crate::wire_numbering_rows::NumberingReview>,
+    pub(crate) termination_review: Option<crate::termination_rows::TerminationReview>,
+    pub(crate) symbol_adoption: Option<crate::symbol_adoption::AdoptionReview>,
+    pub(crate) template_adoption: Option<crate::template_adoption_rows::TemplateAdoptionReview>,
+    pub(crate) route_cut_review: Option<crate::route_cut::RouteCutReview>,
+    pub(crate) route_segment_draft: Option<crate::route_segment_draft::RouteSegmentDraft>,
+    pub(crate) template_choices: Option<crate::saved_template_choices::CapturedTemplates>,
     pub(crate) sheet_tool: crate::sheets::SheetTool,
     profiles: crate::profiles::ProfilePanel,
     pub(crate) templates: crate::template_workspace::TemplateWorkspace,
@@ -53,26 +90,54 @@ impl DesktopBridge {
             .map_err(|e| BridgeError::new("keymap", format!("{e:?}")))?;
         let router =
             ActionInputRouter::new(keymap.clone(), NonZeroU64::new(1200).expect("constant"));
+        let document = Document::new(
+            ecad_adapters::migrate_template_assignments(&projection::demo()?)
+                .map_err(|e| BridgeError::new("templates", e))?,
+            JsonFile::new(std::env::temp_dir().join("ecad-unsaved-never-written.json"))
+                .with_saved_templates(),
+        );
         Ok(Self {
-            document: Document::new(
-                ecad_adapters::migrate_template_assignments(&projection::demo()?)
-                    .map_err(|e| BridgeError::new("templates", e))?,
-                JsonFile::new(std::env::temp_dir().join("ecad-unsaved-never-written.json"))
-                    .with_saved_templates(),
-            ),
+            project_handle: document.session().revision().epoch().get().to_string(),
+            document,
             path: None,
             registry,
             keymap,
             router,
             dispatcher: ActionDispatcher::default(),
+            inspector_pending: None,
+            ownership_review: None,
             demo: true,
+            report_export: None,
+            report_export_serial: 0,
             last_input: 0,
             clock: std::time::Instant::now(),
             movement: None,
             layout: None,
             annotation: None,
+            symbol_pointer: None,
+            generic_symbol: None,
+            symbol_library: Default::default(),
+            cable_library: Default::default(),
+            symbols: Default::default(),
             path_draft: None,
             move_serial: 0,
+            wire_draft: None,
+            route_segment_draft: None,
+            route_cut_review: None,
+            subsystem_adoption_review: None,
+            cable_part_review: None,
+            part_review: None,
+            connection_label_review: None,
+            hierarchy_review: None,
+            hierarchy_history: vec![],
+            cable_review: None,
+            numbering_review: None,
+            junction_review: None,
+            bridge_review: None,
+            termination_review: None,
+            symbol_adoption: None,
+            template_adoption: None,
+            template_choices: None,
             sheet_tool: crate::sheets::SheetTool::default(),
             profiles: crate::profiles::ProfilePanel::default(),
             templates: crate::template_workspace::TemplateWorkspace::default(),
@@ -82,41 +147,30 @@ impl DesktopBridge {
     pub fn configure_profile_store(&mut self, path: impl Into<PathBuf>) {
         self.profiles.configure(path.into());
     }
-    /// Opaque current session token for guarding asynchronous native file choosers.
-    pub fn revision_key(&self) -> String {
-        let r = self.document.session().revision();
-        format!(
-            "{}:{}:{:?}",
-            r.epoch().get(),
-            r.get(),
-            self.templates
-                .editor
-                .as_ref()
-                .map(TemplateDocument::revision)
-        )
-    }
-    /// Whether the native host must protect unsaved edits before replacing/closing a document.
-    pub fn is_dirty(&self) -> bool {
-        self.project_dirty() || self.templates.dirty()
-    }
-    fn project_dirty(&self) -> bool {
-        self.document.session().is_dirty()
-            && (!self.demo
-                || self.document.session().undo_len() > 0
-                || self.document.session().redo_len() > 0)
-    }
     /// Whether a native save-as chooser is required before a save can complete.
     pub fn needs_save_as(&self) -> bool {
-        self.templates.editor.is_none() && self.path.is_none()
+        !self.symbols.active && !self.templates.active && self.path.is_none()
     }
     /// Open an explicitly chosen local file. Dirty edits are never discarded implicitly.
     /// # Errors
     /// Rejects dirty replacement or invalid/missing files, retaining the current model/history.
     pub fn open(&mut self, path: &Path) -> Result<Response, BridgeError> {
-        if self.templates.editor.is_some() {
+        if self.symbols.active {
+            return Err(BridgeError::new(
+                "symbol",
+                "Return to a project sheet first",
+            ));
+        }
+        if self.templates.active {
             return Err(BridgeError::new(
                 "template",
-                "Close the template editor before opening a project",
+                "Return to a project sheet before opening a project",
+            ));
+        }
+        if self.symbols.has_drafts() {
+            return Err(BridgeError::new(
+                "symbol",
+                "Close the retained symbol editor before opening another project",
             ));
         }
         if self.is_dirty() {
@@ -127,14 +181,35 @@ impl DesktopBridge {
         }
         let document = Document::open(JsonFile::new(path).with_saved_templates())
             .map_err(|e| BridgeError::new("open", e))?;
+        self.project_handle = document.session().revision().epoch().get().to_string();
         self.document = document;
         self.profiles.invalidate();
         self.sheet_tool.preview = None;
         self.sheet_tool.new_view = None;
+        self.sheet_tool.entry_pending = None;
         self.movement = None;
         self.layout = None;
         self.annotation = None;
+        self.symbol_pointer = None;
+        self.generic_symbol = None;
         self.path_draft = None;
+        self.wire_draft = None;
+        self.route_segment_draft = None;
+        self.route_cut_review = None;
+        self.subsystem_adoption_review = None;
+        self.cable_part_review = None;
+        self.part_review = None;
+        self.connection_label_review = None;
+        self.hierarchy_review = None;
+        self.hierarchy_history.clear();
+        self.ownership_review = None;
+        self.cable_review = None;
+        self.numbering_review = None;
+        self.junction_review = None;
+        self.bridge_review = None;
+        self.termination_review = None;
+        self.symbol_adoption = None;
+        self.template_adoption = None;
         self.demo = false;
         self.path = Some(path.into());
         self.router.cancel_pending();
@@ -147,6 +222,13 @@ impl DesktopBridge {
         let mut bridge = Self::demo()?;
         bridge.document = Document::open(JsonFile::new(path).with_saved_templates())
             .map_err(|e| BridgeError::new("open", e))?;
+        bridge.project_handle = bridge
+            .document
+            .session()
+            .revision()
+            .epoch()
+            .get()
+            .to_string();
         bridge.path = Some(path.into());
         bridge.demo = false;
         Ok(bridge)
@@ -155,7 +237,48 @@ impl DesktopBridge {
     /// # Errors
     /// Existing unobserved destinations and IO failures preserve the document checkpoint/path.
     pub fn save_as(&mut self, path: &Path) -> Result<Response, BridgeError> {
-        if self.templates.editor.is_some() {
+        if self.symbol_library.pending || self.cable_library.pending {
+            return Err(BridgeError::new(
+                "symbol_library",
+                "Save or revert pending library fields first",
+            ));
+        }
+        self.require_no_inspector()?;
+        if self.sheet_tool.entry_pending.is_some() {
+            return Err(BridgeError::new(
+                "sheet_entries",
+                "Complete or cancel the sheet entries before saving",
+            ));
+        }
+        if self.symbol_pointer.is_some()
+            || self.wire_draft.is_some()
+            || self.subsystem_adoption_review.is_some()
+            || self.cable_part_review.is_some()
+            || self.part_review.is_some()
+            || self.connection_label_review.is_some()
+            || self.hierarchy_review.is_some()
+            || self.cable_review.is_some()
+            || self.numbering_review.is_some()
+            || self.junction_review.is_some()
+            || self.bridge_review.is_some()
+            || self.termination_review.is_some()
+            || self.symbol_adoption.is_some()
+            || self.template_adoption.is_some()
+            || self.route_segment_draft.is_some()
+            || self.route_cut_review.is_some()
+        {
+            return Err(BridgeError::new(
+                "tool",
+                "Finish or cancel placement before saving",
+            ));
+        }
+        if self.symbols.active {
+            return Err(BridgeError::new(
+                "symbol",
+                "Return to a project sheet first",
+            ));
+        }
+        if self.templates.active {
             return Err(BridgeError::new(
                 "template",
                 "Use Save template revision in the template editor",
@@ -168,46 +291,80 @@ impl DesktopBridge {
         self.demo = false;
         Ok(self.snapshot())
     }
-    /// Return a fresh read projection for resynchronization without mutating the session.
-    pub fn snapshot(&self) -> Response {
-        let mut snapshot = projection::snapshot(
-            &self.document,
-            self.path.as_deref(),
-            &self.registry,
-            &self.keymap,
-        );
-        snapshot.dirty = self.project_dirty();
-        snapshot.template_editor = self.templates.view(self.document.session().project());
-        if let Some(editor) = &self.templates.editor {
-            let context = ActionContext {
-                editor: Some(editor.revision()),
-                focus: ActionFocus::Canvas,
-                tool_active: self.templates.gesture.is_some(),
-                ..ActionContext::default()
-            };
-            for row in &mut snapshot.actions {
-                let id = ActionId::new(row.id.clone()).expect("registered ID");
-                let state = self.registry.template_state(&id, &context, editor);
-                row.enabled = state.disabled.is_none();
-                row.reason = state.disabled.map(|e| format!("{e:?}"));
-                if id.as_str() == "document.save" {
-                    row.label = "Save template revision".into();
-                }
-            }
-        }
-        snapshot.next_input = self.last_input.saturating_add(1).to_string();
-        Response {
-            snapshot: Some(snapshot),
-            ..Response::default()
-        }
-    }
-    pub(crate) fn has_active_tools(&self) -> bool {
-        self.movement.is_some()
-            || self.layout.is_some()
-            || self.annotation.is_some()
-            || self.path_draft.is_some()
+    pub(crate) fn project_path(&self) -> Option<&Path> {
+        self.path.as_deref()
     }
     pub(crate) fn invoke(&mut self, invocation: ActionInvocation) -> Result<Response, BridgeError> {
+        if self.cable_library.pending
+            && !matches!(
+                self.registry.get(&invocation.action).map(|d| d.handler),
+                Some(ActionHandler::CableLibrary(_))
+            )
+        {
+            return Err(BridgeError::new(
+                "cable_library",
+                "Save or revert pending cable library fields first",
+            ));
+        }
+        self.guard_sheet_entry_action(invocation.action.as_str(), &invocation.parameters)?;
+        if self.symbol_library.pending
+            && !matches!(
+                self.registry.get(&invocation.action).map(|d| d.handler),
+                Some(ActionHandler::SymbolLibrary(_))
+            )
+        {
+            return Err(BridgeError::new(
+                "symbol_library",
+                "Save or revert pending library fields first",
+            ));
+        }
+        self.guard_review_action(invocation.action.as_str())?;
+        if self.route_segment_draft.is_some()
+            && !matches!(
+                invocation.action.as_str(),
+                "drawing.route.edit_segment" | "placement.cancel"
+            )
+        {
+            return Err(BridgeError::new(
+                "route_segment",
+                "Finish or cancel wire editing first",
+            ));
+        }
+        if self.wire_draft.as_ref().is_some_and(|draft| {
+            invocation.action.as_str() != draft.action()
+                && invocation.action.as_str() != "placement.cancel"
+        }) {
+            return Err(BridgeError::new(
+                "wire",
+                "Finish or cancel connection placement first",
+            ));
+        }
+        if self.inspector_pending.is_some()
+            && !Self::inspector_safe_action(invocation.action.as_str())
+        {
+            self.require_no_inspector()?;
+        }
+        if matches!(
+            self.registry.get(&invocation.action).map(|d| d.handler),
+            Some(ActionHandler::CableLibrary(_))
+        ) {
+            return self.cable_library_action(invocation);
+        }
+        if matches!(
+            self.registry.get(&invocation.action).map(|d| d.handler),
+            Some(ActionHandler::DrawingGrid { .. })
+        ) {
+            return self.grid_action(invocation);
+        }
+        if matches!(
+            self.registry.get(&invocation.action).map(|d| d.handler),
+            Some(ActionHandler::SymbolLibrary(_))
+        ) {
+            return self.symbol_library_action(invocation);
+        }
+        if invocation.context.symbol_editor {
+            return self.symbol_invoke(invocation);
+        }
         if invocation.context.editor.is_some() {
             return self.template_invoke(invocation);
         }
@@ -228,50 +385,146 @@ impl DesktopBridge {
     /// Invalid/stale input, model validation, replay/protected input, and IO errors preserve
     /// the document/history. Invalid move updates deliberately invalidate older proposals.
     pub fn handle(&mut self, request: Request) -> Result<Response, BridgeError> {
-        if let Request::TemplateTablePreview { input, .. }
-        | Request::TemplateTableCommit { input, .. }
-        | Request::TemplateOperation { input, .. }
-        | Request::TemplatePending { input, .. }
-        | Request::EditPicture { input, .. }
-        | Request::Action { input, .. }
-        | Request::Key { input, .. }
-        | Request::CommitMove { input, .. }
-        | Request::CommitTransform { input, .. }
-        | Request::CommitAnnotation { input, .. }
-        | Request::CommitSheet { input, .. }
-        | Request::ChangeSheet { input, .. }
-        | Request::SaveProfile { input, .. }
-        | Request::CommitProfileImport { input, .. }
-        | Request::UpdateMetadata { input, .. }
-        | Request::UpdateDefaults { input, .. }
-        | Request::CommitPath { input, .. } = &request
-        {
-            let id = input_id(input)?.get();
-            if id <= self.last_input {
-                return Err(BridgeError::new("replayed", "Input was already handled"));
-            }
-            self.last_input = id;
-        }
-        if self.templates.editor.is_some()
-            && !matches!(
-                &request,
-                Request::Action { .. }
-                    | Request::Key { .. }
-                    | Request::Snapshot {}
-                    | Request::ImportPicture { .. }
-                    | Request::TemplateOperation { .. }
-                    | Request::TemplatePending { .. }
-                    | Request::TemplateActions { .. }
-                    | Request::TemplateTablePreview { .. }
-                    | Request::TemplateTableCommit { .. }
-            )
-        {
-            return Err(BridgeError::new(
-                "template",
-                "Return to the project drawing before using project tools",
-            ));
-        }
+        self.track_request_input(&request)?;
+        self.guard_request(&request)?;
         match request {
+            Request::CommitRouteCut {
+                token,
+                acknowledged,
+                input,
+            } => self.commit_route_cut(&token, acknowledged, &input),
+            Request::OwnershipCancel { token, .. } => {
+                self.cancel_ownership(&token);
+                Ok(Response::default())
+            }
+            Request::OwnershipCommit { token, input } => self.commit_ownership(token, input),
+            Request::SavedTemplates { context } => {
+                self.context(context)?;
+                Ok(Response {
+                    project_templates: Some(self.saved_template_catalog()?),
+                    ..Response::default()
+                })
+            }
+            Request::ReportExport { token, cancel, .. } => self.finish_wire_export(&token, cancel),
+            Request::CableLibrary { request } => self.cable_library_request(request),
+            Request::SymbolLibrary { request } => self.symbol_library_request(request),
+            Request::DrawingActions { context } => self.drawing_actions(context),
+            Request::LocateRepresentation {
+                context,
+                target,
+                sheet,
+                input,
+            } => {
+                let target = serde_json::from_value(target)
+                    .map_err(|e| BridgeError::new("navigation", e))?;
+                self.locate_representation(context, target, sheet, input)
+            }
+            Request::SheetEntryPending { context, sheet, .. } => {
+                self.mark_sheet_entries(context, sheet)
+            }
+            Request::SubsystemAdoption { request } => self.subsystem_adoption_request(request),
+            Request::CableParts { request } => self.cable_part_request(request),
+            Request::ManufacturerParts { request } => self.manufacturer_part_request(request),
+            Request::ConnectionLabels { request } => self.connection_label_request(request),
+            Request::Hierarchy { request } => self.hierarchy_request(request),
+            Request::Cables { request } => self.cable_request(request),
+            Request::TerminalBridges { request } => self.terminal_bridge_request(request),
+            Request::Junction { request } => self.junction_request(request),
+            Request::WireNumbering { request } => self.wire_numbering_request(request),
+            Request::Termination { request } => self.termination_request(request),
+            Request::SymbolAdoption { request } => self.symbol_adoption_request(request),
+            Request::TemplateAdoption { request } => self.template_adoption_request(request),
+            Request::RouteSegment { request } => self.route_segment_request(request),
+            Request::Wire { request } => self.wire_request(request),
+            Request::SymbolActions { context } => {
+                let context = self.context(context)?;
+                if !context.symbol_editor {
+                    return Err(BridgeError::new(
+                        "symbol",
+                        "Choose the active symbol editor",
+                    ));
+                }
+                let draft = self
+                    .symbols
+                    .current
+                    .draft
+                    .as_ref()
+                    .expect("checked symbol draft");
+                Ok(Response {
+                    symbol_actions: Some(
+                        self.registry
+                            .definitions()
+                            .map(|d| {
+                                (
+                                    d.id.to_string(),
+                                    self.registry.symbol_state(&d.id, &context, draft).enabled(),
+                                )
+                            })
+                            .collect(),
+                    ),
+                    ..Response::default()
+                })
+            }
+            Request::SymbolPreview { context, edit } => self.symbol_preview(context, edit),
+            Request::CommitSymbolPrimitive { token, input } => {
+                self.commit_symbol_primitive(token, input)
+            }
+            Request::SymbolEdit {
+                context,
+                edit,
+                input,
+            } => self.symbol_edit(context, edit, input),
+            Request::SymbolPending {
+                context,
+                pending,
+                gesture,
+                ..
+            } => {
+                if !self.context(context)?.symbol_editor || (pending && gesture) {
+                    return Err(BridgeError::new(
+                        "symbol",
+                        "Choose the active symbol editor and finish fields before drawing",
+                    ));
+                }
+                self.symbols.current.pending = pending;
+                self.symbols.current.gesture = gesture;
+                if !gesture {
+                    self.symbols.current.copy_review = None;
+                }
+                if !gesture {
+                    self.symbols.current.preview = None;
+                }
+                Ok(Response::default())
+            }
+            Request::NewProject {
+                context,
+                discard,
+                input,
+            } => {
+                let context = self.context(context)?;
+                self.invoke(ActionInvocation {
+                    input_id: input_id(&input)?,
+                    action: ActionId::new("document.new").expect("registered"),
+                    source: InvocationSource::Toolbar,
+                    repeat: false,
+                    context,
+                    parameters: ActionParameters::NewProject { discard },
+                })
+            }
+            Request::InspectorPending {
+                context, pending, ..
+            } => self.inspector_pending(context, pending),
+            Request::EditProperties {
+                context,
+                changes,
+                picture,
+                ..
+            } => self.inspector_commit(context, changes, picture),
+            Request::ActivateEditor {
+                context,
+                target,
+                input,
+            } => self.activate_editor(context, target, input),
             Request::ImportPicture { data } => {
                 let asset = ecad_adapters::picture_from_base64(&data)
                     .map_err(|e| BridgeError::new("picture", e))?;
@@ -287,6 +540,25 @@ impl DesktopBridge {
                     ..Response::default()
                 })
             }
+            Request::PlaceSymbol {
+                mapping,
+                symbol,
+                context,
+                device,
+                designation,
+                position,
+                input,
+            } => self.place_symbol(
+                context,
+                crate::symbol_placement::PlacementValues {
+                    device,
+                    designation,
+                    position,
+                    symbol,
+                    mapping,
+                },
+                input,
+            ),
             Request::EditPicture {
                 context,
                 id,
@@ -333,7 +605,10 @@ impl DesktopBridge {
             request @ (Request::TemplateOperation { .. } | Request::TemplatePending { .. }) => {
                 self.template_request(request)
             }
-            request @ (Request::BeginMove { .. }
+            request @ (Request::BeginSymbol { .. }
+            | Request::PreviewSymbol { .. }
+            | Request::CommitSymbol { .. }
+            | Request::BeginMove { .. }
             | Request::PreviewMove { .. }
             | Request::CommitMove { .. }
             | Request::BeginTransform { .. }
@@ -351,7 +626,7 @@ impl DesktopBridge {
             | Request::PreviewSheet { .. }
             | Request::CommitSheet { .. }
             | Request::ChangeSheet { .. }
-            | Request::CancelSheet {}) => self.sheet_request(request),
+            | Request::CancelSheet { .. }) => self.sheet_request(request),
             Request::Snapshot {} => Ok(self.snapshot()),
             request @ (Request::UpdateMetadata { .. }
             | Request::UpdateDefaults { .. }
@@ -431,6 +706,8 @@ impl DesktopBridge {
                 context.composing = composing;
                 let key = match key.as_str() {
                     "Escape" => ShortcutKey::named(NamedKey::Escape),
+                    "Delete" => ShortcutKey::named(NamedKey::Delete),
+                    "Backspace" => ShortcutKey::named(NamedKey::Backspace),
                     _ => {
                         let mut chars = key.chars();
                         let character = chars

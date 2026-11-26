@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "desktop": "tauri dev",
     "desktop:build": "tauri build --no-bundle",
-    "test": "node --test tests/editor.test.mjs",
+    "test": "node --test tests/cable-library.test.mjs tests/automatic-preview.test.mjs tests/bom-panel.test.mjs tests/ownership-dialog.test.mjs tests/workspace-navigation.test.mjs tests/placement-continuation.test.mjs tests/physical-trace.test.mjs tests/design-search.test.mjs tests/search-palette.test.mjs tests/wire-route-guidance.test.mjs tests/arrangement-guidance.test.mjs tests/path-guidance.test.mjs tests/placement-guidance.test.mjs tests/sheet-picker-selection.test.mjs tests/object-navigation.test.mjs tests/object-picker.test.mjs tests/electrical-context-menu.test.mjs tests/canvas-viewport.test.mjs tests/appearance-store.test.mjs tests/theme-tokens.test.mjs tests/editor.test.mjs",
+    "test:native-library": "node tests/native-library-smoke.mjs",
+    "test:native-dialog": "node tests/native-dialog-smoke.mjs",
     "format": "prettier --write src tests package.json tsconfig.json vite.config.ts index.html src-tauri/tauri.conf.json src-tauri/capabilities/main.json",
     "format:check": "prettier --check src tests package.json tsconfig.json vite.config.ts index.html src-tauri/tauri.conf.json src-tauri/capabilities/main.json"
   },

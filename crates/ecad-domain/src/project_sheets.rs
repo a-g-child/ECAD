@@ -11,6 +11,14 @@ impl Project {
     }
     fn check_sheet(&self, value: &DrawingSheet) -> Result<(), SheetError> {
         value.validate()?;
+        if value.kind != SheetKind::Schematic || value.placement.is_none() {
+            if self.connection_labels().any(|l| l.sheet == value.id) {
+                return Err(SheetError::ConnectionLabelReferenced(value.id));
+            }
+            if self.hierarchy_drawings().contains_key(&value.id) {
+                return Err(SheetError::HierarchyReferenced(value.id));
+            }
+        }
         if self
             .sheets
             .iter()
@@ -67,6 +75,12 @@ impl Project {
                 .expect("checked owner")
                 .default_template,
         )?;
+        self.validate_sheet_fields(
+            &value,
+            self.drawing_document(document)
+                .expect("checked owner")
+                .default_template,
+        )?;
         self.sheet_owners.insert(value.id, document);
         self.sheets.insert(range.start + index, value);
         Ok(())
@@ -85,6 +99,12 @@ impl Project {
                 .expect("validated owner")
                 .default_template,
         )?;
+        self.validate_sheet_fields(
+            &value,
+            self.drawing_document(owner)
+                .expect("validated owner")
+                .default_template,
+        )?;
         let sheet = self
             .sheets
             .iter_mut()
@@ -96,6 +116,12 @@ impl Project {
     /// # Errors
     /// Rejects an unknown sheet identity.
     pub fn remove_sheet(&mut self, id: SheetId) -> Result<(DrawingSheet, usize), SheetError> {
+        if self.connection_labels().any(|l| l.sheet == id) {
+            return Err(SheetError::ConnectionLabelReferenced(id));
+        }
+        if self.hierarchy_sheet_referenced(id) {
+            return Err(SheetError::HierarchyReferenced(id));
+        }
         let index = self
             .sheets
             .iter()
@@ -138,6 +164,12 @@ impl Project {
             let owner = self
                 .sheet_document(sheet.id)
                 .ok_or(SheetError::Missing(sheet.id))?;
+            self.validate_sheet_fields(
+                sheet,
+                self.drawing_document(owner)
+                    .expect("validated owner")
+                    .default_template,
+            )?;
             self.sheet_template_layout(
                 sheet,
                 self.drawing_document(owner)

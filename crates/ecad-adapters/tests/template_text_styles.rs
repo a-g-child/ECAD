@@ -85,6 +85,7 @@ fn independent_channels_inherit_per_property_and_survive_structure_storage_and_h
     project
         .insert_sheet(
             DrawingSheet {
+                entries: Default::default(),
                 id: sheet,
                 kind: SheetKind::Cover,
                 template: Some(SheetTemplate::Saved(pin)),

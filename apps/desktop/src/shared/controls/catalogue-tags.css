@@ -1,0 +1,66 @@
+.settings-field.catalogue-tags {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--field-gap);
+}
+.catalogue-tag-editor {
+  position: relative;
+  min-width: 0;
+}
+.catalogue-tag-editor input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.catalogue-tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.catalogue-tag-pills:not(:empty) {
+  margin-bottom: 4px;
+}
+.catalogue-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding-inline: 8px 2px;
+  gap: 3px;
+}
+.catalogue-tag-pill span {
+  overflow-wrap: anywhere;
+}
+.catalogue-tag-pill button {
+  opacity: 0;
+  padding: 0 4px;
+  color: inherit;
+}
+.catalogue-tag-pill:hover button,
+.catalogue-tag-pill:focus-within button {
+  opacity: 1;
+}
+@media (hover: none) {
+  .catalogue-tag-pill button {
+    opacity: 1;
+  }
+}
+.catalogue-tag-options {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  max-height: 9rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.catalogue-tag-option {
+  padding: 4px 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.catalogue-tag-option:hover,
+.catalogue-tag-option[aria-selected='true'] {
+  color: var(--selection-text);
+  background: var(--selection);
+}

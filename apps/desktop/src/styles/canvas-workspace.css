@@ -1,0 +1,302 @@
+/* The actual editor canvas spans the work area; mounted chrome overlays it. */
+.menubar {
+  grid-row: 1;
+  z-index: 6;
+}
+.ribbon {
+  grid-row: 2;
+  grid-column: 1;
+  z-index: 4;
+}
+.statusbar {
+  grid-row: 4;
+  grid-column: 1;
+  z-index: 4;
+}
+.workspace {
+  grid-row: 2 / 4;
+  grid-column: 1;
+  position: relative;
+  padding: 0;
+  --canvas-left: calc(
+    var(--explorer-width, var(--explorer-open-width)) + 2 * var(--workbench-inset)
+  );
+  --canvas-right: calc(
+    var(--properties-width, var(--properties-open-width)) + 2 * var(--workbench-inset)
+  );
+  --canvas-top: calc(var(--ribbon-height) + 2 * var(--workbench-inset));
+  --canvas-bottom: calc(var(--editor-tabs-height) + 2 * var(--workbench-inset));
+}
+.editor-surface {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+.editor-surface > .editor-center {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.editor-center > :is(.drawing-pane, .template-center) {
+  position: absolute;
+  inset: 0;
+}
+.editor-surface > .pane {
+  position: absolute;
+  top: var(--canvas-top);
+  bottom: var(--workbench-inset);
+  z-index: 3;
+}
+.editor-surface > .project-pane {
+  left: var(--workbench-inset);
+  width: var(--explorer-width, var(--explorer-open-width));
+}
+.editor-surface > .inspector-pane {
+  right: var(--workbench-inset);
+  width: var(--properties-width, var(--properties-open-width));
+}
+.editor-surface > .drawing-tabs {
+  position: absolute;
+  bottom: var(--workbench-inset);
+  left: var(--canvas-left);
+  right: var(--canvas-right);
+  pointer-events: none;
+}
+.editor-tab,
+.editor-overflow {
+  pointer-events: auto;
+}
+.placement-pane {
+  position: absolute;
+  top: calc(var(--canvas-top) + 24px);
+  left: var(--canvas-left);
+  right: var(--canvas-right);
+  z-index: 2;
+  pointer-events: none;
+}
+.placement-pane > .move-bar:not(.moving) {
+  display: none;
+}
+.placement-pane > .move-bar.moving {
+  flex: none;
+  flex-wrap: wrap;
+  width: min(420px, 100%);
+  margin-inline: auto;
+  max-height: calc(
+    100dvh - var(--menubar-height) - var(--statusbar-height) - var(--canvas-top) -
+      var(--canvas-bottom) - 48px
+  );
+  padding: 14px;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--workbench-radius);
+  box-shadow: var(--workbench-shadow);
+  overflow: auto;
+  pointer-events: auto;
+}
+.placement-pane > .symbol-dimension-bar:has(form[hidden]) {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.canvas-tool-title {
+  flex-basis: 100%;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.placement-pane .move-bar textarea.placement-text {
+  flex-basis: 100%;
+  width: 100%;
+  height: 80px;
+  padding: 8px;
+  line-height: 18px;
+  resize: vertical;
+}
+.placement-pane .move-note {
+  flex-basis: 100%;
+  white-space: normal;
+}
+.placement-pane .move-bar :is(input, select, button) {
+  min-height: var(--control-height);
+}
+.report-pane {
+  position: absolute;
+  left: var(--canvas-left);
+  right: var(--canvas-right);
+  bottom: var(--canvas-bottom);
+  z-index: 2;
+  border: 1px solid var(--line);
+  border-radius: var(--workbench-radius);
+  box-shadow: var(--workbench-shadow);
+}
+.paper-badge {
+  display: none;
+}
+.canvas-empty {
+  left: var(--canvas-left);
+  right: var(--canvas-right);
+}
+
+/* The primary fields scroll; the shared placement title and actions remain exposed. */
+.placement-pane > .guided-tool-panel.moving {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.guided-tool-panel > .canvas-tool-title {
+  flex: 0 0 auto;
+}
+.placement-body {
+  min-height: 0;
+  overflow: auto;
+}
+.placement-body > * + * {
+  margin-top: var(--field-gap);
+}
+.placement-guidance p {
+  margin: 4px 0 0;
+}
+.placement-stage {
+  color: var(--accent);
+}
+.placement-instruction,
+.placement-feedback {
+  color: var(--muted);
+}
+.placement-feedback,
+.placement-error {
+  margin-bottom: 0;
+}
+.placement-error {
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+.placement-coordinates {
+  width: 100%;
+}
+.placement-coordinates > summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.placement-coordinate-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--field-gap);
+}
+.placement-coordinate-fields label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.placement-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--field-gap);
+  padding-top: var(--field-gap);
+  border-top: 1px solid var(--line);
+}
+
+.placement-pane > .guided-tool-panel[hidden] {
+  display: none;
+}
+
+.placement-coordinate-fields > [hidden] {
+  display: none;
+}
+
+/* Direct wire drawing uses a small toolbar, without a source/destination dialog. */
+.placement-pane > .wire-bar.wire-compact.moving {
+  width: min(460px, 100%);
+  padding: 7px 10px;
+  border-top-width: 1px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.wire-compact .placement-body {
+  display: contents;
+}
+.wire-compact .placement-guidance,
+.wire-compact .placement-feedback {
+  display: none;
+}
+.wire-compact .placement-footer {
+  border: 0;
+  padding: 0;
+  width: 100%;
+}
+.wire-compact .placement-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.wire-compact .wire-choice {
+  max-width: 100%;
+}
+
+.wire-compact .wire-join-note {
+  margin: 0;
+  flex-basis: 100%;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.live-dimensions {
+  position: fixed;
+  z-index: 3;
+  display: flex;
+  gap: var(--field-gap);
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel);
+  color: var(--text);
+}
+.live-dimensions label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--ui-caption-size);
+}
+.live-dimensions input {
+  width: 8ch;
+  font-variant-numeric: tabular-nums;
+}
+.live-dimensions input[data-locked] {
+  border-color: var(--accent);
+}
+
+.live-dimensions .command-button {
+  padding: 2px;
+}
+.live-dimensions .icon {
+  width: 14px;
+  height: 14px;
+}
+.live-dimensions input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.shape-repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  width: fit-content;
+}
+
+:is(.symbol-canvas, .template-canvas) > .shape-repeat {
+  position: absolute;
+  bottom: var(--canvas-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}

@@ -8,6 +8,7 @@ fn setup() -> (Project, SheetId) {
     let id = SheetId::new(1).unwrap();
     p.insert_sheet(
         DrawingSheet {
+            entries: Default::default(),
             inherited_variant: None,
             kind: ecad_domain::SheetKind::Schematic,
             template: None,

@@ -182,3 +182,94 @@ identity!(
     PictureId,
     "Stable identity of a graphical picture placement."
 );
+
+identity!(
+    SymbolDefinitionId,
+    "Lineage identity of a reusable schematic symbol."
+);
+identity!(
+    SymbolRevisionId,
+    "Identity of one complete immutable schematic symbol revision."
+);
+identity!(
+    SymbolPinId,
+    "Definition-local symbol connection pin, independent of real terminal IDs."
+);
+identity!(
+    SymbolRepresentationId,
+    "Identity of one view-local representation of an electrical device."
+);
+
+identity!(
+    SymbolCategoryId,
+    "Stable symbol-library category identity, independent of filesystem paths."
+);
+
+identity!(
+    SymbolArtworkId,
+    "Stable definition-local graphical artwork identity."
+);
+
+identity!(
+    TemplateFieldId,
+    "Stable semantic sheet-entry identity within a template definition."
+);
+
+identity!(
+    InternalLinkId,
+    "Device-local identity of a fixed internal conductive link."
+);
+
+identity!(
+    TerminalBridgeId,
+    "Identity of one installed terminal bridge occurrence."
+);
+
+identity!(PairId, "Cable-local unordered core pair identity.");
+identity!(ShieldId, "Cable-local continuous screen identity.");
+identity!(ScreenBondId, "Cable-local screen-port bond identity.");
+
+identity!(ConnectorProfileId, "Connector profile lineage identity.");
+identity!(
+    ConnectorProfileRevisionId,
+    "Immutable connector profile body identity."
+);
+identity!(
+    ContactId,
+    "Profile-local contact identity, independent of printed identifier."
+);
+identity!(
+    ConnectionLabelId,
+    "Project-owned live connection label identity."
+);
+
+identity!(
+    ManufacturerPartId,
+    "Stable manufacturer-part lineage identity."
+);
+identity!(
+    ManufacturerPartRevisionId,
+    "Immutable declared manufacturer-part revision."
+);
+identity!(
+    PartTerminalId,
+    "Part-local terminal identity, independent of device terminals and drawing contacts."
+);
+
+identity!(
+    PartCoreId,
+    "Part-local cable core identity, independent of real conductor IDs."
+);
+
+identity!(
+    CableDefinitionId,
+    "Lineage identity of a reusable generic cable type."
+);
+identity!(
+    CableRevisionId,
+    "Identity of an immutable generic cable type revision."
+);
+identity!(
+    CableCategoryId,
+    "Stable user cable-category identity, independent of filesystem paths."
+);

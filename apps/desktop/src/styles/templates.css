@@ -1,23 +1,4 @@
-/* Template view inherits the shell's three pane tracks and fixed ribbon bounds. */
-.workspace {
-  position: relative;
-}
-.workspace[data-editor='template'] > :not(.template-workspace) {
-  visibility: hidden;
-  pointer-events: none;
-}
-.template-workspace {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: inherit;
-  min-width: 0;
-  min-height: 0;
-  background: var(--panel);
-}
-.template-workspace[hidden] {
-  display: none;
-}
+/* Editor content uses shell-owned pane bounds. */
 .template-center {
   display: flex;
   flex-direction: column;
@@ -28,7 +9,8 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #dce2e6;
+  background: var(--canvas-surround);
+  background-image: var(--canvas-surround-gradient);
 }
 .template-preview {
   width: 100%;
@@ -55,10 +37,9 @@
   padding: 8px;
 }
 .template-structure button {
-  display: block;
+  display: flex;
   width: 100%;
   text-align: left;
-  white-space: pre-line;
 }
 .template-property-actions {
   display: flex;
@@ -68,11 +49,11 @@
   padding: 8px var(--property-inset);
   border-top: 1px solid var(--line);
 }
-.template-workspace .settings-error {
+.editor-content > .settings-error {
   padding: 0 8px;
   flex-shrink: 0;
 }
-.template-workspace .pane-header strong {
+.editor-surface .pane-header strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -186,7 +167,7 @@
   flex-shrink: 0;
 }
 .variable-error {
-  color: #a63838;
+  color: var(--error);
   font-size: 10px;
 }
 .variable-error:empty {

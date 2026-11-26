@@ -1,7 +1,7 @@
 //! Invariant-preserving drawing aggregate, separate from electrical connectivity.
 
 #[path = "drawing_properties.rs"]
-mod properties;
+pub(crate) mod properties;
 #[path = "drawing_route_layout.rs"]
 mod route_layout;
 #[path = "drawing_routes.rs"]
@@ -15,6 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Project-owned drawing views, styles, annotations, and graphical paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DrawingDocument {
+    pub(crate) connector_profiles: BTreeMap<ConnectorProfileRef, std::sync::Arc<ConnectorProfile>>,
+    pub(crate) connection_labels: BTreeMap<ConnectionLabelId, ConnectionLabel>,
+    pub(crate) hierarchy: BTreeMap<SheetId, HierarchyDrawing>,
     pub(crate) pictures: BTreeMap<PictureId, DrawingPicture>,
     settings: DrawingSettings,
     anchors: BTreeMap<AnchorId, TerminalAnchor>,
@@ -144,7 +147,11 @@ impl DrawingDocument {
     /// # Errors
     /// Rejects missing styles or references from any object or creation preset.
     pub fn remove_style(&mut self, id: StyleId) -> Result<DrawingStyle, DrawingError> {
-        if self.routes.values().any(|o| o.appearance.style == Some(id))
+        if self
+            .connection_labels
+            .values()
+            .any(|l| l.appearance.style == Some(id) || l.text_appearance.style == Some(id))
+            || self.routes.values().any(|o| o.appearance.style == Some(id))
             || self.labels.values().any(|o| o.appearance.style == Some(id))
             || self
                 .polylines

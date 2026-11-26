@@ -29,6 +29,17 @@ pub struct DrawingPoint {
     pub y: i64,
 }
 impl DrawingPoint {
+    /// Integer midpoint in document units, rounding half-micrometres down on each axis.
+    pub fn midpoint(self, other: Self) -> Self {
+        // The average of two i64 values remains representable; Euclidean division rounds down.
+        DrawingPoint {
+            x: i64::try_from((i128::from(self.x) + i128::from(other.x)).div_euclid(2))
+                .expect("bounded average"),
+            y: i64::try_from((i128::from(self.y) + i128::from(other.y)).div_euclid(2))
+                .expect("bounded average"),
+        }
+    }
+
     /// Translate in integer micrometres without wrapping or saturating coordinates.
     /// # Errors
     /// Returns coordinate overflow if either resulting coordinate cannot fit in i64.

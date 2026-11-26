@@ -1,10 +1,10 @@
-import { controlHelp } from './control-help';
+import { controlHelp } from './shared/controls/control-help';
 /** Captured structural table edits; the Rust core owns geometry, identity allocation and history. */
 import { TableLayoutFields } from './template-table-layout';
-import { dimension, readDimension } from './dimensions';
-import type { Context, Reply, TemplateVariant, TemplateTable, TemplateCell } from './types';
-import { element } from './ui';
-import { send, inputId, errorText } from './transport';
+import { dimension, readDimension } from './shared/controls/dimensions';
+import type { Context, Reply, TemplateVariant, TemplateTable, TemplateCell } from './bridge/types';
+import { element } from './shared/controls/ui';
+import { send, inputId, errorText } from './bridge/transport';
 const actions: Record<string, [string, string]> = {
   layout: ['Table layout', 'template.table.layout'],
   insert_row: ['Insert title-block row', 'template.table.insert_row'],

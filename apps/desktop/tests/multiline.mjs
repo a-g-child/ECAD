@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Multiline is the same persistent text value across creation, properties and drawing views. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,7 +69,7 @@ export function registerMultilineTests({
     assert.equal(await editor.inputValue(), 'One line\n');
     assert.deepEqual(await spans(p, key), value.split('\n'));
     await editor.press('Escape');
-    assert.equal(await editor.inputValue(), value);
+    await until(async () => (await editor.inputValue()) === value);
     await editor.fill('One line');
     await changed(p, () => editor.press(`${primary}+Enter`));
     assert.deepEqual(await spans(p, key), ['One line']);
@@ -91,7 +92,9 @@ export function registerMultilineTests({
     await tree(p, label).click();
     const value = '\n  Left\n\nLast\n';
     await input(p, 'drawing_text').fill(value);
-    await changed(p, () => button(p, 'Apply Text').click());
+    await changed(p, () =>
+      p.locator('[data-property="drawing_text"] textarea').press('Control+Enter'),
+    );
     const geometry = await p.locator(`svg [data-object="${label}"]`).evaluate((n) => {
       const b = n.getBBox();
       return { x: b.x, y: b.y, width: b.width, height: b.height };
@@ -140,11 +143,15 @@ export function registerMultilineTests({
   });
   test('shared multiline properties render in derived captions and report cells without changing pane bounds', async () => {
     const p = await page();
-    await button(p, 'Connection reports').click();
+    await clickCommand(p, 'Connection reports');
     await p.locator('.report-pane:not([hidden])').waitFor();
     const before = await bounds(p);
     await tree(p, 'device:00000000000000000000000000000001').click();
     await tree(p, 'cable:00000000000000000000000000000001').click({ modifiers: ['Shift'] });
+    // Wait for the captured mixed-selection projection, not the prior device's textarea.
+    await until(
+      async () => (await p.locator('.inspector-pane .pane-tag').textContent()) === '2 SELECTED',
+    );
     const field = input(p, 'designation');
     await field.waitFor();
     assert.equal(await field.evaluate((n) => n.tagName), 'TEXTAREA');

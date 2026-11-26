@@ -1,0 +1,19 @@
+# 0150: Reviewed electrical wire section cuts
+
+Date: 2026-11-23
+
+Status: implemented; verification recorded in the implementation checklist.
+
+Delete/Backspace and the registered Delete selection action now open a real cut review when the captured selection is one route section. Whole-object drawing deletion retains its previous meaning. This supersedes ADR 0149's temporary whole-delete guard; Collapse section remains a separate geometry-only operation.
+
+The application prepares a whole-project-validated closed proposal from the original route, section index and session revision. Removing an interior section keeps both neighboring paths exactly where they were: the A-side retains the conductor/route identity, A attachment, physical values, appearance and optional wire number; its B end becomes free. The B-side gets fresh conductor/route identities with its original B attachment and free A end. Insulation and nominal area are copied, while wire number and physical core marking are not duplicated. No new connector, terminal, junction or implicit continuity is created. Orthogonal and free/diagonal paths are sliced without rerouting or simplification.
+
+Deleting the first/last section trims that end in place and releases the corresponding attachment, retaining the original conductor and any cable membership. Removing a sole standalone section deletes that conductor and its wire number. A sole allocated cable-core section instead leaves an unplaced both-free spare: its identity, marking, number, construction and part mapping remain intact, explicitly disclosed in the review.
+
+For an interior cable-core cut, the original A-side core stays in its existing cable and retains all existing construction/part references. The new B-side is explicitly unassigned to any cable/core; the user must review that consequence before applying and can assign it separately. Never silently duplicate a continuous core, core marking, wire number, cable or manufacturer mapping. Pinned ownership is checked through the indexed domain ownership guard, including a pinned both-free wire; Make local remains a separate explicit operation.
+
+Other views cannot infer where the section falls in their independent paths. The bounded review explicitly lists removal of every other representation of this conductor; it does not silently apply the source vertex index to another view or leave a visually connected obsolete path. The headless proposal requires the exact other-route ID set. The review requires acknowledgement of all listed cable, numbering and other-view consequences before Apply. It never removes unrelated conductors or other cable members. Future per-view split/reconstruction choices may replace this conservative all-view disposition.
+
+The bridge retains the original context, fresh IDs, opaque token, exact commands and candidate. Commit consumes only this closed proposal through the existing registry/dispatcher and coherent batch. Failed acknowledgement/token/stale/replay operations preserve document/history; failures retain the review. Cancel, native lifecycle guards and shared monotonic input delivery follow the existing retained-review contract. Undo restores every route, attachment, ID, number and cable state exactly in one step. No persistence schema change is necessary.
+
+The shared on-canvas tool previews the gap and surviving geometry, presents consequences and keeps Delete section/Cancel visible. Pending inspector input cannot rebase a section index across a property edit. Escape works from the checkbox and buttons as well as the canvas. New open ends remain unresolved in existing diagnostics; intentionally-unconnected directives and a complete DRC engine remain separate work. Cutting never marks a free end deliberate merely because deletion was deliberate.

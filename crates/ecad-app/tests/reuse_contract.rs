@@ -68,6 +68,7 @@ fn revision() -> Arc<SubsystemRevision> {
 
 fn ids(offset: u128) -> InstanceIds {
     InstanceIds {
+        terminal_bridges: BTreeMap::new(),
         subsystems: [10, 20].map(|id| (sid(id), sid(id + offset))).into(),
         devices: [1, 2]
             .map(|id| {

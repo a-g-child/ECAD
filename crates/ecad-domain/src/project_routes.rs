@@ -56,6 +56,7 @@ impl Project {
     /// # Errors
     /// Rejects missing anchors or remaining touching routes.
     pub fn remove_terminal_anchor(&mut self, id: AnchorId) -> Result<TerminalAnchor, ModelError> {
+        self.require_standalone_anchors([id])?;
         self.drawing.remove_terminal_anchor(id)
     }
     /// Insert one conductor representation with exact A/B attachment continuity.
@@ -95,6 +96,7 @@ impl Project {
         id: AnchorId,
         position: DrawingPoint,
     ) -> Result<AnchorLayout, ModelError> {
+        self.require_standalone_anchors([id])?;
         self.drawing.move_terminal_anchor(id, position)
     }
     /// Restore an exact local anchor/route layout; bindings and style intent cannot be changed.
@@ -104,6 +106,7 @@ impl Project {
         &mut self,
         layout: AnchorLayout,
     ) -> Result<AnchorLayout, ModelError> {
+        self.require_standalone_anchors([layout.anchor.id])?;
         self.drawing.restore_anchor_layout(layout)
     }
 }
@@ -116,12 +119,14 @@ impl Project {
         &mut self,
         positions: std::collections::BTreeMap<AnchorId, DrawingPoint>,
     ) -> Result<RouteLayout, ModelError> {
+        self.require_standalone_anchors(positions.keys().copied())?;
         self.drawing.move_terminal_anchors(positions)
     }
     /// Restore exact affected route geometry, preserving every electrical and style binding.
     /// # Errors
     /// Rejects incomplete/rebound layouts or invalid geometry without mutation.
     pub fn restore_route_layout(&mut self, layout: RouteLayout) -> Result<RouteLayout, ModelError> {
+        self.require_standalone_anchors(layout.anchors.iter().map(|a| a.id))?;
         self.drawing.restore_route_layout(layout)
     }
     /// Transform placed terminal groups and connected routes with exact previous-layout data.
@@ -132,6 +137,7 @@ impl Project {
         anchors: std::collections::BTreeSet<AnchorId>,
         transform: DrawingTransform,
     ) -> Result<RouteLayout, ModelError> {
+        self.require_standalone_anchors(anchors.iter().copied())?;
         self.drawing.transform_terminal_anchors(anchors, transform)
     }
 }

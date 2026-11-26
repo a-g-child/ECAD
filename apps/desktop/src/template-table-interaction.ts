@@ -1,6 +1,7 @@
+import { gridInput } from './shared/drawing/grid';
 /** Pointer selection/manipulation over immutable table snapshots; previews are validated in Rust. */
-import type { Context, Reply, TemplateVariant, TemplateTable, TemplateCell } from './types';
-import { TemplatePreview } from './template-preview';
+import type { Context, Reply, TemplateVariant, TemplateTable, TemplateCell } from './bridge/types';
+import { templateGridContext, TemplatePreview } from './template-preview';
 import { TemplateGesture } from './template-gesture';
 import { cellAt, cellRange, paperPoint, type TableSelection } from './template-table-selection';
 import { marginSnapGuides, tableHandles } from './template-table-handles';
@@ -205,6 +206,7 @@ export class TemplateTableInteraction {
       this.gesture.propose({
         operation: 'pointer',
         drag: { kind: 'move', x: String(b[0] + dx), y: String(b[1] + dy) },
+        grid: gridInput(templateGridContext),
         snap_tolerance: snapTolerance,
       });
       return;
@@ -232,6 +234,7 @@ export class TemplateTableInteraction {
     this.gesture.propose({
       operation: 'pointer',
       drag: { kind: 'resize', edge, coordinate: String(coordinate) },
+      grid: gridInput(templateGridContext),
       snap_tolerance: snapTolerance,
     });
   }

@@ -1,3 +1,4 @@
+import { activeSheetId, openProjectSheet, projectSheetIds } from './sheet-navigation.mjs';
 /** Project context properties, typed page creation and generated sheet navigation use real Rust state. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,6 @@ export function registerProjectPageTests({
   const properties = (p) => p.getByRole('dialog', { name: 'Project properties', exact: true });
   const field = (p, name) => sheetDialog(p).getByRole('textbox', { name, exact: true });
   const control = (p, name) => sheetDialog(p).getByRole('button', { name, exact: true });
-  const display = (p) => p.getByRole('combobox', { name: 'Sheet display', exact: true });
   const stored = async () => JSON.parse(await readFile(project(), 'utf8'));
   const key = (ref) => `saved:${ref.saved.definition}:${ref.saved.revision}:${ref.saved.variant}`;
   async function rootMenu(p) {
@@ -49,14 +49,26 @@ export function registerProjectPageTests({
   async function applySheet(p) {
     await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
+    const committed = p.waitForResponse(
+      (response) =>
+        response.url().endsWith('/bridge') &&
+        response.request().postDataJSON()?.type === 'commit_sheet',
+    );
     await control(p, 'Apply sheet').click();
+    const reply = (await (await committed).json()).ok;
     await sheetDialog(p).waitFor({ state: 'hidden' });
     await p.waitForFunction(
       () =>
         document.querySelector('.status-message')?.textContent ===
         'Sheet layout updated · one undo operation',
     );
-    return display(p).inputValue();
+    // Consecutive commits share a status message; wait for this reply's actual target.
+    if (reply.activate_sheet)
+      await until(async () => (await activeSheetId(p)) === reply.activate_sheet);
+    await until(
+      async () => !(await p.locator('.quick-access [data-action="document.save"]').isDisabled()),
+    );
+    return reply.activate_sheet ?? activeSheetId(p);
   }
   async function save(p) {
     await pressAction(p, 'Save project', 'Project saved');
@@ -115,7 +127,7 @@ export function registerProjectPageTests({
     await save(p);
     let data = await stored(),
       cover = data.sheets.find((s) => s.id === id);
-    assert.equal(await p.locator('[aria-label="Sheet type"]').textContent(), 'COVER');
+    assert.match(await p.locator('.paper-badge').textContent(), /Cover sheet/);
     assert.equal(cover.kind, 'cover');
     assert.deepEqual(cover.template, original.template_defaults.schematic);
     assert.equal(cover.placement, null);
@@ -169,7 +181,7 @@ export function registerProjectPageTests({
       .getByRole('combobox', { name: 'Placed drawing view', exact: true })
       .inputValue();
     const id = await applySheet(p);
-    assert.equal(await display(p).inputValue(), id);
+    assert.equal(await activeSheetId(p), id);
     assert.equal(await p.locator('svg.drawing [data-object]').count(), 0);
     await p.locator('.canvas').focus();
     await p.keyboard.press('t');
@@ -237,8 +249,12 @@ export function registerProjectPageTests({
     const two = await make('Cover sheet…', '2', 'Two\nLines'),
       ten = await make('Cover sheet…', '10', 'Ten <literal>');
     const first = await make('Drawing list sheet…', 'LIST-1', 'Drawing list', true);
-    assert.equal(await p.locator('[aria-label="Sheet type"]').textContent(), 'DRAWING LIST');
-    assert.match(await p.locator('.paper-badge').textContent(), /2 drawings need more list pages/);
+    assert.match(await p.locator('.paper-badge').textContent(), /Drawing list/);
+    const overflow = original.sheets.filter((sheet) => sheet.kind !== 'drawing-list').length;
+    assert.match(
+      await p.locator('.paper-badge').textContent(),
+      new RegExp(`${overflow} drawings need more list pages`),
+    );
     assert.deepEqual(
       await p
         .locator('svg.drawing .drawing-list [data-sheet-link]')
@@ -259,20 +275,41 @@ export function registerProjectPageTests({
       ),
       false,
     );
-    await display(p).selectOption(first);
+    await openProjectSheet(p, first);
+    await until(async () => (await activeSheetId(p)) === first);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     await p.locator(`svg.drawing .drawing-list a[data-sheet-link="${ten}"]`).click();
-    assert.equal(await display(p).inputValue(), ten);
-    await display(p).selectOption(first);
+    await until(async () => (await activeSheetId(p)) === ten);
+    assert.equal(await activeSheetId(p), ten);
+    await openProjectSheet(p, first);
+    await until(async () => (await activeSheetId(p)) === first);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     await p.locator(`svg.drawing .drawing-list a[data-sheet-link="${two}"]`).focus();
     await p.keyboard.press('Enter');
-    assert.equal(await display(p).inputValue(), two);
+    await until(async () => (await activeSheetId(p)) === two);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
+    assert.equal(await activeSheetId(p), two);
     assert.doesNotMatch(await p.title(), /^●/);
     await p.locator(`.tree button[data-sheet="${ten}"]`).click({ button: 'right' });
     await sheetDialog(p).waitFor();
     await field(p, 'Drawing number').fill('1');
     await field(p, 'Sheet title').fill('Renamed\nTarget');
     await applySheet(p);
-    await display(p).selectOption(first);
+    await openProjectSheet(p, first);
+    await until(async () => (await activeSheetId(p)) === first);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     assert.deepEqual(
       await p
         .locator('svg.drawing .drawing-list [data-sheet-link]')
@@ -307,14 +344,14 @@ export function registerProjectPageTests({
     );
     await replaceProject(data);
     const p = await page({ electrical: false });
-    assert.equal(await display(p).locator('option').count(), 0);
+    assert.equal((await projectSheetIds(p)).length, 0);
     assert.equal(await button(p, 'Create annotation · T').isDisabled(), true);
     await openNew(p, 'Schematic sheet…');
     await field(p, 'Drawing number').fill('FIRST');
     await field(p, 'Sheet title').fill('First schematic');
     assert.equal((await stored()).drawing.views.length, 0);
     const id = await applySheet(p);
-    assert.equal(await display(p).inputValue(), id);
+    assert.equal(await activeSheetId(p), id);
     assert.equal(await button(p, 'Create annotation · T').isDisabled(), false);
     await save(p);
     const saved = await stored();
@@ -322,7 +359,7 @@ export function registerProjectPageTests({
     assert.deepEqual(saved.devices, data.devices);
     await pressAction(p, 'Undo', 'Undo complete');
     await save(p);
-    assert.equal(await display(p).locator('option').count(), 0);
+    assert.equal((await projectSheetIds(p)).length, 0);
     assert.equal((await stored()).drawing.views.length, 0);
     assert.deepEqual(p.errors, []);
     await p.close();

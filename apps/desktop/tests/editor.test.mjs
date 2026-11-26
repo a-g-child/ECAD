@@ -1,3 +1,66 @@
+import { registerCableLibrary } from './cable-library.mjs';
+import { registerNamedViews } from './named-views.mjs';
+import { registerRepeatedPlacement } from './repeated-placement.mjs';
+import { registerContinuityTrace } from './continuity-trace.mjs';
+import { registerPhysicalTrace } from './physical-trace.mjs';
+import { registerDesignSearch } from './design-search.mjs';
+import { registerArrangementPanels } from './arrangement-panels.mjs';
+import { exposeDrawingPoints } from './drawing-pointer.mjs';
+import { registerObjectPicking } from './object-picking.mjs';
+import { registerLinkedNavigation } from './linked-navigation.mjs';
+import { registerElectricalContextMenu } from './electrical-context-menu.mjs';
+import { registerCanvasWorkspace } from './canvas-workspace.mjs';
+import { registerThemePalettes } from './theme-palettes.mjs';
+import { registerDialogReliability } from './dialog-reliability.mjs';
+import { registerPreferencesNavigation } from './preferences-navigation.mjs';
+import { registerHeaderMenus } from './header-menu-presentation.mjs';
+import { registerDefinitionTrees } from './definition-tree-presentation.mjs';
+import { registerWorkbenchPresentation } from './workbench-presentation.mjs';
+import { registerRibbonPins } from './ribbon-pins.mjs';
+import { registerAppearancePreferences } from './appearance-preferences.mjs';
+import { registerFileAccess } from './file-access.mjs';
+import { registerCommandSearch } from './command-search.mjs';
+import { registerWorkspaceLayouts } from './workspace-layouts.mjs';
+import { registerEngineeringRibbons } from './engineering-ribbons.mjs';
+import { registerSubsystemAdoption } from './subsystem-adoption.mjs';
+import { registerCableParts } from './cable-parts.mjs';
+import { registerManufacturerParts } from './manufacturer-parts.mjs';
+import { registerConnectionLabels } from './connection-labels.mjs';
+import { registerHierarchyDrawing } from './hierarchy-drawing.mjs';
+import { registerCableStructure } from './cable-structure.mjs';
+import { registerTerminalBridges } from './terminal-bridges.mjs';
+import { registerJunctionAuthoring } from './junction-authoring.mjs';
+import { registerBatchWireNumbering } from './batch-wire-numbering.mjs';
+import { registerPhysicalConductors } from './physical-conductors.mjs';
+import { registerWireNumbers } from './wire-numbers.mjs';
+import { registerProjectDiagnostics } from './project-diagnostics.mjs';
+import { registerSpareCores } from './spare-cores.mjs';
+import { registerCableReview } from './cable-review.mjs';
+import { registerTemplateAdoption } from './template-adoption.mjs';
+import { registerSavedTemplateChooser } from './saved-template-chooser.mjs';
+import { registerWireExport } from './wire-export.mjs';
+import { registerSymbolConnectors } from './symbol-connectors.mjs';
+import { registerSymbolLibraryEntry } from './symbol-library-entry.mjs';
+import { registerSymbolAdoption } from './symbol-adoption.mjs';
+import { registerSymbolCompletion } from './symbol-completion.mjs';
+import { registerSymbolUnfinished } from './symbol-unfinished.mjs';
+import { registerSymbolArtwork } from './symbol-artwork.mjs';
+import { registerSymbolSessions } from './symbol-sessions.mjs';
+import { registerSymbolLibrary } from './symbol-library.mjs';
+import { registerSharedEditorGrid } from './shared-editor-grid.mjs';
+import { registerDrawingGrid } from './drawing-grid.mjs';
+import { registerSymbolAuthoring } from './symbol-authoring.mjs';
+import { registerSymbolGeometry } from './symbol-geometry.mjs';
+import { registerSymbolChooser } from './symbol-chooser.mjs';
+import { registerWireAuthoring } from './wire-authoring.mjs';
+import { registerSymbolPlacement } from './symbol-placement.mjs';
+import { registerNewProjectTests } from './new-project.mjs';
+import { clickCommand, commandControl } from './command-surface.mjs';
+import { registerSharedTextDrawing } from './shared-text-drawing.mjs';
+import { registerInspectorSectionTests } from './inspector-sections.mjs';
+import { registerSheetPropertyDrafts } from './sheet-property-drafts.mjs';
+import { registerCommandLayout } from './command-layout.mjs';
+import { registerEditorTabTests } from './editor-tabs.mjs';
 import { registerCellPropertiesPanelTests } from './cell-properties-panel.mjs';
 import { registerCellTextLayoutTests } from './cell-text-layout.mjs';
 import { registerPictureTests } from './pictures.mjs';
@@ -47,9 +110,16 @@ let directory;
 let project;
 let initialProject;
 let backendLog;
+const backendStartupTimeout = Number(process.env.ECAD_UI_STARTUP_TIMEOUT_MS ?? 90000);
+if (
+  !Number.isSafeInteger(backendStartupTimeout) ||
+  backendStartupTimeout < 1 ||
+  backendStartupTimeout > 300000
+)
+  throw new Error('ECAD_UI_STARTUP_TIMEOUT_MS must be a whole number from 1 to 300000');
 const hostBinary = resolve(
-  root,
-  `target/debug/examples/browser_host${process.platform === 'win32' ? '.exe' : ''}`,
+  resolve(root, process.env.CARGO_TARGET_DIR ?? 'target'),
+  `debug/examples/browser_host${process.platform === 'win32' ? '.exe' : ''}`,
 );
 const route = 'route:00000000000000000000000000000001';
 const label = 'label:00000000000000000000000000000001';
@@ -65,6 +135,7 @@ function start(command, args, cwd, env = {}) {
   child.stderr.on('data', (d) => (output += d));
   processes.push(child);
   const log = () => output;
+  log.exited = () => child.exitCode !== null || child.signalCode !== null;
   log.stop = () =>
     new Promise((done) => {
       if (child.exitCode !== null || child.signalCode !== null) return done();
@@ -83,6 +154,18 @@ async function until(fn, timeout = 20000) {
   }
   throw new Error('Timed out waiting for local UI server');
 }
+async function backendReady() {
+  const deadline = Date.now() + backendStartupTimeout;
+  while (Date.now() < deadline) {
+    if (backendLog().includes('Browser harness listening')) return;
+    if (backendLog.exited())
+      throw new Error(`Local Rust host exited before listening:\n${backendLog()}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(
+    `Local Rust host did not listen within ${backendStartupTimeout}ms:\n${backendLog()}`,
+  );
+}
 before(async () => {
   directory = await mkdtemp(resolve(tmpdir(), 'ecad-ui-'));
   project = resolve(directory, 'demo.ecad.json');
@@ -92,7 +175,9 @@ before(async () => {
     { cwd: root },
   );
   backendLog = start(hostBinary, [], root, { ECAD_UI_PROJECT: project });
-  await until(() => backendLog().includes('Browser harness listening'));
+  // macOS may hold a newly linked executable in dyld before its main function starts.
+  // Bound server startup separately from the shorter editor-interaction waits.
+  await backendReady();
   const initial = JSON.parse(await readFile(project, 'utf8'));
   const templates = JSON.parse(
     await readFile(
@@ -131,9 +216,16 @@ async function page({ electrical = true, units = 'um' } = {}) {
   if (units)
     await page.addInitScript((unit) => localStorage.setItem('ecad.length-unit', unit), units);
   await page.goto('http://127.0.0.1:1421');
-  await page.waitForFunction(() =>
-    document.querySelector('.status-message')?.textContent?.startsWith('Ready'),
-  );
+  try {
+    await page.waitForFunction(() =>
+      document.querySelector('.status-message')?.textContent?.startsWith('Ready'),
+    );
+  } catch (cause) {
+    const status = await page.evaluate(
+      () => document.querySelector('.status-message')?.textContent ?? 'No status',
+    );
+    throw new Error(`UI did not become ready: ${errors.join('; ')} · ${status}`, { cause });
+  }
   if (electrical) {
     await page.getByRole('button', { name: 'Electrical explorer', exact: true }).click();
     await page.waitForFunction(
@@ -150,7 +242,7 @@ async function page({ electrical = true, units = 'um' } = {}) {
 const tree = (p, target) => p.locator(`.tree-item[data-object="${target}"]`);
 const input = (p, key) =>
   p.locator(`[data-property="${key}"] :is(input:not([type="color"]),textarea)`);
-const button = (p, name) => p.getByRole('button', { name, exact: true });
+const button = (p, name) => commandControl(p, name);
 async function changed(p, fn) {
   await fn();
   await p.waitForFunction(
@@ -160,7 +252,7 @@ async function changed(p, fn) {
   );
 }
 async function pressAction(p, name, expected) {
-  await button(p, name).click();
+  await clickCommand(p, name);
   if (expected)
     await p.waitForFunction(
       (message) => document.querySelector('.status-message')?.textContent === message,
@@ -307,7 +399,7 @@ test('long editable values and notifications preserve layout, typing is protecte
 
 test('report action uses actual electrical identities and external save conflicts preserve file and edits', async () => {
   const p = await page();
-  await button(p, 'Connection reports').click();
+  await clickCommand(p, 'Connection reports');
   await p.locator('.report-pane:not([hidden])').waitFor();
   assert.equal(await p.locator('.report-pane tr').count(), 3);
   assert.match(await p.locator('.report-body').innerText(), /-Controller/);
@@ -407,10 +499,16 @@ test('move group previews connected routes, cancels cleanly and commits one exac
 
 test('pointer move uses visible terminal snapping, cycling and temporary suppression', async () => {
   const p = await page();
+  await button(p, 'Toggle drawing grid').click({ button: 'right' });
+  const grid = p.getByRole('dialog', { name: 'Drawing grid settings', exact: true });
+  await grid.getByRole('checkbox', { name: 'Snap to grid', exact: true }).uncheck();
+  await grid.getByRole('button', { name: 'Apply grid settings', exact: true }).click();
+  await grid.waitFor({ state: 'hidden' });
   await tree(p, label).click();
   await p.locator('.canvas').focus();
   await p.keyboard.press('m');
   await p.getByRole('textbox', { name: 'Move X (µm)', exact: true }).waitFor();
+  await exposeDrawingPoints(p, [[100, 0]]);
   const screen = await p.locator('svg.drawing').evaluate((svg) => {
     const point = new DOMPoint(100, 0).matrixTransform(svg.getScreenCTM());
     return { x: point.x, y: point.y };
@@ -420,17 +518,25 @@ test('pointer move uses visible terminal snapping, cycling and temporary suppres
   await p.waitForFunction(() =>
     document.querySelector('.status-message')?.textContent?.startsWith('Terminal snap'),
   );
+  assert.equal(await p.locator('.sheet-snap-source[data-object^="anchor:"]').count(), 1);
+  const marker = p.locator('.snap-marker');
+  assert.equal(await marker.getAttribute('data-snap-kind'), 'Terminal');
+  const terminalGlyph = await marker.getAttribute('d');
   await p.keyboard.press('Tab');
   await p.waitForFunction(() =>
     document.querySelector('.status-message')?.textContent?.startsWith('Endpoint snap'),
   );
+  assert.equal(await p.locator('.sheet-snap-source[data-object^="route:"]').count(), 1);
+  assert.equal(await marker.getAttribute('data-snap-kind'), 'Endpoint');
+  assert.notEqual(await marker.getAttribute('d'), terminalGlyph);
   await p.keyboard.down('Alt');
   await until(async () => (await p.locator('.snap-marker').count()) === 0);
+  assert.equal(await p.locator('.sheet-snap-source').count(), 0);
   await p.keyboard.up('Alt');
   await until(async () => (await p.locator('.snap-marker').count()) === 1);
   await p.screenshot({ path: resolve(root, 'target/ui/move-preview.png') });
   await until(async () => !(await button(p, 'Apply').isDisabled()));
-  await p.mouse.click(screen.x, screen.y);
+  await p.mouse.click(screen.x + 12, screen.y);
   await p.waitForFunction(
     () =>
       document.querySelector('.status-message')?.textContent ===
@@ -439,10 +545,50 @@ test('pointer move uses visible terminal snapping, cycling and temporary suppres
   assert.equal(await p.locator(`svg [data-object="${label}"] text.ink`).getAttribute('x'), '100');
   assert.equal(await p.locator(`svg [data-object="${label}"] text.ink`).getAttribute('y'), '0');
   await pressAction(p, 'Undo', 'Undo complete');
+  await exposeDrawingPoints(p, [
+    [2, -33],
+    [100, 0],
+  ]);
+  const text = p.locator(`svg [data-object="${label}"] text.ink`);
+  const drag = await text.evaluate((node) => {
+    const char = node.getExtentOfChar(0);
+    const matrix = node.getScreenCTM();
+    const grab = new DOMPoint(char.x + char.width / 2, char.y + char.height / 2).matrixTransform(
+      matrix,
+    );
+    const destination = new DOMPoint(
+      100 + char.x + char.width / 2,
+      33 + char.y + char.height / 2,
+    ).matrixTransform(matrix);
+    return { grab: { x: grab.x, y: grab.y }, destination: { x: destination.x, y: destination.y } };
+  });
+  await p.mouse.move(drag.grab.x, drag.grab.y);
+  await p.mouse.down();
+  await p.mouse.move(drag.destination.x, drag.destination.y, { steps: 5 });
+  await p.locator('.snap-marker[data-snap-kind="Terminal"]').waitFor({ state: 'attached' });
+  const held = p.waitForResponse(
+    (reply) =>
+      reply.url().endsWith('/bridge') && reply.request().postDataJSON()?.type === 'preview_move',
+  );
+  await p.mouse.move(drag.destination.x + 12, drag.destination.y);
+  const reply = (await (await held).json()).ok.movement;
+  assert.equal(reply.x, '100000');
+  assert.equal(reply.y, '0');
+  await p.mouse.up();
+  await p.waitForFunction(
+    () =>
+      document.querySelector('.status-message')?.textContent ===
+      'Selection moved · one undo operation',
+  );
+  assert.equal(await text.getAttribute('x'), '100');
+  assert.equal(await text.getAttribute('y'), '0');
+  await pressAction(p, 'Undo', 'Undo complete');
   assert.doesNotMatch(await p.title(), /^●/);
   assert.deepEqual(p.errors, []);
   await p.close();
 });
+
+registerArrangementPanels({ page, tree, label, until });
 
 registerControlsTests({ page, tree, button, until, pressAction, root, route, label });
 
@@ -484,6 +630,7 @@ registerMultilineTests({
 
 registerPathTests({
   page,
+  replaceProject,
   button,
   until,
   pressAction,
@@ -534,7 +681,7 @@ async function replaceProject(data) {
   await backendLog.stop();
   await writeFile(project, JSON.stringify(data, null, 2) + '\n');
   backendLog = start(hostBinary, [], root, { ECAD_UI_PROJECT: project });
-  await until(() => backendLog().includes('Browser harness listening'));
+  await backendReady();
 }
 registerExplorerTests({
   page,
@@ -601,3 +748,373 @@ registerPictureTests({
 registerCellTextLayoutTests({ page, button, until });
 
 registerCellPropertiesPanelTests({ page, button, until, root });
+
+registerEditorTabTests({
+  page,
+  button,
+  until,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+  pressAction,
+});
+
+registerSharedTextDrawing({
+  page,
+  button,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+  pressAction,
+});
+
+registerInspectorSectionTests({ page, button, until, pressAction, root });
+registerSheetPropertyDrafts({
+  page,
+  until,
+  replaceProject,
+  baseline: () => initialProject,
+  pressAction,
+});
+registerCommandLayout({ page, until, root });
+
+registerNewProjectTests({ page, until, project: () => project, replaceProject, pressAction, root });
+
+registerSymbolPlacement({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  pressAction,
+  root,
+  baseline: () => initialProject,
+});
+
+registerSymbolAuthoring({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  root,
+  baseline: () => initialProject,
+});
+registerSymbolGeometry({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+registerSymbolChooser({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+registerWireAuthoring({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerDrawingGrid({
+  page,
+  until,
+  replaceProject,
+  baseline: () => initialProject,
+  project: () => project,
+  root,
+});
+
+registerSharedEditorGrid({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerSymbolLibrary({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerSymbolSessions({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerSymbolArtwork({
+  root,
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerSymbolUnfinished({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerSymbolCompletion({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+  backendLog: () => backendLog(),
+});
+
+registerSymbolAdoption({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  pressAction,
+  root,
+});
+
+registerSymbolLibraryEntry({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  pressAction,
+  root,
+});
+
+registerSymbolConnectors({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  pressAction,
+  root,
+});
+
+registerWireExport({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerSavedTemplateChooser({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerTemplateAdoption({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  pressAction,
+  root,
+});
+
+registerCableReview({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerSpareCores({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerProjectDiagnostics({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerWireNumbers({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerPhysicalConductors({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerBatchWireNumbering({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerJunctionAuthoring({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerTerminalBridges({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerCableStructure({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerHierarchyDrawing({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerConnectionLabels({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerManufacturerParts({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerCableParts({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerSubsystemAdoption({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+
+registerRibbonPins({ page, until, root });
+registerAppearancePreferences({ page, until, root });
+registerThemePalettes({ page, until, root });
+registerCanvasWorkspace({ page, until, root });
+registerElectricalContextMenu({ page, until });
+registerLinkedNavigation({ page, until });
+registerFileAccess({ page, until });
+registerCommandSearch({ page, until, root });
+registerNamedViews({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+registerRepeatedPlacement({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  pressAction,
+});
+registerContinuityTrace({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+registerPhysicalTrace({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+registerDesignSearch({
+  page,
+  until,
+  root,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});
+registerWorkspaceLayouts({ page, until, root });
+registerEngineeringRibbons({ page, until, root });
+
+registerWorkbenchPresentation({ page, until, root });
+
+registerDefinitionTrees({ page, until, root });
+
+registerHeaderMenus({ page, until, root });
+
+registerPreferencesNavigation({ page, until, root });
+
+registerDialogReliability({ page, until, root, project: () => project, replaceProject });
+
+registerObjectPicking({ page, button, until, project: () => project, replaceProject });
+
+registerCableLibrary({ page, until, project: () => project, root });

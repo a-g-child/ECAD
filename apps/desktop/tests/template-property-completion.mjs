@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Field completion uses real validated Rust commands and template history. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ export function registerPropertyCompletionTests({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
       if (name !== 'Discard template draft') await ready();
     };
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
@@ -83,7 +84,7 @@ export function registerPropertyCompletionTests({ page, button, until }) {
     );
     assert.notEqual(await field('Cell caption').inputValue(), 'Composed');
     // Delayed completion commits once to the old cell while the last canvas selection wins.
-    const cells = editor.locator('.frame-cell');
+    const cells = editor.locator('.template-preview .frame-cell');
     const originalId = await editor
       .locator('[data-selected-cell]')
       .getAttribute('data-selected-cell');

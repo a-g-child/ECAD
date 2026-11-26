@@ -42,6 +42,10 @@ impl SubsystemRevision {
             || !complete(&ids.ports, body.ports().map(InterfacePort::id))
             || !complete(&ids.conductors, body.conductors().map(Conductor::id))
             || !complete(&ids.cables, body.cables().map(Cable::id))
+            || !complete(
+                &ids.terminal_bridges,
+                body.terminal_bridges().map(crate::TerminalBridge::id),
+            )
         {
             return Err(ReuseError::InvalidMapping.into());
         }
@@ -76,7 +80,19 @@ impl SubsystemRevision {
                 .ok_or(ReuseError::InvalidDefinitionRoot)?;
             devices.push(
                 Device::new(ids.devices[&device.id()], device.designation(), terminals)?
-                    .in_subsystem(ids.subsystems[&owner]),
+                    .in_subsystem(ids.subsystems[&owner])
+                    .with_kind(device.kind())
+                    .with_internal_links(
+                        device
+                            .internal_links()
+                            .map(|link| {
+                                crate::InternalLink::new(
+                                    link.id(),
+                                    link.terminals().map(|t| ids.terminals[&t]),
+                                )
+                            })
+                            .collect::<Result<Vec<_>, _>>()?,
+                    )?,
             );
         }
         let mut ports = Vec::new();
@@ -102,6 +118,7 @@ impl SubsystemRevision {
                     wire.endpoint(End::A).map(|id| ids.terminals[&id]),
                     wire.endpoint(End::B).map(|id| ids.terminals[&id]),
                 )
+                .with_physical(wire.physical().clone())
             })
             .collect();
         let endpoint = |value| match value {
@@ -117,11 +134,30 @@ impl SubsystemRevision {
                     endpoint(cable.endpoint(End::A)),
                     endpoint(cable.endpoint(End::B)),
                     cable.conductors().map(|id| ids.conductors[&id]),
+                )?
+                .with_class(cable.class().to_owned())?
+                .with_structure(
+                    cable
+                        .structure()
+                        .remap(|id| ids.conductors[&id], |id| ids.terminals[&id])?,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let terminal_bridges = body
+            .terminal_bridges()
+            .map(|b| {
+                crate::TerminalBridge::new(
+                    ids.terminal_bridges[&b.id()],
+                    b.subsystem().map(|s| ids.subsystems[&s]),
+                    b.terminals().map(|t| ids.terminals[&t]),
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let parts = crate::InstanceParts::remap(body, &ids);
         let binding = InstanceBinding::new(ids.subsystems[&self.root()], self.source(), ids);
         Ok(InstancePlan {
+            parts,
+            terminal_bridges,
             subsystems: blocks.into_iter().map(|(_, _, block)| block).collect(),
             devices,
             ports: ports.into_iter().map(|(_, _, port)| port).collect(),

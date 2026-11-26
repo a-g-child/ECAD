@@ -76,6 +76,7 @@ impl TryFrom<SheetData> for DrawingSheet {
             })
             .transpose()?;
         let sheet = Self {
+            entries: Default::default(),
             inherited_variant: None,
             kind: SheetKind::Schematic,
             template: None,
@@ -108,6 +109,12 @@ pub(crate) struct SheetProjectData {
     pub(crate) ports: Vec<PortData>,
     pub(crate) conductors: Vec<ConductorData>,
     pub(crate) cables: Vec<CableData>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::terminal_bridge_data::deserialize_bridges"
+    )]
+    pub(crate) terminal_bridges: Option<Vec<crate::terminal_bridge_data::TerminalBridgeData>>,
     pub(crate) definitions: Vec<DefinitionData>,
     pub(crate) instances: Vec<InstanceData>,
     pub(crate) local_origins: Vec<InstanceData>,
@@ -126,6 +133,7 @@ impl From<&Project> for SheetProjectData {
             ports: b.ports,
             conductors: b.conductors,
             cables: b.cables,
+            terminal_bridges: b.terminal_bridges,
             definitions: b.definitions,
             instances: b.instances,
             local_origins: b.local_origins,
@@ -148,6 +156,7 @@ impl TryFrom<SheetProjectData> for Project {
             ports: b.ports,
             conductors: b.conductors,
             cables: b.cables,
+            terminal_bridges: b.terminal_bridges,
             definitions: b.definitions,
             instances: b.instances,
             local_origins: b.local_origins,

@@ -19,6 +19,7 @@ pub struct TemplateVariantRef {
 /// Retained paper geometry, separate from source-view placement and resolved field values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateLayout {
+    pub(crate) fields: Vec<crate::SheetFieldDefinition>,
     paper: SheetPaper,
     content: FrameRect,
     tables: Vec<TemplateTable>,
@@ -69,6 +70,7 @@ impl TemplateLayout {
             }
         }
         Self {
+            fields: Vec::new(),
             paper,
             content,
             tables,
@@ -126,6 +128,7 @@ impl TemplateLayout {
     /// # Errors
     /// Rejects every cell combining a picture with caption/content text.
     pub fn validate_cell_contents(&self) -> Result<(), TemplateError> {
+        self.validate_field_bindings()?;
         if self
             .tables()
             .iter()
@@ -142,6 +145,7 @@ impl TemplateLayout {
     /// # Errors
     /// Returns `MixedCellContent` if a new/changed cell combines text and a picture.
     pub fn validate_cell_contents_from(&self, previous: &Self) -> Result<(), TemplateError> {
+        self.validate_field_bindings()?;
         let old: std::collections::BTreeMap<_, _> = previous
             .tables()
             .iter()
@@ -213,6 +217,7 @@ impl SavedTemplateVariant {
         name: String,
         layout: TemplateLayout,
     ) -> Result<Self, TemplateError> {
+        layout.validate_field_bindings()?;
         if name.trim().is_empty() {
             return Err(TemplateError::BlankName);
         }

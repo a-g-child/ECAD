@@ -1,21 +1,44 @@
 :root {
   font-family:
-    Inter,
+    system-ui,
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  color: #29343f;
-  background: #edf0f2;
-  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  --ui-text-size: 13px;
+  --ui-caption-size: 11px;
+  font-size: var(--ui-text-size);
   font-synthesis: none;
-  --line: #d0d6da;
-  --accent: #28755f;
   --row: 28px;
-  --muted: #697784;
-  --panel: #f5f6f7;
   --ribbon-height: 96px;
+  --menubar-height: 30px;
+  --statusbar-height: 24px;
+  --pane-header-height: 32px;
+  --editor-tabs-height: 40px;
+  --explorer-open-width: 236px;
+  --properties-open-width: 304px;
+  --pane-rail-width: 28px;
+  --tree-indent: 16px;
   --property-inset: 12px;
+  --control-height: 28px;
+  --property-control-height: 28px;
+  --tree-row-height: 28px;
+  --control-radius: 5px;
+  --dialog-inset: 16px;
+  --field-gap: 8px;
+  --paper: #ffffff;
+  --paper-ink: #29343f;
+  --workbench-inset: 8px;
+  --workbench-gap: 8px;
+  --workbench-radius: var(--control-radius);
+}
+:root[data-density='comfortable'] {
+  --control-height: 36px;
+  --property-control-height: 32px;
+  --tree-row-height: 32px;
+  --field-gap: 12px;
 }
 * {
   box-sizing: border-box;

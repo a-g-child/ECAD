@@ -1,7 +1,8 @@
 /** Captured project context menu. Entries dispatch registered actions after closing the popup. */
-import type { Context } from './types';
-import type { Shell } from './shell';
-import { element } from './ui';
+import type { Context } from './bridge/types';
+import type { Shell } from './workspace/shell';
+import { element } from './shared/controls/ui';
+import { menuEntry } from './workspace/menu-entry';
 export class ProjectMenu {
   private dialog = element('dialog', 'project-menu');
   private captured: Context | null = null;
@@ -11,7 +12,7 @@ export class ProjectMenu {
   constructor(shell: Shell, dispatch: (id: string, context: Context) => void) {
     this.dialog.setAttribute('aria-label', 'Project menu');
     const entry = (label: string, id: string) => {
-      const button = element('button', 'menu-entry', label);
+      const button = menuEntry(label, id);
       button.type = 'button';
       button.dataset.action = id;
       button.addEventListener('click', () => {

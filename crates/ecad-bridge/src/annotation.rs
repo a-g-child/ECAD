@@ -8,7 +8,8 @@ pub(crate) struct Annotation {
     session: String,
     serial: u64,
     label: Option<DrawingLabel>,
-    row: AnnotationRow,
+    row: TextPlacementRow,
+    held: Option<crate::placement::HeldSnap>,
 }
 impl Annotation {
     pub fn begin(
@@ -35,7 +36,8 @@ impl Annotation {
             session: identity.clone(),
             serial: 0,
             label: None,
-            row: AnnotationRow {
+            held: None,
+            row: TextPlacementRow {
                 placement: MoveRow {
                     session: identity,
                     token: String::new(),
@@ -45,6 +47,7 @@ impl Annotation {
                     candidates: 0,
                     chosen: None,
                     snap: None,
+                    snap_sources: Vec::new(),
                 },
                 text: String::new(),
                 valid: false,
@@ -64,6 +67,7 @@ impl Annotation {
             ));
         }
         self.label = None;
+        let held = self.held.take();
         self.row.valid = false;
         self.row.placement.scene.clear();
         self.serial = self
@@ -76,7 +80,7 @@ impl Annotation {
                 "Document changed during annotation placement",
             ));
         }
-        let input: AnnotationInput =
+        let input: TextPlacementInput =
             serde_json::from_value(value).map_err(|e| BridgeError::new("placement", e))?;
         if input.text.trim().is_empty() {
             return Err(BridgeError::new("text", "Enter nonblank annotation text"));
@@ -85,6 +89,7 @@ impl Annotation {
             session,
             self.context.view.expect("checked at begin"),
             crate::placement::CursorInput {
+                grid: input.grid,
                 x: input.x,
                 y: input.y,
                 exact: input.exact,
@@ -92,6 +97,7 @@ impl Annotation {
                 candidate: input.candidate,
                 tolerance_um: input.tolerance_um,
             },
+            held,
         )?;
         let position = cursor.position;
         let view = self.context.view.expect("checked at begin");
@@ -108,7 +114,8 @@ impl Annotation {
         candidate
             .insert_drawing_label(label.clone())
             .map_err(|e| BridgeError::new("annotation", e))?;
-        self.row = AnnotationRow {
+        self.held = cursor.held;
+        self.row = TextPlacementRow {
             placement: MoveRow {
                 session: self.session.clone(),
                 token: self.token(),
@@ -118,6 +125,7 @@ impl Annotation {
                 candidates: cursor.candidates,
                 chosen: cursor.chosen,
                 snap: cursor.snap,
+                snap_sources: cursor.snap_sources,
             },
             text: label.text.clone(),
             valid: true,

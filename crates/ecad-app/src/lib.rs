@@ -23,10 +23,26 @@ mod action_invocation;
 mod action_registry;
 mod action_types;
 mod adoption;
+mod bom_actions;
 mod command;
 mod company_profile;
 mod connection_records;
 mod connection_report;
+mod continuity_report;
+mod continuity_trace;
+mod layout_dispatch;
+mod physical_trace;
+mod report_actions;
+pub use bom_actions::{BomExportKind, BomKind, BomReport};
+pub use continuity_trace::ContinuityTrace;
+pub use physical_trace::{PhysicalTrace, PhysicalTraceNode, physical_trace_seed};
+mod navigation_actions;
+pub use navigation_actions::{DrawingDestination, drawing_destinations};
+mod ownership_actions;
+mod workspace_actions;
+pub use connection_records::ConnectionInternalLink;
+pub use continuity_report::{ContinuityGroup, ContinuityNode, ContinuityReport};
+pub use ownership_actions::{OwnershipOperation, ownership_root};
 mod document;
 mod document_error;
 mod drawing_command;
@@ -39,6 +55,7 @@ mod layout;
 mod layout_preview;
 mod library;
 mod move_preview;
+mod project_diagnostics;
 mod project_usage;
 mod project_workspace;
 mod property_edits;
@@ -60,7 +77,7 @@ pub use action_invocation::{
 };
 pub use action_registry::{
     ActionDefinition, ActionHandler, ActionInputRequirement, ActionListing, ActionRegistry,
-    ActionRepeat, ActionState, DefaultBindings,
+    ActionRepeat, ActionState, DefaultBindings, EditorOperation, WorkspaceLayout,
 };
 pub use action_types::{
     ActionConfigError, ActionContext, ActionDisabled, ActionFocus, ActionId, BindingScope,
@@ -122,13 +139,17 @@ pub use connection_records::{
     ConnectionSubsystem, ConnectionTerminal,
 };
 pub use connection_report::ConnectionReport;
+pub use project_diagnostics::{DraftDiagnostic, DraftDiagnosticKind, ProjectDiagnostics};
 
 pub use company_profile::{
     CompanyProfile, PROFILE_FIELDS, ProfileError, ProfileFieldChange, ProfileImportPreview,
     preview_profile_import,
 };
 
-pub use sheet_command::{SheetCommand, SheetPreview, preview_sheet, preview_sheet_in_document};
+pub use sheet_command::{
+    SheetCommand, SheetPreview, preview_sheet, preview_sheet_in_document,
+    preview_sheet_with_template,
+};
 
 pub use project_workspace::{
     CloseProjectPolicy, OpenProject, ProjectWorkspace, WorkspaceProjectId,
@@ -155,3 +176,126 @@ pub use template_actions::{
 
 mod template_selection;
 pub use template_selection::TemplateSelection;
+
+mod project_creation;
+pub use project_creation::new_project;
+
+mod symbol_command;
+pub use symbol_command::SymbolCommand;
+
+mod symbol_placement;
+pub use symbol_placement::{SymbolPlacementPlan, plan_symbol_placement};
+
+mod symbol_draft;
+pub use symbol_draft::{SymbolDraft, SymbolDraftCommand, SymbolDuplicate};
+mod symbol_actions;
+pub use symbol_actions::{
+    SymbolActionOutcome, SymbolDispatchError, SymbolOperation, SymbolSelection, symbol_elements,
+};
+
+mod drawing_delete;
+pub use drawing_delete::{DrawingDeleteError, drawing_delete_plan};
+mod connection_preview;
+pub use connection_preview::{
+    ConnectionChoice, ConnectionError, ConnectionPreview, WireJoinError, WireJoinIds,
+    WireJoinPreview, WireJoinTarget, matching_conductors, preview_connection, preview_extend_wire,
+    preview_open_wire, preview_wire_join, wire_join_point_on_segment,
+};
+mod drawing_actions;
+mod route_segment;
+pub use route_segment::{
+    RouteSegmentPreview, nearest_route_segment, preview_remove_route_segment,
+    preview_route_segment, preview_route_waypoint,
+};
+
+mod symbol_library;
+pub use symbol_library::{SymbolLibrarySnapshot, SymbolPublisher, VersionedSymbolLibraryStore};
+
+mod symbol_library_actions;
+pub use symbol_library_actions::SymbolLibraryOperation;
+
+mod symbol_editor_actions;
+
+mod symbol_draft_edit;
+
+mod symbol_copy;
+pub use symbol_copy::{SymbolSaveTarget, copy_symbol};
+
+mod symbol_adoption;
+mod template_adoption;
+pub use symbol_adoption::{
+    SymbolAdoptionMappings, SymbolAdoptionPreview, preview_symbol_adoption,
+    symbol_adoption_selection,
+};
+pub use template_adoption::{
+    TemplateAdoptionError, TemplateAdoptionMappings, TemplateAdoptionPreview,
+    preview_template_adoption, preview_template_adoption_fields, preview_template_adoption_scope,
+};
+
+mod template_field_mapping;
+pub use template_field_mapping::TemplateFieldValueMapping;
+
+mod termination_review;
+pub use termination_review::{
+    TerminationPreview, TerminationRouteChoice, preview_termination, termination_selection,
+};
+
+mod cable_review;
+pub use cable_review::{
+    CablePreview, CableReviewError, MAX_NEW_CABLE_SPARES, preview_cable_assignment,
+    preview_cable_assignment_with_area, preview_cable_assignment_with_spares,
+    preview_cable_removal,
+};
+
+mod wire_numbering;
+pub use wire_numbering::{
+    WireNumberChange, WireNumberingError, WireNumberingMode, WireNumberingOptions,
+    WireNumberingPreview, numbering_selection, preview_wire_numbering,
+};
+
+mod junction_review;
+pub use junction_review::{JunctionError, JunctionPreview, MAX_JUNCTION_ENDS, preview_junction};
+mod electrical_actions;
+
+mod terminal_bridge_review;
+pub use connection_records::ConnectionTerminalBridge;
+pub use terminal_bridge_review::{
+    TerminalBridgeEdit, TerminalBridgePreview, preview_terminal_bridge,
+};
+
+pub use cable_review::preview_cable_structure;
+
+mod connection_cable_structure;
+pub use connection_cable_structure::{
+    ConnectionCableStructure, ConnectionPair, ConnectionScreenBond, ConnectionShield,
+};
+
+mod connection_labels;
+pub use connection_labels::{
+    ConnectionLabelAttachment, ConnectionLabelContact, ConnectionLabelEdit, ConnectionLabelPreview,
+    ConnectionLabelReport, connection_label_reports, preview_connection_label,
+};
+mod hierarchy_review;
+pub use hierarchy_review::{HierarchyEdit, HierarchyPreview, preview_hierarchy};
+
+mod manufacturer_parts;
+pub use manufacturer_parts::{
+    DeviceBomReport, DeviceBomRow, DevicePartPreview, DevicePartStatus, preview_device_part,
+};
+
+mod cable_parts;
+pub use cable_parts::{
+    CableBomReport, CableBomRow, CablePartPreview, CablePartStatus, preview_cable_part,
+};
+
+mod subsystem_adoption;
+pub use subsystem_adoption::{SubsystemAdoptionPreview, preview_subsystem_adoption};
+
+mod route_cut;
+pub use route_cut::{RouteCutPreview, preview_route_cut};
+
+mod cable_library;
+pub use cable_library::{CableLibrarySnapshot, CablePublisher, VersionedCableLibraryStore};
+
+mod cable_library_actions;
+pub use cable_library_actions::CableLibraryOperation;

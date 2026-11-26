@@ -181,6 +181,26 @@ impl ActionRegistry {
                 vec![],
             ),
             (
+                "template.duplicate",
+                "Duplicate template",
+                "Templates",
+                "Copy the complete saved family into an independent unsaved draft",
+                Handler::Template(crate::TemplateOperation::Duplicate),
+                Scope::Application,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "template.save_as_new",
+                "Save as new template",
+                "Templates",
+                "Publish the current draft as a new definition and continue editing it",
+                Handler::Template(crate::TemplateOperation::SaveAsNew),
+                Scope::Application,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
                 "template.close",
                 "Close template editor",
                 "Templates",
@@ -261,46 +281,6 @@ impl ActionRegistry {
                 vec![],
             ),
             (
-                "workspace.panes.explorer",
-                "Toggle explorer pane",
-                "View",
-                "Collapse or expand the explorer pane without changing the document",
-                Handler::ToggleExplorer,
-                Scope::Document,
-                ActionRepeat::Ignore,
-                vec![],
-            ),
-            (
-                "workspace.panes.properties",
-                "Toggle properties pane",
-                "View",
-                "Collapse or expand the properties pane without changing the document",
-                Handler::ToggleProperties,
-                Scope::Document,
-                ActionRepeat::Ignore,
-                vec![],
-            ),
-            (
-                "workspace.explorer.pages",
-                "Project pages",
-                "View",
-                "Show logical drawing documents and sheets in the project explorer",
-                Handler::ExplorerPages,
-                Scope::Document,
-                ActionRepeat::Ignore,
-                vec![],
-            ),
-            (
-                "workspace.explorer.electrical",
-                "Electrical explorer",
-                "View",
-                "Show electrical components, connections and drawing representations for the project",
-                Handler::ExplorerElectrical,
-                Scope::Document,
-                ActionRepeat::Ignore,
-                vec![],
-            ),
-            (
                 "drawing.documents.edit",
                 "Drawing documents",
                 "Drawing",
@@ -341,6 +321,16 @@ impl ActionRegistry {
                 vec![],
             ),
             (
+                "document.new",
+                "New project",
+                "Document",
+                "Create an empty template-backed project after reviewing current edits",
+                Handler::NewProject,
+                Scope::Document,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
                 "document.open",
                 "Open project",
                 "Document",
@@ -359,6 +349,46 @@ impl ActionRegistry {
                 Scope::Canvas,
                 ActionRepeat::Ignore,
                 vec![binding(Scope::Canvas, vec![chord('f', false, false)])],
+            ),
+            (
+                "reports.wires.export_physical",
+                "Export wire list CSV with physical fields",
+                "Reports",
+                "Export actual endpoints, project numbers, core marks, physical colours and nominal area",
+                Handler::ExportPhysicalWireList,
+                Scope::Document,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "reports.wires.export_numbered",
+                "Export wire list CSV with wire numbers",
+                "Reports",
+                "Export actual endpoints and optional project wire numbers in the extended CSV format",
+                Handler::ExportNumberedWireList,
+                Scope::Document,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "reports.wires.export",
+                "Export wire list CSV",
+                "Reports",
+                "Export actual conductor endpoints to a revision-checked CSV file",
+                Handler::ExportWireList,
+                Scope::Document,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "reports.diagnostics",
+                "Project diagnostics",
+                "Reports",
+                "Inspect intentional unconnected terminal drafts and locate their placements",
+                Handler::ProjectDiagnostics,
+                Scope::Document,
+                ActionRepeat::Ignore,
+                vec![],
             ),
             (
                 "reports.connections",
@@ -484,6 +514,66 @@ impl ActionRegistry {
                 vec![binding(Scope::Canvas, vec![chord('t', false, false)])],
             ),
             (
+                "drawing.shape.repeat",
+                "Repeat last shape",
+                "Drawing",
+                "Start the last completed shape tool again in this editor",
+                Handler::RepeatShape,
+                Scope::Canvas,
+                ActionRepeat::Ignore,
+                vec![binding(Scope::Canvas, vec![chord('r', false, true)])],
+            ),
+            (
+                "drawing.line.create",
+                "Draw line",
+                "Drawing",
+                "Create one line using the shared two-point tool",
+                Handler::CreatePolyline,
+                Scope::Canvas,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "drawing.circle.create",
+                "Draw circle",
+                "Drawing",
+                "Choose a centre and radius",
+                Handler::CreatePolyline,
+                Scope::Canvas,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "drawing.polygon.create",
+                "Draw polygon",
+                "Drawing",
+                "Choose a centre and a vertex for a regular polygon",
+                Handler::CreatePolyline,
+                Scope::Canvas,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "drawing.ellipse.create",
+                "Draw ellipse",
+                "Drawing",
+                "Choose opposite corners of an ellipse",
+                Handler::CreatePolyline,
+                Scope::Canvas,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
+                "drawing.rectangle.create",
+                "Draw rectangle",
+                "Drawing",
+                "Create one rectangle using the shared two-point tool",
+                Handler::CreatePolyline,
+                Scope::Canvas,
+                ActionRepeat::Ignore,
+                vec![],
+            ),
+            (
                 "drawing.polyline.create",
                 "Create graphical polyline",
                 "Drawing",
@@ -510,7 +600,7 @@ impl ActionRegistry {
                 "workspace.palette",
                 "Command palette",
                 "Workspace",
-                "Search registered actions including unavailable operations",
+                "Search registered actions including unavailable operations, and current-project design objects",
                 Handler::Palette,
                 Scope::Application,
                 ActionRepeat::Ignore,
@@ -579,6 +669,16 @@ impl ActionRegistry {
                 "Draw template ellipse",
                 Some(ecad_domain::TemplatePrimitive::Ellipse),
             ),
+            (
+                "template.draw.circle",
+                "Draw template circle",
+                Some(ecad_domain::TemplatePrimitive::Circle),
+            ),
+            (
+                "template.draw.polygon",
+                "Draw template polygon",
+                Some(ecad_domain::TemplatePrimitive::Polygon(6)),
+            ),
             ("template.artwork.move", "Move template artwork", None),
         ] {
             registry
@@ -595,6 +695,38 @@ impl ActionRegistry {
                 })
                 .expect("unique artwork actions");
         }
+        registry
+            .register(ActionDefinition {
+                id: ActionId::new("project.cables.edit").expect("id"),
+                label: "Cables and cores".into(),
+                category: "Project".into(),
+                description:
+                    "Review cable overview endpoints, core assignments and explicit transfers"
+                        .into(),
+                search_terms: vec!["wire".into(), "cable".into(), "core".into()],
+                scope: BindingScope::Document,
+                handler: ActionHandler::ReviewCables,
+                repeat: ActionRepeat::Ignore,
+                defaults: DefaultBindings::Unbound,
+            })
+            .expect("unique cable action");
+        registry
+            .register(ActionDefinition {
+                id: ActionId::new("project.wires.number").expect("id"),
+                label: "Number wires".into(),
+                category: "Project".into(),
+                description: "Review exact project numbers for the selected real conductors".into(),
+                search_terms: vec!["wire".into(), "number".into(), "conductor".into()],
+                scope: BindingScope::Document,
+                handler: ActionHandler::NumberWires,
+                repeat: ActionRepeat::Ignore,
+                defaults: DefaultBindings::Unbound,
+            })
+            .expect("unique numbering action");
+        crate::workspace_actions::register(&mut registry);
+        crate::bom_actions::register(&mut registry);
+        crate::electrical_actions::register(&mut registry);
+        crate::drawing_actions::register(&mut registry);
         registry
     }
 }

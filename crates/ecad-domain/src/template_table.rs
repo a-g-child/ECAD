@@ -153,6 +153,8 @@ pub(crate) fn overlaps(a: FrameRect, b: FrameRect) -> bool {
 /// Invalid structured template input; constructors leave prior definitions untouched.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TemplateError {
+    /// Invalid sheet-entry definitions, values or bindings.
+    Fields(crate::SheetFieldError),
     /// Cell text placement, justification or separator is invalid.
     TextLayout,
     /// New cell content must be either text or a picture, never both.
@@ -177,6 +179,7 @@ pub enum TemplateError {
 impl fmt::Display for TemplateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Fields(e) => e.fmt(f),
             Self::TextLayout => f.write_str("Choose a valid cell text layout and a single-line separator of at most 64 characters"),
             Self::MixedCellContent => f.write_str("Choose text or a picture for each cell"),
             Self::Bounds => {

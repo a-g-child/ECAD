@@ -1,0 +1,15 @@
+# 0083: Shared library results and bounded vector thumbnails
+
+Date: 2026-11-11
+
+Status: Accepted thumbnail portion of stage 5 of the [symbol-library plan](../symbol-library-and-editor-plan.md).
+
+The detached library and browser fallback use one result projection for list and thumbnails. Search/scope filters revisions first; one row/card per definition then chooses an exact selected revision, otherwise the recommendation or newest numbered matching revision, with identity tie-breaks where an authored number is unavailable. Identity breaks name ties deterministically. Both presentations use the same selection and Edit/Place/remove/recommend operations; changing mode never substitutes a later revision for an explicitly selected historical leaf. Tree and results share pending-field selection guards. The list/result renderer is extracted from the browser controller instead of adding another independent browser.
+
+List and Thumbnail view controls remember the mode in local workspace storage. Per-mode scroll positions survive switching and same-query refresh; changed queries reset scroll. Selection remains keyed by source and exact body identity. Search, empty states, long names/category paths, keyboard movement and Enter/double-click editing apply to both presentations. Metadata fields retain their raw values while presentation changes. Split-width customization and selection restoration across application restarts remain separate polish, rather than authoritative catalogue fields.
+
+Thumbnails share vector artwork/pin/text rendering and measured fitting with the selected-body and placement previews. A 128-entry LRU cache stores SVG prototypes by immutable exact body reference. Visible clones are measured against the actual host font environment; font loading invalidates prototypes. This is an in-memory projection, never saved project/library content. Reused references are assumed immutable under the existing catalogue/project conflict checks.
+
+An IntersectionObserver watches the results viewport plus a 120 px prefetch margin. At most four cards mount per animation frame. Offscreen cards release their SVGs; detached/replaced results cancel queued work and observers. Thus scrolling a catalogue does not retain every visited graphic in the DOM. Card labels remain available to keyboard/accessibility navigation while graphics are unloaded. Cache ownership belongs to one library browser/window, and hiding/refreshing the browser cannot mutate document state.
+
+A reproducible browser probe builds 320 definitions and 640 exact rich-artwork revisions in a ten-level category tree, using seed 1 and a long-name case. It checks historical artwork, mode/scroll persistence, reload preference, empty queries, keyboard handoff and an upper bound on mounted SVGs while traversing the catalogue. Host/environment and timings are written to `target/ui/symbol-library-probe.json`; these are local observations rather than cross-platform performance guarantees. Native smoke also switches presentations and mounts thumbnails in WKWebView. Verification is recorded in the implementation checklist.

@@ -6,7 +6,16 @@ use crate::{
 };
 use ecad_app::*;
 use ecad_domain::*;
+#[derive(Clone, Copy)]
+pub(crate) enum SheetPrimitive {
+    Line,
+    Rectangle,
+    Ellipse,
+    Circle,
+    Polygon(u8),
+}
 pub(crate) struct PathDraft {
+    pub primitive: Option<SheetPrimitive>,
     context: ActionContext,
     id: PolylineId,
     session: String,
@@ -37,6 +46,7 @@ impl PathDraft {
             session.revision().get()
         );
         Ok(Self {
+            primitive: None,
             context,
             id,
             session: identity.clone(),
@@ -54,6 +64,7 @@ impl PathDraft {
                     candidates: 0,
                     chosen: None,
                     snap: None,
+                    snap_sources: Vec::new(),
                 },
                 vertices: vec![],
                 rubber: None,
@@ -94,20 +105,75 @@ impl PathDraft {
         &mut self,
         session: &Session,
         identity: &str,
-        value: serde_json::Value,
+        mut value: serde_json::Value,
     ) -> Result<Response, BridgeError> {
         if identity != self.session {
             return Err(BridgeError::new("path", "Path placement was replaced"));
         }
         self.invalidate()?;
         self.current(session)?;
+        let held = self.cursor.as_mut().and_then(|cursor| cursor.held.take());
+        let relation = crate::line_snap::LineSnap::take(&mut value)?;
+        if let Some(SheetPrimitive::Polygon(ref mut sides)) = self.primitive {
+            *sides = value
+                .as_object_mut()
+                .and_then(|v| v.remove("sides"))
+                .and_then(|v| v.as_u64())
+                .filter(|n| (3..=32).contains(n))
+                .ok_or_else(|| BridgeError::new("polygon", "Choose between 3 and 32 sides"))?
+                as u8;
+        }
+        let dimensions = if matches!(
+            self.primitive,
+            Some(SheetPrimitive::Line | SheetPrimitive::Polygon(_))
+        ) {
+            crate::line_dimensions::LineDimensions::take(&mut value)?
+        } else {
+            None
+        };
         let input: CursorInput =
             serde_json::from_value(value).map_err(|e| BridgeError::new("placement", e))?;
-        self.cursor = Some(placement::resolve(
-            session,
-            self.context.view.expect("checked"),
-            input,
-        )?);
+        let view = self.context.view.expect("checked");
+        let mut contact = None;
+        if !input.exact
+            && !input.suppressed
+            && matches!(self.primitive, Some(SheetPrimitive::Line))
+            && let (Some(mode), Some(start)) = (relation, self.vertices.first())
+        {
+            let p = DrawingPoint {
+                x: input
+                    .x
+                    .parse()
+                    .map_err(|e| BridgeError::new("coordinate", e))?,
+                y: input
+                    .y
+                    .parse()
+                    .map_err(|e| BridgeError::new("coordinate", e))?,
+            };
+            contact = mode.sheet(session.project().drawing(), view, *start, p)?;
+        }
+        let mut cursor = match contact {
+            Some(hit) => hit,
+            None => placement::resolve(session, view, input, held)?,
+        };
+        if let Some(locks) = dimensions {
+            let start = self
+                .vertices
+                .first()
+                .ok_or_else(|| BridgeError::new("line", "Place the start first"))?;
+            let end = locks.endpoint(*start, cursor.position)?;
+            if end != cursor.position {
+                cursor = Cursor {
+                    position: end,
+                    candidates: 0,
+                    chosen: None,
+                    snap: None,
+                    snap_sources: Vec::new(),
+                    held: None,
+                };
+            }
+        }
+        self.cursor = Some(cursor);
         self.rebuild(session, self.vertices.clone())
     }
     pub fn add(&mut self, session: &Session, token: &str) -> Result<Response, BridgeError> {
@@ -144,7 +210,8 @@ impl PathDraft {
             .as_ref()
             .expect("a cursor exists before vertices can be added");
         let position = cursor.position;
-        let can_add = vertices.last() != Some(&position);
+        let can_add =
+            vertices.last() != Some(&position) && (self.primitive.is_none() || vertices.len() < 2);
         let mut points = vertices.clone();
         if can_add {
             points.push(position);
@@ -152,8 +219,62 @@ impl PathDraft {
         let mut scene = vec![];
         let mut rubber = None;
         let mut proposal = None;
-        if points.len() >= 2 {
+        if let Some(kind) = self.primitive {
+            let endpoints = if vertices.len() >= 2 {
+                &vertices
+            } else {
+                &points
+            };
+            if endpoints.len() >= 2 {
+                let (a, b) = (endpoints[0], endpoints[1]);
+                let geometry = match kind {
+                    SheetPrimitive::Polygon(sides) => {
+                        regular_polygon(a, b, sides).map_err(|e| BridgeError::new("polygon", e))?
+                    }
+                    SheetPrimitive::Circle => {
+                        let bounds = DrawingRectangle::from_radius_point(a, b)
+                            .map_err(|e| BridgeError::new("circle", e))?;
+                        bounds.corners().to_vec()
+                    }
+                    SheetPrimitive::Ellipse => vec![a, b],
+                    SheetPrimitive::Line | SheetPrimitive::Rectangle => {
+                        let primitive = if matches!(kind, SheetPrimitive::Line) {
+                            GraphicPrimitive::Line
+                        } else {
+                            GraphicPrimitive::Rectangle
+                        };
+                        primitive
+                            .vertices(a, b)
+                            .map_err(|e| BridgeError::new("primitive", e))?
+                    }
+                };
+                let path = DrawingPolyline {
+                    ellipse: matches!(kind, SheetPrimitive::Circle | SheetPrimitive::Ellipse),
+                    id: self.id,
+                    view: self.context.view.expect("checked"),
+                    points: geometry,
+                    appearance: session
+                        .project()
+                        .drawing()
+                        .settings()
+                        .stroke_creation
+                        .clone(),
+                };
+                let mut candidate = session.project().clone();
+                candidate
+                    .insert_drawing_polyline(path.clone())
+                    .map_err(|e| BridgeError::new("primitive", e))?;
+                let row = projection::polyline(&candidate, &path);
+                scene.push(row);
+                if vertices.len() == 2 {
+                    proposal = Some(path);
+                }
+            }
+        }
+
+        if self.primitive.is_none() && points.len() >= 2 {
             let mut path = DrawingPolyline {
+                ellipse: false,
                 id: self.id,
                 view: self.context.view.expect("checked"),
                 points,
@@ -194,6 +315,7 @@ impl PathDraft {
                 candidates: cursor.candidates,
                 chosen: cursor.chosen,
                 snap: cursor.snap.clone(),
+                snap_sources: cursor.snap_sources.clone(),
             },
             vertices: vertices
                 .iter()
@@ -215,6 +337,7 @@ impl PathDraft {
         Ok((
             self.context.clone(),
             ActionParameters::Polyline {
+                ellipse: path.ellipse,
                 id: path.id,
                 points: path.points,
             },

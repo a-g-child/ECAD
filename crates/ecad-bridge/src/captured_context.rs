@@ -12,7 +12,64 @@ impl DesktopBridge {
                 "The document changed. Refresh before applying this operation",
             ));
         }
+        if self.symbols.active {
+            let draft = self
+                .symbols
+                .current
+                .draft
+                .as_ref()
+                .ok_or_else(|| BridgeError::new("symbol", "No symbol draft"))?;
+            if ctx.editor != Some(draft.revision().into())
+                || !ctx.selection.is_empty()
+                || ctx.view.is_some()
+                || ctx.sheet.is_some()
+                || ctx.template_selection.is_some()
+                || ctx.route_segment.is_some()
+            {
+                return Err(BridgeError::new(
+                    "stale",
+                    "The symbol editor changed or is not the captured editor",
+                ));
+            }
+            let focus = match ctx.focus.as_str() {
+                "canvas" => ActionFocus::Canvas,
+                "tree" => ActionFocus::ProjectTree,
+                "text" => ActionFocus::TextInput,
+                "inspector" => ActionFocus::Inspector,
+                "workspace" => ActionFocus::Workspace,
+                "modal" => ActionFocus::Modal,
+                _ => return Err(BridgeError::new("focus", "Unknown symbol focus")),
+            };
+            return Ok(ActionContext {
+                editor: Some(draft.revision()),
+                symbol_editor: true,
+                symbol_selections: ctx
+                    .symbol_selections
+                    .into_iter()
+                    .map(|s| s.selection(draft))
+                    .collect::<Result<_, _>>()?,
+                symbol_selection: ctx
+                    .symbol_selection
+                    .map(|s| s.selection(draft))
+                    .transpose()?,
+                focus,
+                tool_active: self.symbols.current.gesture,
+                ..ActionContext::default()
+            });
+        }
+        if ctx.symbol_selection.is_some() || !ctx.symbol_selections.is_empty() {
+            return Err(BridgeError::new(
+                "symbol",
+                "Local symbol selection requires an active symbol editor",
+            ));
+        }
         if let Some(token) = ctx.editor {
+            if !self.templates.active {
+                return Err(BridgeError::new(
+                    "stale",
+                    "The template is not the active editor",
+                ));
+            }
             let editor = self
                 .templates
                 .editor
@@ -24,7 +81,11 @@ impl DesktopBridge {
                     "The template editor changed; refresh before applying",
                 ));
             }
-            if !ctx.selection.is_empty() || ctx.view.is_some() || ctx.sheet.is_some() {
+            if !ctx.selection.is_empty()
+                || ctx.view.is_some()
+                || ctx.sheet.is_some()
+                || ctx.route_segment.is_some()
+            {
                 return Err(BridgeError::new(
                     "template",
                     "Template context cannot address electrical drawing targets",
@@ -63,7 +124,7 @@ impl DesktopBridge {
                 "Template selection requires an editor context",
             ));
         }
-        if self.templates.editor.is_some() {
+        if self.templates.active {
             return Err(BridgeError::new(
                 "stale",
                 "The project drawing is not the active editor",
@@ -104,6 +165,22 @@ impl DesktopBridge {
                 "The captured sheet is missing or has a different drawing view",
             ));
         }
+        if let Some(index) = ctx.route_segment {
+            let route = match selection.iter().next().filter(|_| selection.len() == 1) {
+                Some(ecad_domain::ObjectRef::Route(id)) => {
+                    self.document.session().project().drawing().route(*id)
+                }
+                _ => None,
+            };
+            if route.is_none_or(|route| {
+                Some(route.view) != view || index >= route.points.len().saturating_sub(1)
+            }) {
+                return Err(BridgeError::new(
+                    "selection",
+                    "The selected wire section is unavailable",
+                ));
+            }
+        }
         let focus = match ctx.focus.as_str() {
             "canvas" => ActionFocus::Canvas,
             "tree" => ActionFocus::ProjectTree,
@@ -116,6 +193,7 @@ impl DesktopBridge {
         Ok(ActionContext {
             revision: Some(self.document.session().revision()),
             selection,
+            route_segment: ctx.route_segment,
             view,
             sheet,
             focus,

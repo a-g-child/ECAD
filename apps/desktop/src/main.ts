@@ -1,102 +1,304 @@
-import { PictureDialog } from './picture-dialog';
-import { pictureProperties } from './schematic-picture-properties';
+import { lastShapeAction } from './shared/controls/shape-repeat';
+import { CableLibrary } from './workspace/cable-library';
+import { beginSheetDrag } from './editors/sheet/sheet-drag';
+import { selectionActionIds } from './workspace/selection-action-ids';
+import { SheetInspection } from './workspace/sheet-inspection';
+import { makeActionContext } from './workspace/action-context';
+import { WorkspaceNavigation } from './workspace/workspace-navigation';
+import { EditorCameras } from './workspace/editor-cameras';
+import { PlacementContinuation } from './shared/tools/placement-continuation';
+import { ActionAvailability } from './workspace/action-availability';
+import { WorkspaceReports } from './workspace/workspace-reports';
+import { WorkspaceOperations } from './workspace/operations';
+import { DesignSearchNavigation } from './workspace/design-search-navigation';
+import { ObjectNavigation } from './workspace/object-navigation';
+import { ObjectPicker } from './workspace/object-picker';
+import { LinkedHighlight } from './workspace/linked-highlight';
+import { ElectricalContextMenu } from './workspace/electrical-context-menu';
+import { PreferencesDialog } from './workspace/preferences-dialog';
+import { SymbolLibraryDialog } from './workspace/symbol-library-dialog';
+import { SymbolEditor } from './editors/symbol/symbol-editor';
+import { SymbolPlacement } from './editors/sheet/symbol-placement';
+import { CapturedActionState } from './shared/tools/action-state';
+/** Desktop composition root: concrete UI owners connect to one guarded Rust bridge. */
+import { SheetSelection } from './editors/sheet/sheet-selection';
+import { SheetTools } from './editors/sheet/sheet-tools';
+import { SnapshotReconciler } from './workspace/snapshot-reconciler';
+import { ReplyEffects } from './workspace/reply-effects';
+import { DesktopInput } from './workspace/desktop-input';
+import { NewProjectDialog } from './workspace/new-project-dialog';
+import { CommandPalette } from './workspace/command-palette';
+import { PictureDialog } from './shared/controls/picture-dialog';
 import './style.css';
-import { createShell } from './shell';
+import { updateActionControls } from './workspace/action-controls';
+import { createShell } from './workspace/shell';
 import { DrawingCanvas } from './canvas';
-import { MovementTool } from './movement';
-import { LayoutTool } from './layout';
 import { DefaultsDialog } from './defaults';
 import { MetadataDialog } from './metadata';
 import { ProfilesDialog } from './profiles';
-import { SheetsDialog, sheetKindForRequest } from './sheets';
-import { SheetWorkspace } from './sheet-workspace';
-import { TemplateEditor } from './template-editor';
-import { AnnotationTool } from './annotation';
-import { PathTool } from './path';
-import { renderProperties, renderReport } from './panels';
+import { SheetsDialog } from './sheets';
+import { TemplateRevisionDialog } from './workspace/template-revision-dialog';
+import { SheetWorkspace } from './editors/sheet/sheet-workspace';
+import { TemplateEditor } from './editors/template/template-editor';
+import { EditorWorkspace } from './workspace/editor-workspace';
+import { editInlineAnnotation } from './editors/sheet/inline-annotation';
+import { SheetProperties } from './editors/sheet/sheet-properties';
+import { SheetPropertyDraft } from './editors/sheet/sheet-property-draft';
 import { ProjectMenu } from './project-menu';
 import { ProjectExplorer } from './project-explorer';
-import { element } from './ui';
-import { chooseFile, errorText, inputId, native, send, syncInput } from './transport';
-import { keyOf, type Context, type Reply, type Snapshot, type Target } from './types';
-const shell = createShell((id) => void action(id));
-let snapshot: Snapshot | null = null;
-let objectViews = new Map<string, string | null>();
-let selection: Target[] = [];
-let view: string | null = null;
-let selectionSequence = 0;
-let busy = false;
-let pendingSequence = false;
-let composing = false;
-let focus = 'canvas';
-let paletteContext: Context | null = null;
-const drawing = new DrawingCanvas(shell, choose, selectMany);
-let movement: MovementTool | undefined;
-let layout: LayoutTool | undefined;
-let annotation: AnnotationTool | undefined;
-let path: PathTool | undefined;
+import { errorText, inputId, native, send } from './bridge/transport';
+import { artworkDrag } from './editors/sheet/rectangle-drag';
+import { keyOf, type Context, type Reply, type Target } from './bridge/types';
+const shell = createShell((id, captured) => void action(id, captured), context, buttons);
+const preferencesDialog = new PreferencesDialog(shell.panes, buttons, status);
+const propertyDraft: SheetPropertyDraft = new SheetPropertyDraft({
+  apply,
+  refresh: () => sheetSelection.inspect(),
+  changed: buttons,
+  status,
+  blocked: () => input.composing || toolActive(),
+});
+const sheetProperties = new SheetProperties(shell, propertyDraft, (height) =>
+  drawing.previewTextHeight(height),
+);
+let navigation: WorkspaceNavigation | undefined;
+let reports: WorkspaceReports | undefined;
+let inspection: SheetInspection | undefined;
+let objectPicker: ObjectPicker | undefined;
+let pendingPick: NonNullable<Reply['object_pick']> | null = null;
+let highlights: LinkedHighlight | undefined;
+let objectNavigation: ObjectNavigation | undefined;
+let tools: SheetTools | undefined;
 let templateEditor: TemplateEditor;
-movement = new MovementTool(shell, drawing, apply, status, buttons, () => {
-  movement?.clear();
-  void action('placement.cancel');
+let symbolEditor: SymbolEditor;
+let editors: EditorWorkspace;
+const operations = new WorkspaceOperations({
+  apply,
+  changed: buttons,
+  status,
+  flush: async () => {
+    await objectNavigation?.flush();
+    const pick = pendingPick;
+    pendingPick = null;
+    if (pick) objectPicker?.open(pick);
+  },
 });
-layout = new LayoutTool(shell, drawing, apply, status, buttons, () => {
-  layout?.clear();
-  void action('placement.cancel');
+const drawingActions = new CapturedActionState(buttons, 'drawing_actions', selectionActionIds);
+const availability = new ActionAvailability({
+  snapshot: () => snapshots.current,
+  composing: () => input.composing,
+  view: () => paper.view,
+  sheet: () => paper.id,
+  gesture: () => drawing.gestureActive,
+  symbolEnabled: (id, enabled) => symbolEditor.actionEnabled(id, enabled),
+  templateEnabled: (id, enabled) => templateEditor.actionEnabled(id, enabled),
+  drawingEnabled: (id, enabled) => drawingActions.enabled(id, enabled),
+  targets: () => sheetSelection.targets,
+  objectViews: () => sheetSelection.objectViews,
+  native,
+  navigation: (id) =>
+    id === 'hierarchy.back' ? (navigation?.canBack() ?? false) : (navigation?.canOpen() ?? false),
 });
-annotation = new AnnotationTool(
+const drawing = new DrawingCanvas(
+  shell,
+  choose,
+  (targets, add) => sheetSelection.selectMany(targets, add),
+  () => snapshots.current,
+);
+const sheetSelection: SheetSelection = new SheetSelection({
+  snapshot: () => snapshots.current,
+  context,
+  view: () => paper.view,
+  locked: () =>
+    operations.busy ||
+    !!objectPicker?.active ||
+    !!objectNavigation?.active ||
+    toolActive() ||
+    drawing.gestureActive ||
+    input.composing,
+  pending: () => propertyDraft.pending,
+  prepare: () => sheetProperties.prepareSwitch(),
+  openSheet: (id, captured) =>
+    editors.openSheet(
+      id,
+      captured ? { project: snapshots.current!.project_handle, context: captured } : undefined,
+    ),
+  focusCanvas: () => shell.canvas.focus(),
+  located: (target, onSheet) => {
+    shell.panes.show('properties');
+    if (onSheet) drawing.reveal(target);
+  },
+  changed: selectionChanged,
+  render: renderInspector,
+  status,
+});
+const snapshots: SnapshotReconciler = new SnapshotReconciler({
+  shell,
+  selection: sheetSelection,
+  controllers: () => ({
+    shell,
+    paper,
+    drawing,
+    explorer,
+    templateEditor,
+    symbolEditor,
+    editors,
+    propertyDraft,
+  }),
+  resetSequence: () => {
+    input.pendingSequence = false;
+  },
+  clearTools,
+  controls: buttons,
+  action: (id) => void action(id),
+});
+const input: DesktopInput = new DesktopInput({
+  controls: buttons,
+  snapshot: () => snapshots.current,
+  context,
+  drawing,
+  tools: () => tools!,
+  template: () => templateEditor,
+  blocked: () =>
+    operations.busy ||
+    propertyDraft.working ||
+    propertyDraft.importing ||
+    symbolEditor?.working ||
+    shell.palette.open ||
+    preferencesDialog.active ||
+    cableLibrary.active ||
+    newProject.active ||
+    pictures.active ||
+    symbols.active ||
+    defaults.active ||
+    metadata.active ||
+    profiles.active ||
+    sheets.active ||
+    templateRevision.active ||
+    projectMenu.active ||
+    electricalMenu.active ||
+    !!objectPicker?.active ||
+    !!objectNavigation?.active ||
+    templateEditor.tableActive ||
+    (templateEditor.working && !templateEditor.gestureActive),
+  run,
+  apply,
+});
+const continuation = new PlacementContinuation({
+  snapshot: () => snapshots.current,
+  context,
+  blocked: () =>
+    libraryBlocked() || drawing.gestureActive || templateEditor.active || symbolEditor.active,
+  status,
+});
+tools = new SheetTools({
+  continuation,
   shell,
   drawing,
   apply,
+  controls: buttons,
   status,
-  buttons,
-  (target) => choose(target, false),
-  () => {
-    annotation?.clear();
-    void action('placement.cancel');
-  },
-);
-path = new PathTool(
-  shell,
-  drawing,
+  choose: (target) => choose(target, false),
+  cancel: () => void action('placement.cancel'),
+});
+const cableLibrary = new CableLibrary({
+  app: shell.app,
   apply,
-  status,
-  buttons,
-  (target) => choose(target, false),
-  () => {
-    path?.clear();
-    void action('placement.cancel');
-  },
-);
+  context,
+  changed: buttons,
+  canUse: () => !symbolEditor.active && !templateEditor.active,
+});
+const symbolLibrary = new SymbolLibraryDialog({ apply, context });
+const newProject = new NewProjectDialog(shell, apply);
 const pictures = new PictureDialog(shell.app);
+const symbols = new SymbolPlacement(
+  shell.app,
+  apply,
+  (context, values) => tools!.symbol.begin(context, values),
+  continuation,
+);
 const defaults = new DefaultsDialog(shell, apply, status);
 const metadata = new MetadataDialog(shell, apply, status);
 const profiles = new ProfilesDialog(shell, apply, status);
 const sheets = new SheetsDialog(shell, apply, status);
+const templateRevision = new TemplateRevisionDialog(shell, apply);
 const paper = new SheetWorkspace(
   shell,
   drawing,
-  () => !busy && !toolActive() && !drawing.gestureActive,
-  () => {
-    view = paper.view;
-    selection = [];
-    selectionChanged();
-  },
+  (restored) => sheetSelection.restore(restored),
+  () => sheetSelection.targets,
   () => void action('drawing.sheets.edit'),
 );
+drawing.connectionLabelEdit = (id) => {
+  if (!libraryBlocked() && !drawing.gestureActive && !tools?.active)
+    void tools!.connectionLabels.edit(context(), id);
+};
+drawing.hierarchyFollow = (kind, id) => {
+  if (!libraryBlocked() && !drawing.gestureActive && !tools?.active)
+    void tools!.hierarchy.follow(context(), kind, id);
+};
+drawing.hierarchyInspect = (scene, cable) => {
+  if (!libraryBlocked() && !drawing.gestureActive && !tools?.active)
+    tools!.hierarchy.inspect(context(), scene, cable);
+};
 drawing.navigateSheet = (id) => {
-  paper.show(id);
+  void editors.openSheet(id);
 };
 const projectMenu = new ProjectMenu(shell, (id, captured) => void action(id, captured));
+const electricalMenu: ElectricalContextMenu = new ElectricalContextMenu({
+  shell,
+  context,
+  choose: (target, origin) => choose(target, false, origin === 'canvas'),
+  blocked: () =>
+    libraryBlocked() || drawing.gestureActive || templateEditor.active || symbolEditor.active,
+  label: (target) =>
+    snapshots.current?.objects.find((row) => keyOf(row.target) === keyOf(target))?.label ??
+    target.kind,
+  dispatch: (id, captured) => {
+    if (id === 'drawing.selection.other') objectPicker?.fromMenu();
+    void action(id, captured);
+  },
+  changed: buttons,
+  status,
+});
+drawing.objectContextMenu = (event, target) => {
+  objectPicker?.contextAt(event);
+  void electricalMenu.open(event, target, 'canvas');
+};
 const explorer = new ProjectExplorer(
   shell,
   choose,
-  (id) => paper.show(id),
   (id) => {
-    if (paper.show(id)) void action('drawing.sheets.edit');
+    void editors.openSheet(id);
+  },
+  (id) => {
+    void editors.openSheet(id).then((ok) => {
+      if (ok) void action('drawing.sheets.edit');
+    });
   },
   (id) => void action(id),
   (event) => projectMenu.open(event, context()),
+  (event, target) => void electricalMenu.open(event, target),
+  {
+    enabled: () =>
+      !propertyDraft.pending && !input.composing && availableAction('drawing.sheets.edit', true),
+    context,
+    move: (id, index, captured) =>
+      run(async () => {
+        if (propertyDraft.pending || input.composing) return;
+        await apply(
+          await send({
+            type: 'change_sheet',
+            context: captured,
+            id,
+            operation: 'move',
+            index,
+            input: inputId(),
+          }),
+        );
+        status('Sheet order updated · one undo operation');
+      }),
+  },
 );
 templateEditor = new TemplateEditor(
   shell,
@@ -106,25 +308,218 @@ templateEditor = new TemplateEditor(
   (id) => void action(id),
   buttons,
 );
+symbolEditor = new SymbolEditor(shell, context, apply, (id) => void action(id), buttons, status);
+editors = new EditorWorkspace(
+  shell,
+  paper,
+  templateEditor,
+  symbolEditor,
+  context,
+  apply,
+  run,
+  () =>
+    !operations.busy &&
+    !toolActive() &&
+    !drawing.gestureActive &&
+    !templateEditor.working &&
+    !input.composing &&
+    !cableLibrary.active &&
+    !document.querySelector('dialog[open]'),
+  () => sheetProperties.prepareSwitch(),
+);
+const designSearch = new DesignSearchNavigation({
+  snapshot: () => snapshots.current,
+  context,
+  pending: () => propertyDraft.pending || propertyDraft.working || input.composing,
+  blocked: () => libraryBlocked() || drawing.gestureActive,
+  run,
+  dispatch: dispatchAction,
+  openSheet: (id, captured) => editors.openSheet(id, captured),
+  status,
+});
+const palette = new CommandPalette(shell, {
+  snapshot: () => snapshots.current,
+  context,
+  available: availableAction,
+  navigationReason: () => designSearch.reason(),
+  navigate: (row, captured) => designSearch.open(row, captured),
+  action: (id, captured) => void action(id, captured),
+});
+reports = new WorkspaceReports({
+  shell,
+  snapshot: () => snapshots.current,
+  context,
+  blocked: () => libraryBlocked() || drawing.gestureActive,
+  run,
+  dispatch: dispatchAction,
+  locate: (target, sheet, revision) => sheetSelection.locate(target, sheet, revision, true),
+  status,
+});
+inspection = new SheetInspection(sheetProperties, {
+  context,
+  snapshot: () => snapshots.current,
+  targets: () => sheetSelection.targets,
+  blocked: () =>
+    operations.busy ||
+    propertyDraft.pending ||
+    input.composing ||
+    toolActive() ||
+    drawing.gestureActive ||
+    templateEditor.active ||
+    symbolEditor.active,
+  run,
+  apply,
+  changed: buttons,
+  focus: () => shell.canvas.focus(),
+  action: (id, captured) => void action(id, captured),
+});
+navigation = new WorkspaceNavigation({
+  shell,
+  snapshot: () => snapshots.current,
+  context,
+  run,
+  apply,
+  status,
+  changed: buttons,
+  blocked: () =>
+    libraryBlocked() ||
+    templateEditor.pending ||
+    symbolEditor.pendingFields ||
+    templateEditor.gestureActive,
+  busy: () => operations.busy,
+  protectedInput: () =>
+    propertyDraft.pending ||
+    input.composing ||
+    toolActive() ||
+    drawing.gestureActive ||
+    templateEditor.pending ||
+    symbolEditor.pendingFields ||
+    templateEditor.gestureActive,
+  action: (id, captured) => void action(id, captured),
+  cameras: new EditorCameras({ drawing, paper, template: templateEditor, symbol: symbolEditor }),
+});
+const effects = new ReplyEffects({
+  shell,
+  selection: sheetSelection,
+  snapshot: () => snapshots.current,
+  context,
+  apply,
+  renderInspector,
+  status,
+  openAppearance: () => preferencesDialog.open(),
+  openCameraViews: () => navigation?.openViews(),
+  repeatShape: async () => {
+    const target = repeatShapeAction();
+    if (target && availableAction('drawing.shape.repeat', true))
+      await dispatchAction(target, { ...context(), focus: 'canvas' });
+    else status('Place a shape in this editor before repeating it.');
+  },
+  openPalette: () => palette.open(),
+  queueObjectPick: (pick) => {
+    if (operations.busy) pendingPick = structuredClone(pick);
+    else objectPicker?.open(pick);
+  },
+  queueObjectNavigation: (row) => objectNavigation?.receive(row),
+  queueObjectLocations: (row) => objectNavigation?.locations(row),
+  refreshDiagnostics: () => void action('reports.diagnostics'),
+  showTrace: (report) => reports?.trace.show(report),
+  showBom: (report) => reports?.bom.show(report),
+  reviewDiagnostic: (id, target, revision) => void reviewDiagnostic(id, target, revision),
+  controllers: () => ({
+    tools: tools!,
+    drawing,
+    paper,
+    templateEditor,
+    symbolEditor,
+    editors,
+    explorer,
+    pictures,
+    symbols,
+    symbolLibrary,
+    cableLibrary,
+    sheets,
+    templateRevision,
+    profiles,
+    metadata,
+    defaults,
+    newProject,
+  }),
+});
 function toolActive() {
-  return !!(movement?.active || layout?.active || annotation?.active || path?.active);
+  return (tools?.active ?? false) || (symbolEditor?.gestureActive ?? false);
 }
 function clearTools() {
-  movement?.clear();
-  layout?.clear();
-  annotation?.clear();
-  path?.clear();
+  drawing.clearRouteSection();
+  tools?.clear();
 }
+drawing.sectionAllowed = () => !libraryBlocked();
+drawing.sectionChanged = buttons;
 drawing.startMove = async (target, point) => {
-  if (!snapshot || busy || toolActive()) return null;
-  if (selection.some((t) => !['anchor', 'label', 'polyline', 'picture'].includes(t.kind))) {
-    status(
-      'Drag terminal anchors to move connected routes. Labels and graphical paths can be dragged directly.',
-      true,
+  const grip = point.rectangleGrip ?? point.artworkVertex;
+  if (grip !== undefined) {
+    const row = snapshots.current?.scene.find((r) => keyOf(r.target) === keyOf(target));
+    if (
+      !row ||
+      row.target.kind !== 'polyline' ||
+      operations.busy ||
+      toolActive() ||
+      propertyDraft.pending
+    )
+      return null;
+    const captured = context();
+    if (captured.selection.length !== 1 || keyOf(captured.selection[0]) !== keyOf(target))
+      return null;
+    let vertices = row.rectangle_vertices;
+    if (typeof grip === 'number') {
+      try {
+        const reply = await send({ type: 'inspect', context: captured });
+        vertices = reply.properties?.find(
+          (property) => property.key === 'drawing_vertices',
+        )?.artwork_vertices;
+      } catch (error) {
+        status(String(error), true);
+        return null;
+      }
+      if (!vertices?.[grip]) return null;
+    }
+    if (!vertices) return null;
+    return artworkDrag(
+      row,
+      point,
+      vertices,
+      grip,
+      (r) => drawing.preview([r]),
+      () => drawing.clearPreview(),
+      async (points) => {
+        if (
+          propertyDraft.pending ||
+          snapshots.current?.revision.epoch !== captured.revision.epoch ||
+          snapshots.current.revision.sequence !== captured.revision.sequence ||
+          sheetSelection.targets.length !== 1 ||
+          !sheetSelection.targets.some((t) => keyOf(t) === keyOf(target))
+        )
+          return;
+        propertyDraft.bind(captured);
+        propertyDraft.stage({
+          [typeof grip === 'number' || row.shape === 'ellipse'
+            ? 'artwork_vertices'
+            : 'rectangle_vertices']: JSON.stringify(points),
+        });
+        await propertyDraft.complete();
+      },
     );
-    return null;
   }
-  return movement?.beginDrag(context(), target, point) ?? null;
+  return beginSheetDrag(
+    {
+      blocked: () => !snapshots.current || operations.busy || toolActive() || propertyDraft.pending,
+      targets: () => sheetSelection.targets,
+      context,
+      tools: () => tools,
+      status,
+    },
+    target,
+    point,
+  );
 };
 shell.connection.textContent = native ? 'Desktop · Rust' : 'Browser harness · Rust';
 function status(message: string, error = false) {
@@ -133,552 +528,396 @@ function status(message: string, error = false) {
   shell.statusText.classList.toggle('error', error);
 }
 function context(): Context {
-  if (!snapshot) throw new Error('The document is not ready');
-  if (snapshot.template_editor)
-    return {
-      revision: snapshot.revision,
-      editor: snapshot.template_editor.revision,
-      template_selection: templateEditor.selectionContext,
-      selection: [],
-      view: null,
-      sheet: null,
-      focus,
-    };
-  return {
-    revision: snapshot.revision,
-    selection: [...selection],
-    view,
-    sheet: paper.id || null,
-    focus: !paper.id && focus === 'canvas' ? 'workspace' : focus,
-  };
+  if (!snapshots.current) throw new Error('The document is not ready');
+  return makeActionContext({
+    snapshot: snapshots.current,
+    focus: input.focus,
+    sheet: { id: paper.id, view: paper.view },
+    selected: sheetSelection.targets,
+    routeSegment: drawing.routeSegment,
+    symbol: symbolEditor,
+    template: templateEditor,
+  });
 }
-const layoutActions = new Set([
-  'drawing.selection.move',
-  'drawing.selection.rotate',
-  'drawing.selection.mirror',
-  'drawing.selection.align',
-  'drawing.selection.distribute',
-]);
+function repeatShapeAction() {
+  return lastShapeAction(
+    snapshots.current?.symbol_editor
+      ? 'symbol'
+      : snapshots.current?.template_editor
+        ? 'template'
+        : 'sheet',
+  );
+}
 function availableAction(id: string, enabled: boolean) {
-  if (snapshot?.template_editor) return templateEditor.actionEnabled(id, enabled);
-  if (!enabled || (id === 'document.open' && !native)) return false;
-  if (
-    !view &&
-    id.startsWith('drawing.') &&
-    !['drawing.sheets.edit', 'drawing.styles.edit', 'drawing.view.fit'].includes(id) &&
-    !id.startsWith('drawing.sheet.new_')
-  )
-    return false;
-  if (id === 'drawing.view.fit' && !paper.id) return false;
-  if (id.startsWith('workspace.explorer.') && drawing.gestureActive) return false;
-  if (id === 'selection.properties') return selection.length > 0;
-  if (
-    ['drawing.selection.rotate', 'drawing.selection.mirror'].includes(id) &&
-    selection.some((t) => t.kind === 'picture')
-  )
-    return false;
-  if (layoutActions.has(id))
+  if (id === 'drawing.shape.repeat') {
+    const target = repeatShapeAction();
     return (
-      selection.length >= (id === 'drawing.selection.distribute' ? 3 : 1) &&
-      selection.every(
-        (t) =>
-          ['anchor', 'label', 'polyline', 'picture'].includes(t.kind) &&
-          objectViews.get(keyOf(t)) === view,
-      )
+      enabled &&
+      !!target &&
+      !toolActive() &&
+      !templateEditor.gestureActive &&
+      !input.composing &&
+      !propertyDraft.pending &&
+      !templateEditor.pending &&
+      !symbolEditor.pendingFields &&
+      !drawing.gestureActive &&
+      availability.enabled(target, true)
     );
-  return true;
-}
-function buttons() {
-  templateEditor?.setBusy(busy);
-  if (snapshot)
-    explorer.setLocked(busy || toolActive() || drawing.gestureActive || templateEditor.active);
-  shell.sheets.disabled = busy || toolActive() || !!templateEditor?.active;
-  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
-    const id = button.dataset.action!;
-    if (id === 'document.save') {
-      button.dataset.projectLabel ??= button.getAttribute('aria-label') ?? button.title;
-      button.setAttribute(
-        'aria-label',
-        snapshot?.template_editor ? 'Save template revision' : button.dataset.projectLabel,
-      );
-    }
-    const definition = snapshot?.actions.find((a) => a.id === id);
-    button.disabled =
-      busy ||
-      templateEditor?.working ||
-      toolActive() ||
-      !availableAction(id, definition?.enabled ?? false);
-    const label = button.dataset.tooltip ?? button.title;
-    button.dataset.tooltip = label;
-    const reasons: Record<string, string> = {
-      'Tool UI is planned': 'This tool is planned',
-      NothingToUndo: 'No changes to undo',
-      NothingToRedo: 'No changes to redo',
-    };
-    button.title = [label, !definition?.enabled ? reasons[definition?.reason ?? ''] : undefined]
-      .filter(Boolean)
-      .join('\n');
   }
+  return availability.enabled(id, enabled);
 }
-async function apply(reply: Reply) {
-  const pane =
-    reply.request === 'toggle_explorer'
-      ? 'explorer'
-      : reply.request === 'toggle_properties'
-        ? 'properties'
-        : null;
-  if (
-    pane &&
-    reply.snapshot &&
-    snapshot &&
-    JSON.stringify([snapshot.revision, snapshot.template_editor?.revision]) ===
-      JSON.stringify([reply.snapshot.revision, reply.snapshot.template_editor?.revision])
-  ) {
-    // Visibility requests retain mounted controls, uncommitted text and scroll/selection state.
-    snapshot = reply.snapshot;
-    syncInput(snapshot.next_input);
-    shell.panes.toggle(pane);
-    return;
-  }
-  if (reply.snapshot) {
-    const next = reply.snapshot;
-    const changed =
-      snapshot &&
-      (snapshot.revision.epoch !== next.revision.epoch ||
-        snapshot.revision.sequence !== next.revision.sequence);
-    if (changed && !reply.report && !shell.reportPane.hidden) {
-      const note = element(
-        'p',
-        'inspector-note',
-        'The document changed. Refresh the connection table to show current values.',
-      );
-      const refresh = element('button', 'plain', 'Refresh connection table');
-      refresh.addEventListener('click', () => void action('reports.connections'));
-      shell.reportBody.replaceChildren(note, refresh);
-    }
-    syncInput(next.next_input);
-    const replaced = snapshot?.revision.epoch !== next.revision.epoch;
-    if (snapshot?.template_editor?.revision.epoch !== next.template_editor?.revision.epoch)
-      pendingSequence = false;
-    snapshot = next;
-    if (changed) {
-      clearTools();
-    }
-    if (replaced) {
-      selection = [];
-      selectionSequence++;
-    }
-    const liveTargets = new Map(next.objects.map((row) => [keyOf(row.target), row.view]));
-    objectViews = liveTargets;
-    selection = selection.filter((target) => liveTargets.has(keyOf(target)));
-    const sheetChanged = paper.update(next, replaced);
-    view = paper.view;
-    selection = sheetChanged
-      ? []
-      : selection.filter((t) => !objectViews.get(keyOf(t)) || objectViews.get(keyOf(t)) === view);
-    shell.title.textContent = `${next.name}${next.dirty ? '  •' : ''}`;
-    shell.title.title = next.path ?? 'Built-in demonstration. Save as to create your own project.';
-    document.title = `${next.dirty ? '● ' : ''}${next.name} — ECAD`;
-    drawing.setSelection(selection);
-    shell.selectionStatus.textContent = selection.length
-      ? `${selection.length} selected`
-      : 'No selection';
-    explorer.update(next, selection, paper.id, replaced);
-    templateEditor.update(next.template_editor);
-    buttons();
-    await inspect();
-  }
-  if (reply.properties) {
-    shell.panes.show('properties');
-    renderInspector(reply.properties);
-  }
-  if (reply.report) renderReport(shell, reply.report);
-  if (reply.message) status(reply.message);
-  if (reply.request === 'path') await path?.begin(context());
-  if (reply.request === 'picture') openPicture();
-  if (reply.request === 'annotation') await annotation?.begin(context());
-  if (reply.request === 'move') await movement?.begin(context());
-  if (reply.request && ['rotate', 'mirror', 'align', 'distribute'].includes(reply.request))
-    await layout?.begin(context(), reply.request);
-  if (reply.request === 'cancel_move') {
-    clearTools();
-    shell.canvas.focus();
-  }
-  if (reply.request === 'fit') {
-    drawing.fit();
-  }
-  if (reply.request === 'template_fit') templateEditor.fit();
-  if (reply.request === 'template_properties') templateEditor.properties();
-  const artworkTools = {
-    template_draw_text: 'text',
-    template_draw_line: 'line',
-    template_draw_polyline: 'polyline',
-    template_draw_rectangle: 'rectangle',
-    template_draw_ellipse: 'ellipse',
-    template_artwork_move: 'move',
-  } as const;
-  if (reply.request && reply.request in artworkTools)
-    templateEditor.draw(artworkTools[reply.request as keyof typeof artworkTools]);
-  if (reply.request === 'template_artwork') templateEditor.artwork();
-  const tableOperations: Record<string, string> = {
-    template_table_insert_row: 'insert_row',
-    template_table_insert_column: 'insert_column',
-    template_table_resize: 'resize',
-    template_table_layout: 'layout',
-    template_cell_split: 'split',
-    template_cells_merge: 'merge',
-    template_table_boundary: 'boundary',
-  };
-  if (reply.request && tableOperations[reply.request])
-    templateEditor.tables(tableOperations[reply.request]);
-  if (reply.request === 'template_apply_properties') await templateEditor.commitProperties();
-  if (reply.request === 'template_library_focus')
-    shell.workspace
-      .querySelector<HTMLSelectElement>('[aria-label="Saved template variants"]')
-      ?.focus();
-  if (reply.activate_sheet) paper.show(reply.activate_sheet);
-  const newKind = sheetKindForRequest(reply.request);
-  if (newKind && snapshot) await sheets.open(context(), snapshot, '', newKind);
-  if (reply.request === 'sheets' && snapshot) await sheets.open(context(), snapshot, paper.id);
-  if (reply.request === 'toggle_explorer') shell.panes.toggle('explorer');
-  if (reply.request === 'toggle_properties') shell.panes.toggle('properties');
-  if (
-    reply.request === 'explorer_pages' ||
-    reply.request === 'explorer_electrical' ||
-    reply.request === 'template_library_focus'
-  )
-    shell.panes.show('explorer');
-  if (reply.request === 'explorer_pages') explorer.show('pages');
-  if (reply.request === 'explorer_electrical') explorer.show('electrical');
-  if (reply.request === 'palette') openPalette();
-  if (reply.request === 'profiles' && reply.profiles) profiles.open(context(), reply.profiles);
-  if (reply.request === 'metadata' && reply.metadata && reply.project_templates)
-    metadata.open(context(), reply.metadata, reply.project_templates);
-  if (reply.request === 'defaults' && reply.defaults) defaults.open(context(), reply.defaults);
-  if (reply.request === 'save_as' || reply.request === 'open') {
-    const result = await chooseFile(reply.request === 'save_as');
-    if (result) await apply(result);
-  }
-}
-async function inspect() {
-  if (!snapshot || snapshot.template_editor) return;
-  const serial = ++selectionSequence;
-  const captured = context();
-  const reply = await send({ type: 'inspect', context: captured });
-  if (serial === selectionSequence && reply.properties) renderInspector(reply.properties);
-}
-function choose(target: Target | null, add: boolean) {
-  if (!snapshot || busy || toolActive()) return;
-  if (!target) {
-    if (!add) selection = [];
-  } else {
-    const row = snapshot.objects.find((r) => keyOf(r.target) === keyOf(target));
-    if (row?.view && !paper.showView(row.view)) {
-      status('This view has no sheet. Use Sheets and paper to review and attach it.', true);
-      return;
-    }
-    const existing = selection.some((t) => keyOf(t) === keyOf(target));
-    selection = add
-      ? existing
-        ? selection.filter((t) => keyOf(t) !== keyOf(target))
-        : [...selection, target]
-      : [target];
-  }
-  selectionChanged();
-}
-function selectMany(targets: Target[], add: boolean) {
-  if (!snapshot || busy || toolActive()) return;
-  selection = [
-    ...new Map(
-      (add ? [...selection, ...targets] : targets).map((target) => [keyOf(target), target]),
-    ).values(),
-  ];
-  selectionChanged();
-}
-function selectionChanged() {
-  if (!snapshot) return;
-  drawing.setSelection(selection);
-  explorer.update(snapshot, selection, paper.id);
-  shell.selectionStatus.textContent = selection.length
-    ? `${selection.length} selected`
-    : 'No selection';
-  buttons();
-  void inspect().catch((error) => status(errorText(error), true));
-}
-async function run(operation: () => Promise<void>) {
-  if (busy) return;
-  busy = true;
-  buttons();
-  try {
-    await operation();
-  } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      ['stale', 'replayed'].includes(String(error.code))
-    ) {
-      try {
-        await apply(await send({ type: 'snapshot' }));
-      } catch {
-        /* Preserve the original failure below. */
-      }
-    }
-    status(errorText(error), true);
-  } finally {
-    busy = false;
-    buttons();
-  }
-}
-async function action(id: string, captured?: Context) {
-  if (!snapshot || (toolActive() && id !== 'placement.cancel')) return;
-  const target = captured ?? context();
-  // Explicit menus/ribbons/palette actions target the drawing while retaining
-  // the captured revision, view and selection. Keyboard routing keeps its focus rules.
-  if (!availableAction(id, true)) return;
-  const drawingAction = id.startsWith('drawing.');
-  if (drawingAction) {
-    if (templateEditor.active) templateEditor.focus();
-    else shell.canvas.focus();
-  }
-  let invocationContext = drawingAction ? { ...target, focus: 'canvas' } : target;
-  await run(async () => {
-    if (id === 'document.save' && templateEditor.pending) {
-      await templateEditor.commitProperties();
-      invocationContext = context();
-    }
-    const reply = await send({
-      type: 'action',
-      context: invocationContext,
-      action: id,
-      input: inputId(),
-    });
-    await apply(reply);
-    if (!reply.message && !reply.request)
-      status(
-        id === 'document.undo'
-          ? 'Undo complete'
-          : id === 'document.redo'
-            ? 'Redo complete'
-            : 'Ready',
-      );
-  });
-}
-async function edit(property: string, value: string) {
-  if (!snapshot || toolActive()) return;
-  const captured = context();
-  await run(async () => {
-    const reply = await send({ type: 'edit', context: captured, property, value });
-    await apply(reply);
-    shell.canvas.focus();
-    status('Property updated · one undo operation');
-  });
-}
-function openPicture() {
-  if (templateEditor.active) {
-    const target = templateEditor.pictureTarget();
-    if (target) pictures.open(target);
-    return;
-  }
-  if (!snapshot) return;
-  const captured = { ...context(), focus: 'canvas' };
-  const existing =
-    selection.length === 1 && selection[0].kind === 'picture'
-      ? snapshot.scene.find((r) => r.target.kind === 'picture' && r.target.id === selection[0].id)
-      : undefined;
-  pictures.open({
-    existing: !!existing,
-    value: structuredClone(
-      existing?.picture ?? {
-        bounds: ['0', '0', '40000', '15000'],
-        picture: { data: '', mime: 'image/png', fit: 'contain' },
-      },
-    ),
-    save: async (values) => {
-      await apply(
-        await send({
-          type: 'edit_picture',
-          context: captured,
-          id: existing?.target.id ?? null,
-          values,
-          input: inputId(),
-        }),
-      );
-      status('Picture updated · one undo operation');
-    },
-  });
-}
-function renderInspector(rows: import('./types').PropertyRow[]) {
-  const picture =
-    selection.length === 1 && selection[0].kind === 'picture'
-      ? snapshot?.scene.find((r) => r.target.kind === 'picture' && r.target.id === selection[0].id)
-      : undefined;
-  renderProperties(
-    shell,
-    picture ? rows.filter((r) => r.key !== 'drawing_position') : rows,
-    selection.length,
-    edit,
-    editFonts,
-  );
-  if (!picture?.picture) return;
-  const captured = { ...context(), focus: 'canvas' };
-  pictureProperties(
-    shell.inspector,
-    picture.picture,
-    async (values) => {
-      let okay = false;
-      await run(async () => {
-        await apply(
-          await send({
-            type: 'edit_picture',
-            context: captured,
-            id: picture.target.id,
-            values,
-            input: inputId(),
-          }),
-        );
-        okay = true;
-        status('Picture updated · one undo operation');
-      });
-      return okay;
-    },
-    inspect,
-    () => busy,
-  );
-}
-async function editFonts(changes: Record<string, string | null>) {
-  if (!snapshot || toolActive()) return;
-  const captured = context();
-  await run(async () => {
-    const reply = await send({ type: 'edit_appearance', context: captured, changes });
-    await apply(reply);
-    shell.canvas.focus();
-    status('Property updated · one undo operation');
-  });
-}
-function openPalette() {
-  paletteContext = context();
-  shell.search.value = '';
-  paletteResults();
-  shell.palette.showModal();
-  shell.search.focus();
-}
-function paletteResults() {
-  shell.results.replaceChildren();
-  for (const definition of snapshot?.actions.filter((a) =>
-    `${a.label} ${a.id}`.toLowerCase().includes(shell.search.value.toLowerCase()),
-  ) ?? []) {
-    const button = element('button', 'palette-item');
-    button.disabled = !availableAction(definition.id, definition.enabled);
-    button.append(
-      element('span', '', definition.label),
-      element('kbd', '', definition.shortcuts.join(' / ')),
-    );
-    button.title = definition.reason ?? '';
-    button.addEventListener('click', () => {
-      shell.palette.close();
-      void action(definition.id, paletteContext ?? undefined);
-    });
-    shell.results.append(button);
-  }
-}
-shell.search.addEventListener('input', paletteResults);
-document.addEventListener('pointerdown', (event) => {
-  const target = event.target as HTMLElement;
-  const surface = target.closest<HTMLElement>('[data-focus]');
-  if (surface && !target.matches('input,textarea,[contenteditable="true"]'))
-    focus = surface.dataset.focus ?? focus;
+highlights = new LinkedHighlight({
+  shell,
+  state: () =>
+    snapshots.current ? { ...context(), object_links: snapshots.current.object_links } : null,
+  blocked: () =>
+    libraryBlocked() || drawing.gestureActive || templateEditor.active || symbolEditor.active,
 });
-document.addEventListener('focusin', (event) => {
-  const target = event.target as HTMLElement;
-  focus = target.matches('input,textarea,[contenteditable="true"]')
-    ? 'text'
-    : (target.closest<HTMLElement>('[data-focus]')?.dataset.focus ?? focus);
+drawing.rendered = () => highlights?.refresh();
+drawing.cameraChanged = () => {
+  highlights?.clear();
+  objectPicker?.sync();
+};
+explorer.rendered = () => highlights?.refresh();
+objectPicker = new ObjectPicker({
+  shell,
+  context,
+  rows: () => snapshots.current?.scene ?? [],
+  blocked: () =>
+    !snapshots.current ||
+    libraryBlocked() ||
+    drawing.gestureActive ||
+    templateEditor.active ||
+    symbolEditor.active,
+  preview: (target) => highlights?.preview(target),
+  choose: (target, add, expected, baseline) => sheetSelection.pick(target, add, expected, baseline),
+  changed: buttons,
+  status,
 });
-document.addEventListener('compositionstart', () => (composing = true));
-document.addEventListener('compositionend', () => (composing = false));
-document.addEventListener('keydown', (event) => {
-  const target = event.target as HTMLElement;
-  if (
-    !snapshot ||
-    busy ||
-    composing ||
-    event.isComposing ||
-    target.matches('input,textarea,select,button,[contenteditable="true"]') ||
+objectNavigation = new ObjectNavigation({
+  shell,
+  context,
+  busy: () => operations.busy,
+  blocked: () =>
+    libraryBlocked() || drawing.gestureActive || templateEditor.active || symbolEditor.active,
+  run,
+  apply,
+  reveal: async (row) => {
+    if (row.explorer) explorer.reveal(row.target, row.revision);
+    else if (row.sheet) await sheetSelection.locate(row.target, row.sheet, row.revision);
+  },
+  preview: (target) => highlights?.preview(target),
+  changed: buttons,
+  status,
+});
+function libraryBlocked(): boolean {
+  return (
+    operations.busy ||
+    toolActive() ||
+    propertyDraft.pending ||
+    symbolEditor.working ||
+    templateEditor.working ||
+    input.composing ||
     shell.palette.open ||
+    preferencesDialog.active ||
+    cableLibrary.active ||
+    newProject.active ||
     pictures.active ||
+    symbols.active ||
     defaults.active ||
     metadata.active ||
     profiles.active ||
     sheets.active ||
+    templateRevision.active ||
     projectMenu.active ||
-    templateEditor.tableActive ||
-    (templateEditor.working && !templateEditor.gestureActive)
-  )
-    return;
-  if (templateEditor.gestureActive) {
-    event.preventDefault();
-    if (!templateEditor.gestureKey(event) && event.key === 'Escape')
-      void templateEditor.cancelGesture();
-    return;
+    electricalMenu.active ||
+    !!objectPicker?.active ||
+    !!objectNavigation?.active ||
+    templateEditor.tableActive
+  );
+}
+function buttons() {
+  navigation?.sync();
+  reports?.sync();
+  if (shell.palette.open) palette.sync();
+  objectNavigation?.sync();
+  objectPicker?.sync();
+  highlights?.refresh();
+  if (snapshots.current) symbolLibrary.sync(context(), libraryBlocked());
+  if (snapshots.current)
+    drawingActions.refresh(
+      context(),
+      propertyDraft.pending ||
+        toolActive() ||
+        !!snapshots.current.template_editor ||
+        !!snapshots.current.symbol_editor,
+    );
+  if (snapshots.current && propertyDraft.pending)
+    document.title = `● ${snapshots.current.name} — ECAD`;
+  for (const control of shell.inspector.querySelectorAll<
+    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement
+  >('input,textarea,select,button'))
+    control.disabled =
+      operations.busy ||
+      propertyDraft.working ||
+      propertyDraft.importing ||
+      toolActive() ||
+      drawing.gestureActive;
+  templateEditor?.setBusy(operations.busy);
+  symbolEditor?.setBusy(operations.busy);
+  if (snapshots.current)
+    explorer.setLocked(
+      operations.busy ||
+        propertyDraft.working ||
+        propertyDraft.importing ||
+        toolActive() ||
+        drawing.gestureActive ||
+        templateEditor.active ||
+        symbolEditor?.active,
+    );
+  editors?.setLocked(
+    operations.busy ||
+      propertyDraft.working ||
+      propertyDraft.importing ||
+      toolActive() ||
+      drawing.gestureActive ||
+      templateEditor.working ||
+      symbolEditor?.working ||
+      input.composing,
+  );
+  updateActionControls(
+    document,
+    snapshots.current?.actions ?? [],
+    availableAction,
+    operations.busy ||
+      propertyDraft.working ||
+      propertyDraft.importing ||
+      templateEditor?.working ||
+      symbolEditor?.working ||
+      toolActive(),
+    !!snapshots.current?.template_editor,
+    !!snapshots.current?.symbol_editor,
+    input.composing,
+    (id, fallback) => drawingActions.reason(id, fallback),
+  );
+}
+let appliedHostSequence = 0n;
+async function apply(reply: Reply) {
+  if (reply.host_sequence) {
+    const sequence = BigInt(reply.host_sequence);
+    if (sequence < appliedHostSequence) return;
+    appliedHostSequence = sequence;
   }
-  if (event.key === 'Escape' && drawing.cancelGesture()) {
-    event.preventDefault();
-    return;
+  if (reply.host_destination && snapshots.current) {
+    const destination = reply.host_destination,
+      current = context();
+    if (
+      destination.view !== current.view ||
+      destination.sheet !== current.sheet ||
+      JSON.stringify(destination.revision) !== JSON.stringify(current.revision) ||
+      current.editor
+    ) {
+      reply = { ...reply, request: null };
+      status('The placement destination changed. Select the intended sheet and try again.', true);
+    }
   }
-  if (path?.key(event)) return;
-  if (annotation?.key(event)) return;
-  if (layout?.key(event)) return;
-  if (movement?.key(event)) return;
-  const primary = navigator.platform.toLowerCase().includes('mac') ? event.metaKey : event.ctrlKey;
-  const key = event.key.toLowerCase();
-  const relevant = pendingSequence || event.key.length === 1 || key === 'escape';
-  if (!relevant) return;
+  if (await snapshots.apply(reply)) return;
+  if (reply.host_sequence && BigInt(reply.host_sequence) < appliedHostSequence) return;
+  await effects.apply(reply);
+  if (snapshots.current) symbolLibrary.sync(context(), libraryBlocked());
+}
+function choose(target: Target | null, add: boolean, canvas = false) {
+  return sheetSelection.choose(target, add, canvas);
+}
+function selectionChanged() {
+  if (!snapshots.current) return;
+  drawing.setSelection(sheetSelection.targets);
+  editors?.update(snapshots.current!);
+  explorer.update(snapshots.current!, sheetSelection.targets, paper.id);
+  buttons();
+  void sheetSelection.inspect().catch((error) => status(errorText(error), true));
+}
+async function run(operation: () => Promise<void>) {
+  await operations.run(operation);
+}
+async function action(id: string, captured?: Context) {
+  if ((id === 'workspace.ribbon.customize' || id === 'workspace.appearance') && input.composing)
+    return;
   if (
-    pendingSequence ||
-    (primary && ['s', 'z', 'o', 'p', 'k'].includes(key)) ||
-    (!event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey &&
-      ['e', 'f', 'w', 't', 'p', 'm', 'r', 'escape'].includes(key))
+    preferencesDialog.active ||
+    cableLibrary.active ||
+    navigation?.active ||
+    objectPicker?.active ||
+    objectNavigation?.active
   )
-    event.preventDefault();
-  const captured = context();
-  void run(async () => {
-    const reply = await send({
-      type: 'key',
-      context: captured,
-      key: event.key,
-      control: event.ctrlKey,
-      meta: event.metaKey,
-      alt: event.altKey,
-      shift: event.shiftKey,
-      repeat: event.repeat,
-      composing: event.isComposing,
-      input: inputId(),
-      now_ms: Math.floor(performance.now()),
-    });
-    pendingSequence = reply.request === 'key_prefix';
-    await apply(reply);
-  });
-});
-document.addEventListener('keyup', (event) => {
-  if (event.key === 'Alt') {
-    movement?.releaseAlt();
-    annotation?.releaseAlt();
-    path?.releaseAlt();
+    return;
+  if (
+    id.startsWith('project.subsystems.') &&
+    id !== 'project.subsystems.update' &&
+    (propertyDraft.pending || input.composing)
+  )
+    return;
+  if (id === 'workspace.camera_views' && !navigation?.canOpen()) return;
+  if (id === 'hierarchy.back' && !navigation?.canBack()) return;
+  if (!snapshots.current || (toolActive() && id !== 'placement.cancel')) return;
+  if (id === 'drawing.selection.other' && !objectPicker?.prepare(captured ?? context())) return;
+  if (
+    (id.startsWith('reports.bom.') ||
+      ['reports.trace', 'reports.continuity'].includes(id) ||
+      (id === 'drawing.selection.delete' && (captured ?? context()).route_segment != null)) &&
+    (propertyDraft.pending || input.composing)
+  ) {
+    status('Finish or revert the pending field before this operation.', true);
+    return;
   }
-});
-window.addEventListener('blur', () => {
-  movement?.releaseAlt();
-  annotation?.releaseAlt();
-  path?.releaseAlt();
+  const hadPending = propertyDraft.pending;
+  const original = context();
+  if (
+    !id.startsWith('reports.bom.') &&
+    !id.startsWith('drawing.grid.') &&
+    !id.startsWith('workspace.panes.') &&
+    !id.startsWith('workspace.layout.') &&
+    ![
+      'workspace.palette',
+      'workspace.camera_views',
+      'hierarchy.back',
+      'reports.trace',
+      'reports.continuity',
+      'selection.properties',
+      'workspace.ribbon.customize',
+      'workspace.appearance',
+    ].includes(id) &&
+    !(await sheetProperties.prepareSwitch())
+  )
+    return;
+  const intended = captured ?? original;
+  const target =
+    propertyDraft.committedRevision &&
+    hadPending &&
+    JSON.stringify(intended.revision) === JSON.stringify(original.revision)
+      ? { ...intended, revision: propertyDraft.committedRevision }
+      : intended;
+  // Explicit menus/ribbons/palette actions target the drawing while retaining
+  // the captured revision, view and selection. Keyboard routing keeps its focus rules.
+  if (!availableAction(id, true)) return;
+  if (
+    symbolEditor.active &&
+    !id.startsWith('drawing.grid.') &&
+    !['placement.cancel', 'symbol.discard', 'workspace.camera_views'].includes(id) &&
+    !(await symbolEditor.prepareSwitch())
+  )
+    return;
+  const drawingAction =
+    (id.startsWith('drawing.') && !id.startsWith('drawing.grid.')) ||
+    id.startsWith('symbol.draw.') ||
+    id.startsWith('symbol.selection.') ||
+    id.startsWith('symbol.pin.');
+  if (drawingAction) {
+    if (symbolEditor.active) symbolEditor.focus();
+    else if (templateEditor.active) templateEditor.focus();
+    else shell.canvas.focus();
+  }
+  let invocationContext = {
+    ...(symbolEditor.active ? context() : target),
+    focus: drawingAction ? 'canvas' : target.focus === 'text' ? 'workspace' : target.focus,
+  };
+  await run(async () => {
+    if (id.startsWith('workspace.editor.')) {
+      if (drawing.gestureActive || input.composing || !(await templateEditor.prepareSwitch()))
+        return;
+      invocationContext = { ...context(), focus: 'workspace' };
+    }
+    if (id === 'document.save' && templateEditor.pending) {
+      await templateEditor.commitProperties();
+      invocationContext = { ...context(), focus: 'workspace' };
+    }
+    await dispatchAction(id, invocationContext);
+  });
+  if (id === 'drawing.selection.other') objectPicker?.finishRequest();
+}
+/** Shared action delivery for normal surfaces and revision-captured diagnostic reviews. */
+async function dispatchAction(id: string, invocationContext: Context) {
+  await operations.dispatch(id, invocationContext);
+}
+async function reviewDiagnostic(
+  id: 'drawing.conductor.termination' | 'project.cables.edit',
+  target: Target,
+  revision: Context['revision'],
+) {
+  const captured = await sheetSelection.diagnosticContext(target, revision);
+  if (!captured) return;
+  await run(async () => {
+    if (
+      symbolEditor.active ||
+      templateEditor.active ||
+      toolActive() ||
+      input.composing ||
+      JSON.stringify(snapshots.current?.revision) !== JSON.stringify(revision)
+    )
+      throw new Error('Refresh diagnostics before opening a review.');
+    if (id === 'drawing.conductor.termination') {
+      const eligibility = await send({ type: 'drawing_actions', context: captured });
+      if (!eligibility.drawing_actions?.[id])
+        throw new Error('The captured diagnostic target is unavailable. Refresh diagnostics.');
+    }
+    await dispatchAction(id, captured);
+  });
+}
+function renderInspector(rows: import('./bridge/types').PropertyRow[]) {
+  inspection?.render(rows);
+}
+inspection.bindCanvas(shell.canvas, () => propertyDraft.pending, choose);
+shell.svg.addEventListener('dblclick', (event) => {
+  if (
+    event.button ||
+    event.shiftKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    toolActive() ||
+    operations.busy ||
+    input.composing ||
+    propertyDraft.pending ||
+    propertyDraft.working ||
+    drawing.gestureActive
+  )
+    return;
+  // The SVG owns pointer capture, so the click target can be the root after selection.
+  const hit = document
+    .elementFromPoint(event.clientX, event.clientY)
+    ?.closest<SVGGElement>('[data-object]');
+  if (!hit || !shell.svg.contains(hit)) return;
+  const row = snapshots.current?.scene.find(
+    (r) =>
+      r.target.kind === 'label' && r.view === paper.view && keyOf(r.target) === hit.dataset.object,
+  );
+  if (!row) return;
+  if (sheetSelection.targets.length !== 1 || keyOf(sheetSelection.targets[0]) !== keyOf(row.target))
+    void choose(row.target, false);
+  const captured = context();
+  if (captured.selection.length !== 1 || keyOf(captured.selection[0]) !== keyOf(row.target)) return;
+  event.preventDefault();
+  editInlineAnnotation(
+    shell.canvas,
+    hit.getBoundingClientRect(),
+    row.label,
+    captured,
+    propertyDraft,
+  );
 });
 shell.canvas.addEventListener('contextmenu', (event) => {
+  if (event.defaultPrevented) return;
   event.preventDefault();
   const target = event.target as Element;
   void action(target.closest('[data-object]') ? 'selection.properties' : 'drawing.sheets.edit');
 });
+if (native) {
+  const captureLibraryContext = () => {
+    if (snapshots.current) symbolLibrary.sync(context(), libraryBlocked());
+  };
+  document.addEventListener('focusin', captureLibraryContext);
+  document.addEventListener('close', captureLibraryContext, true);
+}
 if (native) {
   void import('@tauri-apps/api/event').then(({ listen }) =>
     listen<string>('ecad:close-blocked', (event) => status(event.payload, true)),

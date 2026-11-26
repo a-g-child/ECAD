@@ -67,6 +67,10 @@ impl RandomIds {
         for cable in body.cables() {
             ids.cables.insert(cable.id(), Self::cable()?);
         }
+        for bridge in body.terminal_bridges() {
+            ids.terminal_bridges
+                .insert(bridge.id(), Self::terminal_bridge()?);
+        }
         Ok(ids)
     }
 }

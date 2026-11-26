@@ -3,7 +3,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #e4e9ec;
+  background: var(--chrome);
 }
 .drawing-tabs {
   height: 35px;
@@ -11,7 +11,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 12px 0 0;
-  background: #e9edef;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
@@ -21,43 +21,64 @@
   border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
-  background: #fff;
+  background: var(--raised);
   padding: 0 18px 0 14px;
   font-size: 11px;
 }
-.canvas {
+.editor-canvas {
   position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
   outline: none;
-  background: #dde3e7;
+  background: var(--canvas-surround);
+  background-image: var(--canvas-surround-gradient);
 }
-.canvas:focus-visible {
-  box-shadow: inset 0 0 0 1px #aac7b8;
-}
-.drawing {
+.visual-drawing {
   width: 100%;
   height: 100%;
   display: block;
   touch-action: none;
   user-select: none;
 }
-.drawing [data-object] {
+/* Shadow only the paper boundary; ink and grid retain their authored rendering. */
+.editor-canvas .sheet-paper > .paper-boundary,
+.template-canvas .template-preview > rect[data-grid-background] {
+  filter: var(--paper-shadow);
+}
+.symbol-path-hit,
+.symbol-preview [data-pin] {
+  cursor: move;
+}
+.symbol-preview [data-drawing-grid] circle {
+  fill: var(--symbol-fine-grid);
+}
+.symbol-preview [data-drawing-grid] path {
+  stroke: var(--symbol-fine-grid);
+}
+.symbol-preview [data-drawing-grid] {
+  opacity: 0.65;
+}
+.symbol-vertex {
+  fill: var(--symbol-selected);
+  stroke: var(--canvas-surround);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: crosshair;
+}
+.visual-drawing [data-object] {
   cursor: pointer;
 }
-.drawing .ink {
+.visual-drawing .ink {
   transition: stroke 0.1s;
 }
-.drawing .selected .ink {
+.visual-drawing .selected .ink {
   stroke: #d98232;
 }
-.drawing text.ink {
-  font-weight: 500;
-}
-.drawing .selected text.ink {
-  fill: #ac601d;
+.visual-drawing .selected text.ink {
   stroke: none;
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
 }
 .anchor-caption {
   pointer-events: none;
@@ -81,7 +102,7 @@
   gap: 5px;
   padding: 0 8px;
   border-bottom: 1px solid var(--line);
-  background: #f4f6f7;
+  background: var(--panel);
   min-width: 0;
   font-size: 11px;
   overflow: hidden;
@@ -117,8 +138,23 @@
 }
 .snap-marker {
   fill: none;
-  stroke: #176ca3;
+  stroke: var(--draft-selection);
   stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.visual-drawing .sheet-snap-source > .ink,
+.symbol-preview .drafting-vector[data-snap-source] {
+  stroke: var(--draft-selection);
+}
+.visual-drawing .sheet-snap-source > .ink,
+.symbol-preview .drafting-vector[data-snap-source] {
+  filter: drop-shadow(0 0 1px var(--draft-selection));
+}
+.draft-alignment-guide {
+  stroke: var(--muted);
+  stroke-width: 0.75px;
+  stroke-dasharray: 4 4;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
@@ -148,16 +184,16 @@
   width: 128px;
   min-width: 80px;
 }
-.annotation-bar[hidden],
-.annotation-active > .move-bar:not(.annotation-bar) {
+.single-placement-bar[hidden],
+.single-placement-active > .move-bar:not(.single-placement-bar) {
   display: none;
 }
-.annotation-text {
+.placement-text {
   width: 160px;
   min-width: 60px;
 }
 
-.move-bar textarea.annotation-text {
+.move-bar textarea.placement-text {
   height: 28px;
   line-height: 12px;
   padding: 1px 4px;
@@ -174,6 +210,48 @@
 .path-bar[hidden],
 .path-active > .move-bar:not(.path-bar) {
   display: none;
+}
+.wire-bar[hidden],
+.wire-active > .move-bar:not(.wire-bar) {
+  display: none;
+}
+.wire-choice,
+.route-conductor {
+  max-width: 240px;
+  min-width: 80px;
+}
+.wire-bar .move-note {
+  flex: 1;
+  min-width: 0;
+}
+/* A transient route must never cover the real destination pin's hit target. */
+svg[data-wire-tool] .move-preview[data-object^='route:'] {
+  pointer-events: none;
+}
+.wire-connector-target {
+  fill: #20a765;
+  fill-opacity: 0.14;
+  stroke: #20a765;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  animation: wire-connector-pulse 1.2s ease-in-out infinite;
+}
+@keyframes wire-connector-pulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+    fill-opacity: 0.14;
+  }
+  50% {
+    stroke-opacity: 0.35;
+    fill-opacity: 0.03;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wire-connector-target {
+    animation: none;
+  }
 }
 .path-rubber {
   stroke-dasharray: 1.5 1;
@@ -232,16 +310,6 @@
   max-height: 30px;
   overflow: hidden;
 }
-.sheet-selector {
-  flex: 1;
-  min-width: 0;
-  height: 35px;
-  border: 0;
-  border-right: 1px solid var(--line);
-  background: #fff;
-  padding: 0 8px;
-  font-size: 11px;
-}
 
 .canvas-empty button {
   margin-top: 12px;
@@ -258,4 +326,208 @@
 }
 .drawing-list a:focus rect {
   stroke: #28755f;
+}
+
+.route-segment-bar[hidden],
+.route-segment-active > .move-bar:not(.route-segment-bar) {
+  display: none;
+}
+.visual-drawing [data-object^='route:'] {
+  cursor: grab;
+}
+
+.route-vertex-handle {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  cursor: move;
+}
+
+/* Captured source section stays visible while its connected replacement is reviewed. */
+.route-segment-selection {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.visual-drawing .selected.route-section-parent .ink {
+  stroke: var(--route-section-ink);
+}
+.visual-drawing .junction-branch > .ink {
+  filter: drop-shadow(0 0 1px var(--draft-selection));
+  stroke: var(--draft-selection);
+}
+.route-section-selected {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.route-section-overlay {
+  pointer-events: none;
+}
+.route-cut-end {
+  fill: none;
+  stroke: var(--draft-preselection);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-cut-side {
+  fill: var(--text);
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke fill;
+  font-weight: 600;
+}
+
+.route-cut-active > .move-bar:not(.route-cut-bar) {
+  display: none;
+}
+.route-cut-notices {
+  margin: 0;
+  padding-left: 20px;
+}
+.route-cut-notices li + li {
+  margin-top: var(--field-gap);
+}
+
+/* Free-end grips appear on hover; these are routing targets, never terminal/junction symbols. */
+.route-free-end {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+  cursor: crosshair;
+}
+.route-free-end:hover {
+  fill: var(--panel);
+  stroke: var(--accent);
+}
+svg[data-wire-tool] .route-free-ends {
+  display: none;
+}
+
+/* Connection kinds stay recognisable independently of the application accent. */
+.wire-connector-target[data-connection-kind='free_end'] {
+  fill: #008fc7;
+  stroke: #008fc7;
+}
+.wire-connector-target[data-connection-kind='section'] {
+  fill: #b03cfa;
+  stroke: #b03cfa;
+}
+.wire-connector-target.connection-blocked {
+  fill: #ed584c;
+  stroke: #ed584c;
+  animation: none;
+}
+/* Provisional junction dots are feedback, not real terminal hit targets yet. */
+svg[data-wire-tool] .move-preview .junction-dot {
+  pointer-events: none;
+}
+
+.rectangle-artwork .hit-path {
+  cursor: move;
+}
+/* Style the visible ink while the existing hit target continues to own pointer input. */
+.visual-drawing:not([data-wire-tool], [data-primitive-tool])
+  .drafting-vector:not(.selected):hover
+  > .ink,
+:not([data-tool])
+  > .symbol-preview
+  .drafting-vector:not(.symbol-artwork-selected):has(+ .symbol-path-hit:hover),
+.template-preview:not([data-artwork-tool])
+  .drafting-vector:not([data-artwork-selected]):hover
+  > :is(rect, ellipse, polyline) {
+  stroke: var(--draft-preselection);
+}
+.visual-drawing .drafting-vector.selected > .ink {
+  stroke: var(--draft-selection);
+}
+.artwork-vertex-handles circle,
+.rectangle-handles rect {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.artwork-vertex-handles circle:hover,
+.rectangle-handles rect:hover {
+  fill: var(--accent);
+}
+.vertex-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.vertex-table th:first-child {
+  width: 5ch;
+}
+.vertex-table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.vertex-table td {
+  padding: 2px;
+}
+.vertex-table .numeric-spin {
+  min-width: 0;
+}
+
+.vertex-table .active-vertex {
+  background: var(--selected-bg, var(--raised));
+}
+
+.artwork-vertex-handles circle.inspected-vertex,
+.rectangle-handles rect.inspected-vertex,
+.symbol-vertex.inspected-vertex {
+  fill: var(--accent);
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.wire-selection-hint,
+.wire-target-hint,
+.symbol-snap-hint {
+  position: fixed;
+  pointer-events: none;
+  z-index: 2;
+  padding: 2px 6px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+.wire-target-hint {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.route-preselection {
+  fill: none;
+  stroke: var(--draft-preselection);
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.visual-drawing .wire-handle-preselection {
+  stroke: var(--draft-preselection);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
 }

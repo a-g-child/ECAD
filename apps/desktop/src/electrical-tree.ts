@@ -1,13 +1,15 @@
 /** Electrical objects and drawing representations retain real property/selection identities. */
-import type { Snapshot, Target } from './types';
-import { keyOf } from './types';
-import { element } from './ui';
+import type { Snapshot, Target } from './bridge/types';
+import { keyOf } from './bridge/types';
+import { element } from './shared/controls/ui';
+import { treeIcon } from './shared/controls/tree-icon';
 export function renderElectricalTree(
   container: HTMLElement,
   snapshot: Snapshot,
   selection: Target[],
   choose: (target: Target, add: boolean) => void,
   opened: Map<string, boolean>,
+  menu: (event: MouseEvent, target: Target) => void,
 ) {
   const selected = new Set(selection.map(keyOf));
   container.replaceChildren();
@@ -26,36 +28,29 @@ export function renderElectricalTree(
     button.title = `${row.label}\n${row.target.kind} · ${row.target.id}`;
     button.classList.toggle('selected', selected.has(key));
     button.setAttribute('aria-pressed', String(selected.has(key)));
-    const kind = element(
-      'span',
-      'object-kind',
-      (
-        {
-          subsystem: 'S',
-          device: 'D',
-          terminal: 'T',
-          conductor: 'W',
-          cable: 'C',
-          view: '▧',
-          route: '↔',
-          anchor: '○',
-          label: 'T',
-          polyline: '⌁',
-          port: 'P',
-        } as Record<string, string>
-      )[row.target.kind] ?? '·',
-    );
-    button.append(kind, element('span', 'tree-label', row.label));
+    button.append(treeIcon(row.target.kind), element('span', 'tree-label', row.label));
     button.addEventListener('click', (event) =>
       choose(row.target, event.shiftKey || event.metaKey || event.ctrlKey),
     );
     button.addEventListener('contextmenu', (event) => {
       event.preventDefault();
-      if (!selected.has(key)) choose(row.target, false);
-      button.focus();
+      event.stopPropagation();
+      menu(event, row.target);
+    });
+    button.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey)
+        return;
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const box = button.getBoundingClientRect();
+      menu(
+        new MouseEvent('contextmenu', { clientX: box.left + 16, clientY: box.bottom }),
+        row.target,
+      );
     });
     if (!descendants.length) {
-      button.style.paddingInlineStart = `${10 + depth * 12}px`;
+      button.style.paddingInlineStart = `calc(22px + ${depth} * var(--tree-indent))`;
       return button;
     }
     const details = element('details', 'tree-branch');
@@ -63,7 +58,7 @@ export function renderElectricalTree(
     details.dataset.node = key;
     details.open = opened.get(key) ?? depth < 2;
     const summary = element('summary');
-    summary.style.paddingInlineStart = `${4 + depth * 12}px`;
+    summary.style.paddingInlineStart = `calc(4px + ${depth} * var(--tree-indent))`;
     summary.append(button);
     details.append(summary);
     for (const child of descendants) details.append(render(child, depth + 1));

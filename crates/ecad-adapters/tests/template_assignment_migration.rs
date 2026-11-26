@@ -43,6 +43,7 @@ fn legacy() -> Project {
     ] {
         p.insert_sheet(
             DrawingSheet {
+                entries: Default::default(),
                 id: SheetId::new(id).unwrap(),
                 kind,
                 template,

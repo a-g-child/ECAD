@@ -24,17 +24,17 @@ impl TemplateTextStyle {
     /// # Errors
     /// Rejects blank fonts, zero heights and unknown alignment values.
     pub fn validate(&self) -> Result<(), TemplateError> {
-        if self.font.as_ref().is_some_and(|v| v.trim().is_empty())
-            || self.height == Some(0)
-            || self
-                .horizontal
-                .as_deref()
-                .is_some_and(|v| !["left", "center", "right"].contains(&v))
-            || self
-                .vertical
-                .as_deref()
-                .is_some_and(|v| !["top", "middle", "bottom"].contains(&v))
-        {
+        self.horizontal
+            .as_deref()
+            .map(str::parse::<crate::TextHorizontal>)
+            .transpose()
+            .map_err(|_| TemplateError::Graphic)?;
+        self.vertical
+            .as_deref()
+            .map(str::parse::<crate::TextVertical>)
+            .transpose()
+            .map_err(|_| TemplateError::Graphic)?;
+        if self.font.as_ref().is_some_and(|v| v.trim().is_empty()) || self.height == Some(0) {
             return Err(TemplateError::Graphic);
         }
         Ok(())

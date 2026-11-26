@@ -1,9 +1,10 @@
+import { dialogFrame } from './shared/controls/dialog-frame';
 /** Profile saves are personal settings; reviewed copies alone enter project history. */
-import type { Context, ProfileCatalog, ProfileImport, Reply } from './types';
-import type { Shell } from './shell';
-import { element } from './ui';
+import type { Context, ProfileCatalog, ProfileImport, Reply } from './bridge/types';
+import type { Shell } from './workspace/shell';
+import { closeButton, element } from './shared/controls/ui';
 import { textEditor } from './text';
-import { send, inputId, errorText } from './transport';
+import { send, inputId, errorText } from './bridge/transport';
 export class ProfilesDialog {
   private dialog = element('dialog', 'settings-dialog metadata-dialog profiles-dialog');
   private form = element('form', 'settings-form');
@@ -18,7 +19,7 @@ export class ProfilesDialog {
   private save = element('button', 'plain', 'Save profile');
   private preview = element('button', 'plain', 'Preview import');
   private applyButton = element('button', 'plain', 'Apply import');
-  private closeButton = element('button', 'plain', 'Close');
+  private closeButton = closeButton();
   private catalog: ProfileCatalog | null = null;
   private proposal: ProfileImport | null = null;
   private context: Context | null = null;
@@ -45,6 +46,10 @@ export class ProfilesDialog {
       node.type = 'button';
       actions.append(node);
     }
+    const library = element('div', 'dialog-toolbar');
+    library.setAttribute('role', 'group');
+    library.setAttribute('aria-label', 'Profile library');
+    library.append(this.select, this.reload, this.save);
     this.body.append(this.name);
     this.form.append(
       title,
@@ -53,12 +58,13 @@ export class ProfilesDialog {
         'settings-note',
         'Saving a profile changes personal defaults only. Select fields and preview their old/new project values before applying. Empty profile values clear project fields only when selected.',
       ),
-      this.select,
+      library,
       this.body,
       this.message,
       actions,
     );
     this.dialog.append(this.form);
+    dialogFrame(this.dialog, 'properties', this.applyButton, this.closeButton, this.form);
     shell.app.append(this.dialog);
     this.form.addEventListener('submit', (e) => e.preventDefault());
     this.select.addEventListener('change', () => this.populate());

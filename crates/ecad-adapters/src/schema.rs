@@ -15,6 +15,18 @@ pub(crate) struct VersionEnvelope {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProjectData {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manufacturer_part_data::deserialize"
+    )]
+    pub(crate) manufacturer_parts: Option<crate::manufacturer_part_data::PartsData>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::cable_part_data::deserialize"
+    )]
+    pub(crate) cable_parts: Option<crate::cable_part_data::CablePartsData>,
     pub(crate) schema_version: u32,
     pub(crate) project_id: String,
     pub(crate) subsystems: Vec<SubsystemData>,
@@ -22,6 +34,12 @@ pub(crate) struct ProjectData {
     pub(crate) ports: Vec<PortData>,
     pub(crate) conductors: Vec<ConductorData>,
     pub(crate) cables: Vec<CableData>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::terminal_bridge_data::deserialize_bridges"
+    )]
+    pub(crate) terminal_bridges: Option<Vec<crate::terminal_bridge_data::TerminalBridgeData>>,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +80,18 @@ impl LegacyProjectData {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DeviceData {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::device_kind_data::deserialize_kind"
+    )]
+    pub(crate) kind: Option<crate::device_kind_data::DeviceKindData>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::internal_link_data::deserialize_links"
+    )]
+    pub(crate) internal_links: Option<Vec<crate::internal_link_data::InternalLinkData>>,
     id: String,
     designation: String,
     terminals: Vec<TerminalData>,
@@ -83,10 +113,13 @@ fn flat_project(
 ) -> Result<Project, ProjectFileError> {
     Project::try_from(ProjectData {
         schema_version: 3,
+        manufacturer_parts: None,
+        cable_parts: None,
         project_id,
         subsystems: vec![],
         ports: vec![],
         cables: vec![],
+        terminal_bridges: None,
         conductors,
         devices: devices
             .into_iter()
@@ -95,6 +128,8 @@ fn flat_project(
                 designation: d.designation,
                 terminals: d.terminals,
                 subsystem: None,
+                internal_links: None,
+                kind: None,
             })
             .collect(),
     })
@@ -110,6 +145,8 @@ struct TerminalData {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ConductorData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) physical: Option<crate::conductor_physical_data::PhysicalData>,
     id: String,
     a: Option<String>,
     b: Option<String>,
@@ -120,6 +157,10 @@ impl From<&Project> for ProjectData {
         let devices = project
             .devices()
             .map(|device| DeviceData {
+                kind: (device.kind() != ecad_domain::DeviceKind::Equipment)
+                    .then(|| device.kind().into()),
+                internal_links: (device.internal_links().len() != 0)
+                    .then(|| device.internal_links().map(Into::into).collect()),
                 id: device.id().to_string(),
                 designation: device.designation().to_owned(),
                 subsystem: device.subsystem().map(|id| id.to_string()),
@@ -135,19 +176,43 @@ impl From<&Project> for ProjectData {
         let conductors = project
             .conductors()
             .map(|conductor| ConductorData {
+                physical: (!conductor.physical().is_empty()).then(|| conductor.physical().into()),
                 id: conductor.id().to_string(),
                 a: conductor.endpoint(End::A).map(|id| id.to_string()),
                 b: conductor.endpoint(End::B).map(|id| id.to_string()),
             })
             .collect();
         Self {
-            schema_version: 3,
+            manufacturer_parts: crate::manufacturer_part_data::PartsData::encode(project),
+            cable_parts: crate::cable_part_data::CablePartsData::encode(project),
+            schema_version: if project.cables().any(|c| !c.class().is_empty()) {
+                10
+            } else if crate::reusable_part_data::has_parts(project) {
+                9
+            } else if project.cables().any(|c| !c.structure().is_empty()) {
+                8
+            } else if project.terminal_bridges().len() != 0 {
+                7
+            } else if project
+                .devices()
+                .any(|d| d.kind() != ecad_domain::DeviceKind::Equipment)
+            {
+                6
+            } else if project.devices().any(|d| d.internal_links().len() != 0) {
+                5
+            } else if project.conductors().any(|c| !c.physical().is_empty()) {
+                4
+            } else {
+                3
+            },
             project_id: project.id().to_string(),
             subsystems: project.subsystems().map(SubsystemData::from).collect(),
             devices,
             ports: project.ports().map(PortData::from).collect(),
             conductors,
             cables: project.cables().map(CableData::from).collect(),
+            terminal_bridges: (project.terminal_bridges().len() != 0)
+                .then(|| project.terminal_bridges().map(Into::into).collect()),
         }
     }
 }
@@ -156,7 +221,16 @@ impl TryFrom<ProjectData> for Project {
     type Error = ProjectFileError;
 
     fn try_from(data: ProjectData) -> Result<Self, Self::Error> {
-        if data.schema_version != 3 {
+        if ![3, 4, 5, 6, 7, 8, 9, 10].contains(&data.schema_version)
+            || (data.schema_version < 10 && data.cables.iter().any(|c| !c.class.is_empty()))
+            || (data.schema_version < 9
+                && (data.manufacturer_parts.is_some() || data.cable_parts.is_some()))
+            || (data.schema_version < 8 && data.cables.iter().any(|c| c.structure.is_some()))
+            || (data.schema_version < 7 && data.terminal_bridges.is_some())
+            || (data.schema_version < 6 && data.devices.iter().any(|d| d.kind.is_some()))
+            || (data.schema_version < 5 && data.devices.iter().any(|d| d.internal_links.is_some()))
+            || (data.schema_version == 3 && data.conductors.iter().any(|c| c.physical.is_some()))
+        {
             return Err(ProjectFileError::UnsupportedVersion(data.schema_version));
         }
         let mut project = Project::new(data.project_id.parse()?);
@@ -171,17 +245,43 @@ impl TryFrom<ProjectData> for Project {
             if let Some(subsystem) = device.subsystem {
                 object = object.in_subsystem(subsystem.parse()?);
             }
+            object = object.with_kind(device.kind.map(Into::into).unwrap_or_default());
+            object = object.with_internal_links(
+                device
+                    .internal_links
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(ecad_domain::InternalLink::try_from)
+                    .collect::<Result<Vec<_>, _>>()?,
+            )?;
             project.insert_device(object)?;
         }
         load_ports(&mut project, data.ports)?;
         for conductor in data.conductors {
-            project.insert_conductor(Conductor::new(
-                conductor.id.parse()?,
-                conductor.a.map(|id| id.parse()).transpose()?,
-                conductor.b.map(|id| id.parse()).transpose()?,
-            ))?;
+            let physical = conductor
+                .physical
+                .map(ecad_domain::ConductorPhysical::try_from)
+                .transpose()?
+                .unwrap_or_default();
+            project.insert_conductor(
+                Conductor::new(
+                    conductor.id.parse()?,
+                    conductor.a.map(|id| id.parse()).transpose()?,
+                    conductor.b.map(|id| id.parse()).transpose()?,
+                )
+                .with_physical(physical),
+            )?;
         }
         load_cables(&mut project, data.cables)?;
+        for bridge in data.terminal_bridges.unwrap_or_default() {
+            project.insert_terminal_bridge(bridge.try_into()?)?;
+        }
+        if let Some(parts) = data.manufacturer_parts {
+            parts.install(&mut project)?;
+        }
+        if let Some(parts) = data.cable_parts {
+            parts.install(&mut project)?;
+        }
         project.validate()?;
         Ok(project)
     }

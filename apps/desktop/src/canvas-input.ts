@@ -1,8 +1,15 @@
 /** Canvas gestures own transient navigation/selection; all movement delegates to the move tool. */
-import type { SceneRow, Target } from './types';
-import { keyOf } from './types';
-import { marqueeTargets, type Point } from './marquee';
+import type { SceneRow, Target } from './bridge/types';
+import { wheelCamera } from './shared/drawing/canvas-navigation';
+import { pickRouteSection } from './editors/sheet/route-section-selection';
+import { keyOf } from './bridge/types';
+import { paintMarquee, marqueeTargets, type Point } from './marquee';
 export interface PointerPosition {
+  suppressed?: boolean;
+  artworkVertex?: number;
+  rectangleGrip?: import('./shared/drawing/rectangle').Grip;
+  routeVertex?: number;
+  routeEnd?: 'A' | 'B';
   x: string;
   y: string;
   tolerance: number;
@@ -20,6 +27,7 @@ interface InputHost {
   box: () => number[];
   setBox: (box: number[]) => void;
   choose: (target: Target | null, add: boolean) => void;
+  selectSection: (target: Target, position: PointerPosition) => void;
   selectMany: (targets: Target[], add: boolean) => void;
   startMove: (target: Target, position: PointerPosition) => Promise<DragPlacement | null>;
   movement: () => {
@@ -39,6 +47,11 @@ interface Gesture {
   target?: Target;
   placement?: Promise<DragPlacement | null>;
   cancelled: boolean;
+  artworkVertex?: number;
+  rectangleGrip?: import('./shared/drawing/rectangle').Grip;
+  routeVertex?: number;
+  routeEnd?: 'A' | 'B';
+  sectionClick: boolean;
 }
 export class CanvasInput {
   private gesture: Gesture | null = null;
@@ -61,10 +74,11 @@ export class CanvasInput {
     const p = matrix ? new DOMPoint(x, y).matrixTransform(matrix.inverse()) : new DOMPoint();
     return [p.x, p.y];
   }
-  private position(x: number, y: number): PointerPosition | null {
+  position(x: number, y: number, suppressed = false): PointerPosition | null {
     const p = this.world(x, y).map((v) => Math.round(v * 1000));
     if (!p.every(Number.isSafeInteger)) return null;
     return {
+      suppressed,
       x: String(p[0]),
       y: String(p[1]),
       tolerance: Math.min(
@@ -75,18 +89,57 @@ export class CanvasInput {
       ),
     };
   }
+  /** Keep a deliberately selected route when a second wire covers the same stroke. */
+  routeStrokeTarget(hit: SceneRow, point: PointerPosition): SceneRow {
+    const selection = this.host.selected();
+    if (hit.target.kind !== 'route' || selection.size !== 1 || selection.has(keyOf(hit.target)))
+      return hit;
+    const selected = this.host.rows().find((row) => selection.has(keyOf(row.target)));
+    if (!selected || selected.target.kind !== 'route') return hit;
+    const position: Point = [Number(point.x) / 1000, Number(point.y) / 1000];
+    const first = pickRouteSection(hit, position, point.tolerance / 1000);
+    const second = pickRouteSection(selected, position, point.tolerance / 1000);
+    if (!first || !second) return hit;
+    return Math.hypot(first.closest[0] - second.closest[0], first.closest[1] - second.closest[1]) <
+      0.001
+      ? selected
+      : hit;
+  }
   private down(e: PointerEvent) {
     if ((e.button !== 0 && e.button !== 1) || this.gesture) return;
     if (e.button === 0 && this.host.movement()) {
       e.preventDefault();
+      const point = this.position(e.clientX, e.clientY, e.altKey);
+      if (point) this.host.movement()!.point(point.x, point.y, point.tolerance);
       this.host.movement()!.commit();
       this.host.canvas.focus();
       return;
     }
     const hit = (e.target as Element).closest<SVGElement>('[data-object]');
-    const row = this.host.rows().find((r) => keyOf(r.target) === hit?.dataset.object);
+    let row = this.host.rows().find((r) => keyOf(r.target) === hit?.dataset.object);
+    if (
+      row?.target.kind === 'route' &&
+      e.button === 0 &&
+      !e.shiftKey &&
+      (e.target as Element).closest('.hit-path')
+    ) {
+      const point = this.position(e.clientX, e.clientY);
+      if (point) row = this.routeStrokeTarget(row, point);
+    }
+    const sectionClick =
+      e.button === 0 &&
+      !e.shiftKey &&
+      row?.target.kind === 'route' &&
+      this.host.selected().size === 1 &&
+      this.host.selected().has(keyOf(row.target));
+    const routeEnd = (e.target as Element).closest<SVGElement>('[data-route-end]')?.dataset
+      .routeEnd as 'A' | 'B' | undefined;
     if (row && e.button === 0) {
-      if (e.shiftKey || !this.host.selected().has(keyOf(row.target)))
+      if (
+        e.shiftKey ||
+        !this.host.selected().has(keyOf(row.target)) ||
+        (routeEnd && this.host.selected().size !== 1)
+      )
         this.host.choose(row.target, e.shiftKey);
     }
     this.gesture = {
@@ -99,7 +152,22 @@ export class CanvasInput {
       add: e.shiftKey,
       moved: false,
       target: row?.target,
+      artworkVertex:
+        (e.target as SVGElement).dataset.artworkVertex === undefined
+          ? undefined
+          : Number((e.target as SVGElement).dataset.artworkVertex),
+      rectangleGrip: (e.target as SVGElement).dataset
+        .rectangleGrip as PointerPosition['rectangleGrip'],
+      routeVertex:
+        (e.target as Element).closest<SVGElement>('[data-route-vertex]')?.dataset.routeVertex !==
+        undefined
+          ? Number(
+              (e.target as Element).closest<SVGElement>('[data-route-vertex]')!.dataset.routeVertex,
+            )
+          : undefined,
+      routeEnd,
       cancelled: false,
+      sectionClick,
     };
     this.host.svg.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -108,7 +176,7 @@ export class CanvasInput {
   private move(e: PointerEvent) {
     this.lastClient = [e.clientX, e.clientY];
     const g = this.gesture;
-    const point = this.position(e.clientX, e.clientY);
+    const point = this.position(e.clientX, e.clientY, e.altKey);
     if (!g) {
       if (point) this.host.movement()?.point(point.x, point.y, point.tolerance);
       return;
@@ -129,6 +197,10 @@ export class CanvasInput {
       if (!g.placement) {
         const start = this.position(g.x, g.y);
         if (!start) return;
+        start.artworkVertex = g.artworkVertex;
+        start.rectangleGrip = g.rectangleGrip;
+        start.routeVertex = g.routeVertex;
+        start.routeEnd = g.routeEnd;
         g.placement = this.host.startMove(g.target, start);
       }
       void g.placement.then((handle) => {
@@ -150,7 +222,10 @@ export class CanvasInput {
         );
       else this.host.choose(null, g.add);
     }
-    const point = this.position(e.clientX, e.clientY);
+    const point = this.position(e.clientX, e.clientY, e.altKey);
+    if (!g.moved && !g.add && g.target?.kind === 'route' && this.host.selected().size > 1)
+      this.host.choose(g.target, false);
+    if (!g.moved && g.sectionClick && g.target && point) this.host.selectSection(g.target, point);
     if (g.placement)
       void g.placement.then((handle) => {
         if (g.cancelled || !point) handle?.cancel();
@@ -173,52 +248,14 @@ export class CanvasInput {
     this.overlay = null;
   }
   private drawMarquee(a: Point, b: Point) {
-    if (!this.overlay) {
-      this.overlay = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      this.host.svg.append(this.overlay);
-    }
-    for (const [name, value] of Object.entries({
-      x: Math.min(a[0], b[0]),
-      y: Math.min(a[1], b[1]),
-      width: Math.abs(b[0] - a[0]),
-      height: Math.abs(b[1] - a[1]),
-    }))
-      this.overlay.setAttribute(name, String(value));
-    const window = b[0] >= a[0];
-    this.overlay.setAttribute('class', `selection-marquee ${window ? 'window' : 'crossing'}`);
-    this.overlay.setAttribute('aria-label', window ? 'Enclosure selection' : 'Crossing selection');
+    this.overlay = paintMarquee(this.host.svg, this.overlay, a, b);
   }
   private wheel(e: WheelEvent) {
     e.preventDefault();
     // Avoid mixing navigation with an unresolved drag or a window in old coordinates.
     if (this.gesture) return;
-    const bounds = this.host.svg.getBoundingClientRect();
-    const box = this.host.box();
-    const unit =
-      e.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? 16
-        : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? bounds.height
-          : 1;
-    const dx = e.deltaX * unit,
-      dy = e.deltaY * unit;
-    if (e.shiftKey || e.ctrlKey) {
-      const horizontal = e.shiftKey; // Shift wins if both modifiers are held.
-      const delta = horizontal ? dx || dy : dy || dx;
-      this.host.setBox([
-        box[0] + (horizontal ? (delta * box[2]) / bounds.width : 0),
-        box[1] + (!horizontal ? (delta * box[3]) / bounds.height : 0),
-        box[2],
-        box[3],
-      ]);
-    } else if (dy) {
-      const factor = Math.exp(Math.max(-1, Math.min(1, dy * 0.0015)));
-      const w = Math.min(100000, Math.max(2, box[2] * factor)),
-        h = (box[3] * w) / box[2];
-      const fx = (e.clientX - bounds.left) / bounds.width,
-        fy = (e.clientY - bounds.top) / bounds.height;
-      this.host.setBox([box[0] + (box[2] - w) * fx, box[1] + (box[3] - h) * fy, w, h]);
-    }
+    const next = wheelCamera(this.host.svg, this.host.box(), e);
+    if (next) this.host.setBox(next);
     // The point under the cursor changes when panning/zooming during placement.
     if (this.lastClient) {
       const point = this.position(...this.lastClient);

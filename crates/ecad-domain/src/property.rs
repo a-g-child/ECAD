@@ -5,6 +5,8 @@ use crate::{CableId, ConductorId, DeviceId, InterfacePortId, SubsystemId, Termin
 /// An addressable existing electrical object; IDs of different kinds remain distinct.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ObjectRef {
+    /// View-local representation of a real device.
+    Symbol(crate::SymbolRepresentationId),
     /// Graphical picture without electrical connectivity.
     Picture(crate::PictureId),
     /// Placed real-terminal anchor.
@@ -34,6 +36,8 @@ pub enum ObjectRef {
 /// Stable property identities; sharing a label alone never combines two properties.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PropertyId {
+    /// Independent live symbol label colour.
+    SymbolTextColour,
     /// Real terminal referenced by a placed anchor.
     AnchorTerminal,
     /// Electrical conductor represented by a whole route.
@@ -47,6 +51,14 @@ pub enum PropertyId {
 
     /// Requested font family on drawing text.
     FontFamily,
+    /// Bold text intent.
+    TextBold,
+    /// Italic text intent.
+    TextItalic,
+    /// Horizontal paragraph anchor.
+    TextHorizontal,
+    /// Vertical text-block anchor.
+    TextVertical,
     /// Graphical text height in micrometres.
     TextHeight,
     /// Graphical stroke width in micrometres, never conductor area.
@@ -84,6 +96,14 @@ pub enum PropertyId {
     PortSubsystem,
     /// Actual terminal exposed by an interface.
     PortTerminal,
+    /// Project-owned optional conductor occurrence number.
+    WireNumber,
+    /// Source-owned physical core marking, unique within its cable.
+    CoreMark,
+    /// Source-owned ordered literal insulation descriptions.
+    PhysicalColours,
+    /// Source-owned optional nominal cross-sectional area.
+    NominalArea,
     /// First conductor attachment.
     ConductorA,
     /// Second conductor attachment.
@@ -99,6 +119,8 @@ pub enum PropertyId {
 /// Runtime value type, shared by inspection and validated edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertyValueKind {
+    /// Explicit true or false intent.
+    Boolean,
     /// Whole-route geometry policy.
     RouteMode,
     /// Positive document distance in micrometres.
@@ -112,6 +134,12 @@ pub enum PropertyValueKind {
     /// Optional named style identity.
     Style,
 
+    /// Optional literal text; absence is distinct from blank and mixed values.
+    OptionalText,
+    /// Optional validated physical colour descriptions.
+    PhysicalColours,
+    /// Optional exact positive area in square micrometres.
+    OptionalArea,
     /// Human-readable text; field constructors enforce required labels and uniqueness.
     Text,
     /// One typed object reference.
@@ -125,6 +153,8 @@ pub enum PropertyValueKind {
 /// Typed inspected/proposed value; absence and mixed-selection state are separate concepts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PropertyValue {
+    /// Explicit true or false intent.
+    Boolean(bool),
     /// Explicit whole-route geometry policy.
     RouteMode(crate::RouteMode),
     /// Positive document distance in micrometres.
@@ -138,6 +168,12 @@ pub enum PropertyValue {
     /// Explicit optional named style link.
     Style(Option<crate::StyleId>),
 
+    /// Optional literal text, independent of inheritance.
+    OptionalText(Option<String>),
+    /// Optional validated ordered physical colour descriptions.
+    PhysicalColours(Option<crate::PhysicalColours>),
+    /// Optional positive exact nominal area.
+    OptionalArea(Option<crate::NominalArea>),
     /// A displayed label or engineering identifier.
     Text(String),
     /// One existing typed identity/reference.
@@ -151,6 +187,7 @@ impl PropertyValue {
     /// Identify this value's runtime kind without coercing strings or reference types.
     pub fn kind(&self) -> PropertyValueKind {
         match self {
+            Self::Boolean(_) => PropertyValueKind::Boolean,
             Self::RouteMode(_) => PropertyValueKind::RouteMode,
             Self::Length(_) => PropertyValueKind::Length,
             Self::Colour(_) => PropertyValueKind::Colour,
@@ -158,6 +195,9 @@ impl PropertyValue {
             Self::Points(_) => PropertyValueKind::Points,
             Self::Style(_) => PropertyValueKind::Style,
             Self::Text(_) => PropertyValueKind::Text,
+            Self::OptionalText(_) => PropertyValueKind::OptionalText,
+            Self::PhysicalColours(_) => PropertyValueKind::PhysicalColours,
+            Self::OptionalArea(_) => PropertyValueKind::OptionalArea,
             Self::Object(_) => PropertyValueKind::Object,
             Self::OptionalObject(_) => PropertyValueKind::OptionalObject,
             Self::Objects(_) => PropertyValueKind::Objects,
@@ -265,13 +305,17 @@ impl PropertyDescriptor {
         }
         let accepts = |target| self.reference_kind.is_some_and(|kind| kind.accepts(target));
         match value {
-            PropertyValue::RouteMode(_)
+            PropertyValue::Boolean(_)
+            | PropertyValue::RouteMode(_)
             | PropertyValue::Length(_)
             | PropertyValue::Colour(_)
             | PropertyValue::Point(_)
             | PropertyValue::Points(_)
             | PropertyValue::Style(_)
             | PropertyValue::Text(_)
+            | PropertyValue::OptionalText(_)
+            | PropertyValue::PhysicalColours(_)
+            | PropertyValue::OptionalArea(_)
             | PropertyValue::OptionalObject(None) => true,
             PropertyValue::Object(target) | PropertyValue::OptionalObject(Some(target)) => {
                 accepts(*target)

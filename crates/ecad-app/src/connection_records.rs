@@ -15,6 +15,8 @@ pub struct ConnectionSubsystem {
 /// One real device occurrence, regardless of how many graphical representations exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionDevice {
+    /// Explicit source-owned classification; artwork and labels cannot infer it.
+    pub kind: DeviceKind,
     /// Stable device identity.
     pub id: DeviceId,
     /// Current designation; never used as a lookup key.
@@ -59,6 +61,10 @@ pub enum ConnectionState {
 /// One conductor shared by all views, with real terminal and cable membership identities.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionConductor {
+    /// Captured source-owned physical descriptions, independent of drawing style.
+    pub physical: ecad_domain::ConductorPhysical,
+    /// Optional exact project occurrence number, independent of stable identity.
+    pub wire_number: Option<String>,
     /// Stable individual-conductor identity; no user wire designation exists in this slice.
     pub id: ConductorId,
     /// Ordered actual A/B terminal references; `None` is an intentionally free end.
@@ -87,6 +93,8 @@ impl ConnectionConductor {
 /// Cable overview intent and actual individually identified cores remain separate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionCable {
+    /// Explicit construction and screen termination, separate from core attachments.
+    pub structure: crate::ConnectionCableStructure,
     /// Stable cable assembly identity.
     pub id: CableId,
     /// Current human-readable cable designation.
@@ -95,4 +103,26 @@ pub struct ConnectionCable {
     pub endpoints: [CableEndpoint; 2],
     /// Every member conductor in identity order; empty assemblies are retained.
     pub conductors: Vec<ConductorId>,
+}
+
+/// One explicitly declared fixed link; it is not an extra physical wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionInternalLink {
+    /// Owning device occurrence; together with `id` forms the link identity.
+    pub device: DeviceId,
+    /// Stable device-local identity.
+    pub id: InternalLinkId,
+    /// All declared terminals, in canonical identity order.
+    pub terminals: Vec<TerminalId>,
+}
+
+/// One identified installed bridge; membership is separate from wire attachments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionTerminalBridge {
+    /// Stable real occurrence identity.
+    pub id: TerminalBridgeId,
+    /// Common immediate device scope, or project root.
+    pub subsystem: Option<SubsystemId>,
+    /// Every declared terminal in canonical identity order.
+    pub terminals: Vec<TerminalId>,
 }

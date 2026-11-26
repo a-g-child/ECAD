@@ -3,9 +3,103 @@
 use crate::*;
 use std::collections::BTreeMap;
 
+/// Explicit host pane arrangements, independent of document state and history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkspaceLayout {
+    /// Toggle the ribbon between tabs only and full commands.
+    ToggleRibbon,
+    /// Explorer open with the properties pane collapsed.
+    Drafting,
+    /// Explorer and properties panes open.
+    Inspecting,
+    /// Replace saved layout preferences with the initial inspecting arrangement.
+    Reset,
+}
+
+impl WorkspaceLayout {
+    /// Stable host request name shared by drawing and definition editors.
+    pub fn request_name(self) -> &'static str {
+        match self {
+            Self::ToggleRibbon => "layout_toggle_ribbon",
+            Self::Drafting => "layout_drafting",
+            Self::Inspecting => "layout_inspecting",
+            Self::Reset => "layout_reset",
+        }
+    }
+}
+
 /// Implemented action handler families. Feature business logic remains in commands/services.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionHandler {
+    /// Capture a read-only actual-occurrence inventory.
+    Bom(BomKind),
+    /// Export an explicitly selected current inventory format.
+    ExportBom(BomExportKind),
+    /// Review an explicit ownership/provenance change for one selected occurrence root.
+    Ownership(OwnershipOperation),
+    /// Open host appearance preferences without document changes.
+    AppearanceSettings,
+    /// Open personal named camera views without editing document state.
+    CameraViews,
+    /// Restart the last successfully placed graphical shape in the active workspace.
+    RepeatShape,
+    /// Apply an explicit host workspace arrangement without editing the document.
+    WorkspaceLayout(WorkspaceLayout),
+    /// Open host workspace ribbon preferences without editing the document.
+    RibbonSettings,
+    /// Review project-owned connector profiles and live labels.
+    ReviewConnectionLabels,
+    /// Review manufacturer declarations, generic requirements and explicit mappings.
+    ReviewManufacturerParts,
+    /// Review cable declarations and explicit actual-core mappings.
+    ReviewCableParts,
+    /// Review one exact bundled electrical subsystem revision for a pinned occurrence.
+    ReviewSubsystemAdoption,
+    /// Review electrical hierarchy and sheet-owned overview/detail layouts.
+    ReviewHierarchy,
+    /// Return along transient hierarchy navigation history.
+    HierarchyBack,
+    /// Operate on the external symbol catalogue through a host service.
+    SymbolLibrary(crate::SymbolLibraryOperation),
+    /// Operate on generic cable types through the independent host catalogue.
+    CableLibrary(crate::CableLibraryOperation),
+    /// Show or configure the host drawing grid without document edits.
+    DrawingGrid {
+        /// Open settings rather than toggle visibility.
+        settings: bool,
+    },
+    /// Manipulate an orthogonal wire segment without changing electrical connections.
+    EditRouteSegment,
+    /// Review explicit electrical endpoint changes and resolve routes across every view.
+    ReviewTermination,
+    /// Review cable overview endpoints and explicit core membership/transfers.
+    ReviewCables,
+    /// Review creation of one junction/splice and explicit free-end attachments.
+    CreateJunction,
+    /// Review installed terminal bridge creation, replacement and removal.
+    ReviewTerminalBridges,
+    /// Export actual installed terminal bridge memberships.
+    ExportTerminalBridges,
+    /// Export explicit cable pairs, screen ports/coverage and bonds.
+    ExportCableStructure,
+    /// Export real device classification and terminal inventory.
+    ExportDeviceInventory,
+    /// Review a closed batch of project conductor numbers.
+    NumberWires,
+    /// Review and explicitly adopt a saved symbol revision for selected occurrences.
+    AdoptSymbolRevision,
+    /// Review and explicitly adopt saved template revisions for chosen project sheets.
+    AdoptTemplateRevision,
+    /// Delete view-local drawing items, or review an electrical cut for a captured section.
+    DeleteDrawing,
+    /// Create a real connection and route, or explicitly route an existing connection.
+    ConnectTerminals,
+    /// Operate on an independent symbol definition draft.
+    Symbol(crate::SymbolOperation),
+    /// Place a generic device or another representation of existing equipment.
+    PlaceSymbol,
+    /// Navigate or arrange host editor tabs without changing document data.
+    Editor(EditorOperation),
     /// Browse, place and edit portable drawing pictures.
     Picture,
     /// Open the independent drawing-template library workspace.
@@ -26,12 +120,26 @@ pub enum ActionHandler {
     DrawingDocuments,
     /// Manage paper sheets and drawing-view placements.
     Sheets,
+    /// Review creation of a new unsaved project, protecting the current session.
+    NewProject,
     /// Ask the host to select and open a local project, protecting existing edits.
     OpenProject,
     /// Ask the active drawing surface to fit its current geometry.
     FitDrawing,
     /// Inspect a revision-bound report of actual terminals, conductors, and cable memberships.
     ConnectionReport,
+    /// Trace one captured physical conductor/terminal component without editing.
+    PhysicalTrace,
+    /// Read-only declared continuity, with non-wire relations retained explicitly.
+    ContinuityTrace,
+    /// Inspect navigable, revision-bound draft completeness information.
+    ProjectDiagnostics,
+    /// Request a revision-checked wire-list export through the host.
+    ExportWireList,
+    /// Export an explicitly selected extended wire list including project numbers.
+    ExportNumberedWireList,
+    /// Export an explicitly selected format with project numbering and physical conductor fields.
+    ExportPhysicalWireList,
     /// Request an exact quarter-turn and explicit pivot for the drawing selection.
     RotateSelection,
     /// Request an explicit reflection axis and pivot for the drawing selection.
@@ -52,6 +160,12 @@ pub enum ActionHandler {
     Save,
     /// Inspect the current existing selection.
     Properties,
+    /// Reveal one exact selected object in the host electrical explorer.
+    FindInExplorer,
+    /// Ask the host to preview visible objects at a captured canvas location.
+    SelectOther,
+    /// Locate a drawing representation or choose an attached appearance of a physical source.
+    LocateOnDrawing,
     /// Request annotation input/placement or create from supplied parameters.
     CreateLabel,
     /// Request graphical polyline input/placement or create from supplied parameters.
@@ -67,12 +181,46 @@ pub enum ActionHandler {
     /// Request cancellation of host-owned transient placement.
     CancelPlacement,
 }
+/// Transient editor navigation shared by sheet, template and future visual editors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditorOperation {
+    /// Activate an explicitly chosen editor; the host collects its target.
+    Activate,
+    /// Close the active view, retaining its owner's lifecycle protection.
+    Close,
+    /// Activate the next open editor.
+    Next,
+    /// Activate the previous open editor.
+    Previous,
+    /// Move the active tab one position left.
+    MoveLeft,
+    /// Move the active tab one position right.
+    MoveRight,
+    /// Reorder an explicitly chosen tab by drag and drop.
+    Reorder,
+}
+impl EditorOperation {
+    /// Stable host interaction request name, independent of editor implementation.
+    pub fn request_name(self) -> &'static str {
+        match self {
+            Self::Activate => "editor_activate",
+            Self::Close => "editor_close",
+            Self::Next => "editor_next",
+            Self::Previous => "editor_previous",
+            Self::MoveLeft => "editor_move_left",
+            Self::MoveRight => "editor_move_right",
+            Self::Reorder => "editor_reorder",
+        }
+    }
+}
 /// Declared input needs; missing creation input produces a typed request, not an invented point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionInputRequirement {
+    /// Complete equipment/body/pin mapping and an exact drawing origin.
+    SymbolPlacement,
     /// Supported selected drawing origins and explicit layout parameters.
     Layout,
-    /// Existing conductor, placed terminal anchors, and explicit whole-path geometry.
+    /// Real pin/anchor endpoints and whole-path geometry, with an explicit new/existing conductor choice.
     RoutePlacement,
     /// Logical package metadata or explicit sheet membership commands.
     DrawingDocuments,
@@ -131,14 +279,25 @@ impl ActionDefinition {
     /// Derive invocation needs from the actual typed handler, avoiding divergent metadata.
     pub fn input_requirement(&self) -> ActionInputRequirement {
         match self.handler {
+            ActionHandler::EditRouteSegment => ActionInputRequirement::RoutePlacement,
+            ActionHandler::ReviewTermination => ActionInputRequirement::RoutePlacement,
             ActionHandler::MoveSelection
             | ActionHandler::RotateSelection
             | ActionHandler::MirrorSelection
             | ActionHandler::AlignSelection
             | ActionHandler::DistributeSelection => ActionInputRequirement::Layout,
-            ActionHandler::CreateRoute => ActionInputRequirement::RoutePlacement,
-            ActionHandler::Properties => ActionInputRequirement::Selection,
+            ActionHandler::CreateRoute | ActionHandler::ConnectTerminals => {
+                ActionInputRequirement::RoutePlacement
+            }
+            ActionHandler::DeleteDrawing | ActionHandler::AdoptSymbolRevision => {
+                ActionInputRequirement::Selection
+            }
+            ActionHandler::Properties
+            | ActionHandler::NumberWires
+            | ActionHandler::FindInExplorer
+            | ActionHandler::LocateOnDrawing => ActionInputRequirement::Selection,
             ActionHandler::CreateLabel => ActionInputRequirement::LabelPlacement,
+            ActionHandler::PlaceSymbol => ActionInputRequirement::SymbolPlacement,
             ActionHandler::CreatePolyline => ActionInputRequirement::PolylinePlacement,
             ActionHandler::DrawingSettings => ActionInputRequirement::DrawingSettings,
             ActionHandler::ProjectMetadata => ActionInputRequirement::ProjectMetadata,
@@ -234,22 +393,64 @@ impl ActionRegistry {
         let handler = definition.handler;
         if matches!(
             handler,
-            ActionHandler::Palette | ActionHandler::OpenProject | ActionHandler::TemplateLibrary
+            ActionHandler::WorkspaceLayout(_)
+                | ActionHandler::AppearanceSettings
+                | ActionHandler::RepeatShape
+                | ActionHandler::CameraViews
+        ) && context.tool_active
+        {
+            return Some(ActionDisabled::ActiveTool);
+        }
+        if matches!(
+            handler,
+            ActionHandler::Palette
+                | ActionHandler::OpenProject
+                | ActionHandler::TemplateLibrary
+                | ActionHandler::SymbolLibrary(_)
+                | ActionHandler::CableLibrary(_)
         ) {
             return None;
+        }
+        if context.symbol_editor {
+            return matches!(
+                handler,
+                ActionHandler::Symbol(_)
+                    | ActionHandler::DrawingGrid { .. }
+                    | ActionHandler::ToggleExplorer
+                    | ActionHandler::WorkspaceLayout(_)
+                    | ActionHandler::AppearanceSettings
+                    | ActionHandler::RepeatShape
+                    | ActionHandler::CameraViews
+                    | ActionHandler::ToggleProperties
+                    | ActionHandler::FitDrawing
+                    | ActionHandler::Save
+                    | ActionHandler::Undo
+                    | ActionHandler::Redo
+                    | ActionHandler::Editor(_)
+                    | ActionHandler::Palette
+                    | ActionHandler::CancelPlacement
+            )
+            .then_some(())
+            .map_or(Some(ActionDisabled::NoDocument), |_| None);
         }
         if context.editor.is_some() {
             return if matches!(
                 handler,
                 ActionHandler::Template(_)
+                    | ActionHandler::DrawingGrid { .. }
                     | ActionHandler::CancelPlacement
                     | ActionHandler::Save
                     | ActionHandler::Undo
                     | ActionHandler::Redo
                     | ActionHandler::Properties
                     | ActionHandler::FitDrawing
+                    | ActionHandler::WorkspaceLayout(_)
+                    | ActionHandler::AppearanceSettings
+                    | ActionHandler::RepeatShape
+                    | ActionHandler::CameraViews
                     | ActionHandler::ToggleExplorer
                     | ActionHandler::ToggleProperties
+                    | ActionHandler::Editor(_)
             ) {
                 None
             } else {
@@ -286,8 +487,147 @@ impl ActionRegistry {
             return Some(ActionDisabled::InvalidSheetContext(id));
         }
         match handler {
+            ActionHandler::Ownership(operation) => {
+                if context.tool_active {
+                    Some(ActionDisabled::ActiveTool)
+                } else if crate::ownership_root(session.project(), &context.selection, operation)
+                    .is_none()
+                {
+                    Some(match operation {
+                        OwnershipOperation::MakeLocal => ActionDisabled::PinnedOccurrenceRequired,
+                        OwnershipOperation::ForgetAncestry => ActionDisabled::LocalAncestryRequired,
+                    })
+                } else {
+                    None
+                }
+            }
+            ActionHandler::AdoptTemplateRevision if context.tool_active => {
+                Some(ActionDisabled::ActiveTool)
+            }
+            ActionHandler::DrawingGrid { .. } if context.view.is_none() => {
+                Some(ActionDisabled::NoDrawingView)
+            }
+            ActionHandler::DrawingGrid { .. } if context.tool_active => {
+                Some(ActionDisabled::ActiveTool)
+            }
+            ActionHandler::AdoptSymbolRevision => {
+                if context.tool_active {
+                    return Some(ActionDisabled::ActiveTool);
+                }
+                if context.focus != ActionFocus::Canvas {
+                    return Some(ActionDisabled::CanvasRequired);
+                }
+                match crate::symbol_adoption_selection(session.project(), &context.selection) {
+                    Ok((view, _)) if Some(view) == context.view => None,
+                    _ => Some(ActionDisabled::NoSelection),
+                }
+            }
+            ActionHandler::PhysicalTrace | ActionHandler::ContinuityTrace => {
+                if context.tool_active {
+                    return Some(ActionDisabled::ActiveTool);
+                }
+                if context.selection.is_empty() {
+                    return Some(ActionDisabled::NoSelection);
+                }
+                if context.selection.len() != 1 {
+                    return Some(ActionDisabled::SingleSelectionRequired);
+                }
+                let target = *context.selection.first().expect("validated selection");
+                if session.project().require_object(target).is_err() {
+                    return Some(ActionDisabled::MissingTarget(target));
+                }
+                crate::physical_trace_seed(session.project(), target)
+                    .is_none()
+                    .then_some(ActionDisabled::PhysicalTraceTargetRequired)
+            }
+            ActionHandler::NumberWires => {
+                if context.tool_active {
+                    return Some(ActionDisabled::ActiveTool);
+                }
+                if crate::numbering_selection(session.project(), context.selection.iter().copied())
+                    .is_err()
+                {
+                    return Some(ActionDisabled::NoSelection);
+                }
+                None
+            }
+            ActionHandler::Bom(_)
+            | ActionHandler::ExportBom(_)
+            | ActionHandler::RibbonSettings
+            | ActionHandler::ReviewSubsystemAdoption
+            | ActionHandler::ReviewCableParts
+            | ActionHandler::ReviewManufacturerParts
+            | ActionHandler::ReviewConnectionLabels
+            | ActionHandler::ReviewHierarchy
+            | ActionHandler::HierarchyBack
+            | ActionHandler::ReviewCables
+            | ActionHandler::CreateJunction
+            | ActionHandler::ReviewTerminalBridges
+                if context.tool_active =>
+            {
+                Some(ActionDisabled::ActiveTool)
+            }
+            ActionHandler::ReviewTermination => {
+                if context.tool_active {
+                    return Some(ActionDisabled::ActiveTool);
+                }
+                if crate::termination_selection(session.project(), &context.selection).is_err() {
+                    return Some(ActionDisabled::NoSelection);
+                }
+                None
+            }
+            ActionHandler::EditRouteSegment => {
+                let Some(ecad_domain::ObjectRef::Route(id)) = context
+                    .selection
+                    .iter()
+                    .copied()
+                    .next()
+                    .filter(|_| context.selection.len() == 1)
+                else {
+                    return Some(ActionDisabled::OrthogonalRouteRequired);
+                };
+                let Some(route) = session.project().drawing().route(id) else {
+                    return Some(ActionDisabled::MissingTarget(
+                        ecad_domain::ObjectRef::Route(id),
+                    ));
+                };
+                if Some(route.view) != context.view
+                    || route.mode != ecad_domain::RouteMode::Orthogonal
+                {
+                    return Some(ActionDisabled::OrthogonalRouteRequired);
+                }
+                None
+            }
+            ActionHandler::DeleteDrawing => {
+                if context.tool_active {
+                    return Some(ActionDisabled::ActiveTool);
+                }
+                let Some(view) = context.view else {
+                    return Some(ActionDisabled::NoDrawingView);
+                };
+                crate::drawing_delete_plan(session.project(), view, &context.selection)
+                    .err()
+                    .map(ActionDisabled::DrawingDelete)
+            }
+            ActionHandler::PlaceSymbol if context.tool_active => Some(ActionDisabled::ActiveTool),
             ActionHandler::Undo if session.undo_len() == 0 => Some(ActionDisabled::NothingToUndo),
             ActionHandler::Redo if session.redo_len() == 0 => Some(ActionDisabled::NothingToRedo),
+            ActionHandler::SelectOther => {
+                if context.tool_active {
+                    Some(ActionDisabled::ActiveTool)
+                } else if context.view.is_none() {
+                    Some(ActionDisabled::NoDrawingView)
+                } else {
+                    None
+                }
+            }
+            ActionHandler::FindInExplorer | ActionHandler::LocateOnDrawing => {
+                crate::navigation_actions::disabled(
+                    session.project(),
+                    context,
+                    handler == ActionHandler::LocateOnDrawing,
+                )
+            }
             ActionHandler::Properties => {
                 if context.selection.is_empty() {
                     return Some(ActionDisabled::NoSelection);
@@ -319,11 +659,12 @@ impl ActionRegistry {
                 if matches!(
                     handler,
                     ActionHandler::RotateSelection | ActionHandler::MirrorSelection
-                ) && let Some(target) = context
-                    .selection
-                    .iter()
-                    .find(|target| matches!(target, ecad_domain::ObjectRef::Picture(_)))
-                {
+                ) && let Some(target) = context.selection.iter().find(|target| {
+                    matches!(
+                        target,
+                        ecad_domain::ObjectRef::Picture(_) | ecad_domain::ObjectRef::Symbol(_)
+                    )
+                }) {
                     return Some(ActionDisabled::Layout(LayoutError::UnsupportedTarget(
                         *target,
                     )));
@@ -349,9 +690,11 @@ impl ActionRegistry {
             }
             ActionHandler::FitDrawing
             | ActionHandler::Picture
+            | ActionHandler::PlaceSymbol
             | ActionHandler::CreateLabel
             | ActionHandler::CreatePolyline
-            | ActionHandler::CreateRoute => {
+            | ActionHandler::CreateRoute
+            | ActionHandler::ConnectTerminals => {
                 if context.focus != ActionFocus::Canvas {
                     return Some(ActionDisabled::CanvasRequired);
                 }

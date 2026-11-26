@@ -1,0 +1,316 @@
+.cable-library-workspace {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--panel);
+}
+.cable-library-workspace[hidden],
+.cable-library-workspace > .settings-error:empty {
+  display: none;
+}
+.cable-library-workspace > .pane-header {
+  background: var(--chrome);
+}
+.cable-library-workspace > .symbol-library-toolbar {
+  align-items: center;
+  padding: 4px var(--property-inset);
+  border-bottom: 1px solid var(--line);
+}
+.cable-library-workspace > .settings-note,
+.cable-library-workspace > .settings-error {
+  margin: 0;
+  padding: 4px var(--property-inset);
+  height: auto;
+  border-top: 1px solid var(--line);
+}
+.cable-library-content h3 {
+  margin: 0 0 var(--field-gap);
+  font-size: var(--ui-text-size);
+}
+:is(.cable-library-table, .symbol-library-list) thead {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+}
+:is(.cable-library-table, .symbol-library-list) th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  font: inherit;
+}
+:is(.cable-library-table, .symbol-library-list) th[aria-sort='ascending'] button::after {
+  content: '▴' / '';
+}
+:is(.cable-library-table, .symbol-library-list) th[aria-sort='descending'] button::after {
+  content: '▾' / '';
+}
+.cable-library-table td {
+  font-variant-numeric: tabular-nums;
+}
+.cable-library-content {
+  display: grid;
+  grid-template-columns: minmax(160px, 20%) minmax(200px, 1fr) minmax(280px, 36%);
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.cable-library-sidebar,
+.cable-library-results {
+  min-width: 0;
+  overflow: auto;
+  padding: var(--field-gap);
+}
+.cable-library-sidebar,
+.cable-library-results {
+  border-right: 1px solid var(--line);
+}
+.cable-library-details {
+  display: grid;
+  gap: var(--field-gap);
+}
+.cable-library-details .settings-field {
+  display: grid;
+  gap: var(--field-gap);
+}
+.cable-library-details textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+.cable-library-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+:is(.cable-library-table, .symbol-library-list) th,
+.cable-library-table td {
+  padding: 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.cable-library-tree .library-tree-item {
+  width: 100%;
+  text-align: left;
+}
+.cable-library-tree [aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.cable-property-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--field-gap);
+  margin-bottom: var(--field-gap);
+}
+.cable-property-row button {
+  justify-self: end;
+}
+.cable-photo {
+  margin: 0 0 12px;
+  display: grid;
+  gap: var(--field-gap);
+}
+.cable-photo img {
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+@media (max-width: 1000px) {
+  .cable-library-content {
+    grid-template-columns: minmax(130px, 18%) minmax(160px, 1fr) minmax(260px, 40%);
+  }
+}
+
+:is(.cable-library-table, .symbol-library-list) tbody td {
+  cursor: pointer;
+}
+:is(.cable-library-table, .symbol-library-list) tbody td:hover {
+  background: var(--hover);
+}
+:is(.cable-library-table, .symbol-library-list) tbody td.selected {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+:is(.cable-library-table, .symbol-library-list) tbody td button:is(.plain, :hover, :active) {
+  background: transparent;
+  color: inherit;
+}
+
+.cable-library-sidebar .settings-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.cable-library-details .settings-field {
+  grid-template-columns: minmax(110px, 35%) minmax(0, 1fr);
+}
+.cable-library-tree summary.library-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cable-library-details .property-section[open] > :not(summary) {
+  margin-block-start: var(--field-gap);
+}
+.cable-size-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--field-gap);
+}
+.cable-size-fields .settings-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cable-size-fields input,
+.cable-size-fields select {
+  min-width: 0;
+  width: 100%;
+}
+
+.cable-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-height);
+}
+.cable-results-heading,
+.symbol-result-views {
+  gap: var(--field-gap);
+  align-items: center;
+}
+.cable-library-results > .cable-results-heading,
+.symbol-result-views {
+  margin-block-end: var(--property-inset);
+}
+.cable-results-heading h3 {
+  margin: 0;
+}
+:is(.cable-library-table, .symbol-library-list) {
+  table-layout: fixed;
+  min-width: 440px;
+}
+:is(.cable-library-table, .symbol-library-list) th {
+  position: relative;
+}
+:is(.cable-library-table, .symbol-library-list) th:hover {
+  background: var(--hover);
+}
+:is(.cable-library-table, .symbol-library-list) th:is([aria-sort], :focus-within) {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.column-divider {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 8px;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  border-inline-end: 1px solid var(--line);
+}
+.column-divider:is(:hover, :focus-visible, :active) {
+  border-inline-end: 3px solid var(--accent);
+}
+:is(.cable-library-table, .symbol-library-list) td button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+:is(.symbol-library-content, .cable-library-content) > .catalogue-pane-divider {
+  padding: 0;
+  border: 0;
+  cursor: col-resize;
+  background: var(--line);
+  touch-action: none;
+  user-select: none;
+}
+.catalogue-pane-divider:is(:focus-visible, :hover, :active) {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+.catalogue-column-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: min(360px, 70vh);
+  overflow: auto;
+  padding: 6px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.catalogue-column-menu label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.catalogue-column-filter {
+  position: absolute;
+  inset: 2px 8px 2px 2px;
+  width: calc(100% - 10px);
+  height: calc(100% - 4px);
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+:is(.cable-library-table, .symbol-library-list) th [data-sort-column] {
+  width: 100%;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline-end: 12px;
+  text-align: start;
+  background: transparent;
+  color: inherit;
+  cursor: grab;
+}
+:is(.cable-library-table, .symbol-library-list) th[aria-sort] button::after {
+  position: absolute;
+  inset-inline-end: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* Extend the native button's hit area across the padding and any extra row height. */
+:is(.cable-library-table, .symbol-library-list) th [data-sort-column]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+:is(.cable-library-table, .symbol-library-list)
+  th:has(.catalogue-column-filter:not([hidden]))
+  button {
+  opacity: 0;
+}
+:is(.cable-library-table, .symbol-library-list) th [data-sort-column]:active {
+  cursor: grabbing;
+}
+
+.catalogue-category-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.catalogue-category-menu[open] {
+  display: grid;
+}
+.catalogue-category-menu button {
+  text-align: start;
+}
+.catalogue-category-menu::backdrop {
+  background: transparent;
+}

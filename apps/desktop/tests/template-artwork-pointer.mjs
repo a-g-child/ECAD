@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Pointer artwork uses retained Rust proposals, including delayed release and cancellation. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ export function registerTemplateArtworkPointerTests({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
     };
     const point = (x, y) =>
       svg.evaluate(
@@ -65,6 +66,35 @@ export function registerTemplateArtworkPointerTests({ page, button, until }) {
     assert.equal(await art.count(), 4);
     assert.equal(await art.locator('polyline').count(), 1);
     assert.equal(await art.locator('ellipse').count(), 1);
+    // Hover predicts the target without replacing the current line selection.
+    const outline = art.nth(1).locator('rect').first();
+    const stroke = () => outline.evaluate((node) => getComputedStyle(node).stroke);
+    const authored = await stroke();
+    const edge = await point(110, 20);
+    await p.mouse.move(edge.x, edge.y);
+    assert.notEqual(await stroke(), authored);
+    assert.equal(await art.nth(3).getAttribute('data-artwork-selected'), '');
+    const empty = await point(80, 60);
+    await p.mouse.move(empty.x, empty.y);
+    assert.equal(await stroke(), authored);
+    await editor.getByRole('button', { name: 'Artwork 2 · rectangle', exact: true }).click();
+    const rectangle = art.nth(1).locator('rect').first();
+    const width = () => rectangle.getAttribute('width');
+    const initialWidth = await width();
+    const handle = await svg
+      .locator('[data-template-grips] [data-rectangle-grip="e"]')
+      .boundingBox();
+    const hx = handle.x + handle.width / 2,
+      hy = handle.y + handle.height / 2;
+    await p.mouse.move(hx, hy);
+    await p.mouse.down();
+    await p.mouse.move(hx + 10, hy, { steps: 3 });
+    await p.mouse.up();
+    await ready();
+    assert.ok(Number(await width()) > Number(initialWidth));
+    await command('Undo');
+    await ready();
+    assert.equal(await width(), initialWidth);
     const before = await art.first().getAttribute('data-template-graphic');
     const original = await art
       .first()

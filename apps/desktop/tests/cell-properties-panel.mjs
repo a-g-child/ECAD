@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Cell inspector groups preserve edit targets, workspace state and compact layout. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,13 +19,14 @@ export function registerCellPropertiesPanelTests({ page, button, until, root }) 
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
       if (name !== 'Close template editor') await ready();
     };
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
     await editor.waitFor();
     await command('New template');
+    assert.match(await form.locator('.inspector-note').textContent(), /Template definition draft/);
     const cells = editor.locator('.template-structure [data-template-cell]');
     await cells.first().click();
     await ready();

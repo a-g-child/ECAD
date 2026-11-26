@@ -10,7 +10,8 @@ use crate::{
 impl ObjectRef {
     fn owned(self) -> Option<OwnedObject> {
         Some(match self {
-            Self::Picture(_)
+            Self::Symbol(_)
+            | Self::Picture(_)
             | Self::Anchor(_)
             | Self::Route(_)
             | Self::View(_)
@@ -31,6 +32,9 @@ impl Project {
     /// Returns the matching typed missing-object error, never an unsupported-property result.
     pub fn require_object(&self, target: ObjectRef) -> Result<(), ModelError> {
         match target {
+            ObjectRef::Symbol(id) if self.symbol_representation(id).is_none() => {
+                return Err(crate::SymbolError::MissingRepresentation(id).into());
+            }
             ObjectRef::Picture(id) if self.drawing.picture(id).is_none() => {
                 return Err(crate::DrawingError::MissingPicture(id).into());
             }
@@ -79,6 +83,9 @@ impl Project {
         property: PropertyId,
     ) -> Result<PropertyObservation, ModelError> {
         self.require_object(target)?;
+        if let ObjectRef::Symbol(id) = target {
+            return self.symbol_property(id, property);
+        }
         if matches!(
             target,
             ObjectRef::Anchor(_)
@@ -100,8 +107,9 @@ impl Project {
             .owned()
             .and_then(|owned| self.instance_owners.get(&owned))
         {
-            let parameter = target == ObjectRef::Subsystem(*root)
-                && matches!(property, PropertyId::Name | PropertyId::SubsystemParent);
+            let parameter = property == PropertyId::WireNumber
+                || (target == ObjectRef::Subsystem(*root)
+                    && matches!(property, PropertyId::Name | PropertyId::SubsystemParent));
             if parameter {
                 PropertyAccess::Editable
             } else {
@@ -172,6 +180,22 @@ impl Project {
             (Object::Port(id), Field::PortTerminal) => {
                 Value::Object(Object::Terminal(self.ports[&id].terminal()))
             }
+            (Object::Conductor(id), Field::CoreMark) => Value::OptionalText(
+                self.conductors[&id]
+                    .physical()
+                    .core_mark
+                    .as_ref()
+                    .map(|m| m.as_str().to_owned()),
+            ),
+            (Object::Conductor(id), Field::PhysicalColours) => {
+                Value::PhysicalColours(self.conductors[&id].physical().colours.clone())
+            }
+            (Object::Conductor(id), Field::NominalArea) => {
+                Value::OptionalArea(self.conductors[&id].physical().nominal_area)
+            }
+            (Object::Conductor(id), Field::WireNumber) => {
+                Value::OptionalText(self.wire_number(id).map(str::to_owned))
+            }
             (Object::Conductor(id), Field::ConductorA | Field::ConductorB) => {
                 Value::OptionalObject(
                     self.conductors[&id]
@@ -215,6 +239,9 @@ impl Project {
         value: PropertyValue,
     ) -> Result<PropertyValue, ModelError> {
         self.require_object(target)?;
+        if let ObjectRef::Symbol(id) = target {
+            return self.set_symbol_property(id, property, value);
+        }
         if matches!(
             target,
             ObjectRef::Anchor(_)
@@ -248,6 +275,36 @@ impl Project {
             .into());
         }
         match (target, property, value) {
+            (ObjectRef::Conductor(id), PropertyId::CoreMark, PropertyValue::OptionalText(mark)) => {
+                let mut physical = self.conductors[&id].physical().clone();
+                physical.core_mark = mark.map(crate::CoreMark::new).transpose()?;
+                self.set_conductor_physical(id, physical)?;
+            }
+            (
+                ObjectRef::Conductor(id),
+                PropertyId::PhysicalColours,
+                PropertyValue::PhysicalColours(colours),
+            ) => {
+                let mut physical = self.conductors[&id].physical().clone();
+                physical.colours = colours;
+                self.set_conductor_physical(id, physical)?;
+            }
+            (
+                ObjectRef::Conductor(id),
+                PropertyId::NominalArea,
+                PropertyValue::OptionalArea(area),
+            ) => {
+                let mut physical = self.conductors[&id].physical().clone();
+                physical.nominal_area = area;
+                self.set_conductor_physical(id, physical)?;
+            }
+            (
+                ObjectRef::Conductor(id),
+                PropertyId::WireNumber,
+                PropertyValue::OptionalText(number),
+            ) => {
+                self.set_wire_number(id, number)?;
+            }
             (
                 _,
                 PropertyId::Name | PropertyId::Designation | PropertyId::TerminalNumber,

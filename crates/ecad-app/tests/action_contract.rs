@@ -9,9 +9,136 @@ use ecad_domain::*;
 use support::*;
 
 #[test]
+fn workspace_layout_is_available_without_selection_and_rejects_active_tools() {
+    let registry = ActionRegistry::builtins();
+    let session = session();
+    let mut ctx = context(&session);
+    for name in [
+        "workspace.appearance",
+        "workspace.camera_views",
+        "workspace.layout.ribbon",
+        "workspace.layout.drafting",
+        "workspace.layout.inspecting",
+        "workspace.layout.reset",
+    ] {
+        for symbol in [false, true] {
+            ctx.symbol_editor = symbol;
+            ctx.tool_active = false;
+            assert_eq!(
+                registry.state(&id(name), &ctx, Some(&session)).disabled,
+                None
+            );
+            ctx.tool_active = true;
+            assert_eq!(
+                registry.state(&id(name), &ctx, Some(&session)).disabled,
+                Some(ActionDisabled::ActiveTool)
+            );
+        }
+    }
+}
+
+#[test]
 fn builtin_metadata_is_complete_and_disabled_actions_stay_searchable() {
     let registry = ActionRegistry::builtins();
-    assert_eq!(registry.definitions().len(), 54);
+    assert_eq!(registry.definitions().len(), 163);
+    let repeat = registry.get(&id("drawing.shape.repeat")).unwrap();
+    assert_eq!(repeat.handler, ActionHandler::RepeatShape);
+    assert_eq!(repeat.scope, BindingScope::Canvas);
+    for name in [
+        "drawing.circle.create",
+        "drawing.ellipse.create",
+        "drawing.polygon.create",
+    ] {
+        let action = registry.get(&id(name)).unwrap();
+        assert_eq!(action.handler, ActionHandler::CreatePolyline);
+        assert_eq!(action.scope, BindingScope::Canvas);
+    }
+    for (name, handler) in [
+        (
+            "workspace.layout.ribbon",
+            ActionHandler::WorkspaceLayout(WorkspaceLayout::ToggleRibbon),
+        ),
+        ("workspace.ribbon.customize", ActionHandler::RibbonSettings),
+        ("workspace.appearance", ActionHandler::AppearanceSettings),
+        (
+            "workspace.layout.drafting",
+            ActionHandler::WorkspaceLayout(WorkspaceLayout::Drafting),
+        ),
+        (
+            "workspace.layout.inspecting",
+            ActionHandler::WorkspaceLayout(WorkspaceLayout::Inspecting),
+        ),
+        (
+            "workspace.layout.reset",
+            ActionHandler::WorkspaceLayout(WorkspaceLayout::Reset),
+        ),
+        (
+            "project.subsystems.update",
+            ActionHandler::ReviewSubsystemAdoption,
+        ),
+        ("project.cable_parts.edit", ActionHandler::ReviewCableParts),
+        (
+            "project.manufacturer_parts.edit",
+            ActionHandler::ReviewManufacturerParts,
+        ),
+        (
+            "project.connection_labels.edit",
+            ActionHandler::ReviewConnectionLabels,
+        ),
+        ("project.hierarchy.edit", ActionHandler::ReviewHierarchy),
+        ("hierarchy.back", ActionHandler::HierarchyBack),
+        ("project.junctions.create", ActionHandler::CreateJunction),
+        (
+            "reports.devices.export",
+            ActionHandler::ExportDeviceInventory,
+        ),
+        (
+            "project.terminal_bridges.edit",
+            ActionHandler::ReviewTerminalBridges,
+        ),
+        (
+            "reports.terminal_bridges.export",
+            ActionHandler::ExportTerminalBridges,
+        ),
+        (
+            "reports.cable_structure.export",
+            ActionHandler::ExportCableStructure,
+        ),
+    ] {
+        let action = registry.get(&id(name)).unwrap();
+        assert_eq!(action.handler, handler);
+        assert_eq!(action.scope, BindingScope::Document);
+        assert_eq!(action.repeat, ActionRepeat::Ignore);
+        assert!(matches!(&action.defaults, DefaultBindings::Unbound));
+    }
+    let numbered_export = registry.get(&id("reports.wires.export_numbered")).unwrap();
+    assert_eq!(
+        numbered_export.handler,
+        ActionHandler::ExportNumberedWireList
+    );
+    assert!(matches!(
+        &numbered_export.defaults,
+        DefaultBindings::Unbound
+    ));
+    for (name, operation) in [
+        ("template.duplicate", TemplateOperation::Duplicate),
+        ("template.save_as_new", TemplateOperation::SaveAsNew),
+    ] {
+        let action = registry.get(&id(name)).unwrap();
+        assert_eq!(action.handler, ActionHandler::Template(operation));
+        assert!(matches!(&action.defaults, DefaultBindings::Unbound));
+    }
+    for name in ["drawing.device.place", "drawing.symbol.place"] {
+        let placement = registry.get(&id(name)).unwrap();
+        assert_eq!(
+            placement.input_requirement(),
+            ActionInputRequirement::SymbolPlacement
+        );
+        assert!(matches!(&placement.defaults, DefaultBindings::Unbound));
+    }
+    let new_project = registry.get(&id("document.new")).unwrap();
+    assert_eq!(new_project.handler, ActionHandler::NewProject);
+    assert!(matches!(&new_project.defaults, DefaultBindings::Unbound));
     let session = session();
     let context = context(&session);
     assert_eq!(
@@ -36,13 +163,21 @@ fn builtin_metadata_is_complete_and_disabled_actions_stay_searchable() {
     assert!(!results.is_empty());
     assert!(!results[0].state.enabled());
     assert_eq!(results[0].definition.id, id("document.undo"));
-    assert_eq!(
-        registry.search("wire", &context, Some(&session))[0]
-            .definition
-            .id,
-        id("drawing.route.create")
+    let wires = registry.search("wire", &context, Some(&session));
+    assert!(
+        wires
+            .iter()
+            .any(|r| r.definition.id == id("drawing.route.create"))
     );
-    assert_eq!(registry.search("", &context, Some(&session)).len(), 54);
+    assert!(
+        wires
+            .iter()
+            .any(|r| r.definition.id == id("drawing.route.edit_segment"))
+    );
+    assert_eq!(
+        registry.search("", &context, Some(&session)).len(),
+        registry.definitions().len()
+    );
     for action in registry.definitions() {
         assert!(!action.label.is_empty());
         assert!(!action.description.is_empty());

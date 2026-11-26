@@ -1,11 +1,15 @@
 /** Explorer mode/expansion/focus belong to the open workspace, outside document history. */
-import type { Shell } from './shell';
-import type { Snapshot, Target } from './types';
-import { element } from './ui';
+import type { Shell } from './workspace/shell';
+import type { Context, Snapshot, Target, Revision } from './bridge/types';
+import { keyOf } from './bridge/types';
+import { element } from './shared/controls/ui';
 import { renderElectricalTree } from './electrical-tree';
 import { renderPageTree } from './page-tree';
+import { SheetTreeDrag } from './sheet-tree-drag';
 type Mode = 'pages' | 'electrical';
 export class ProjectExplorer {
+  rendered: () => void = () => {};
+  private reorder: SheetTreeDrag;
   private mode: Mode = 'pages';
   private snapshot: Snapshot | null = null;
   private selection: Target[] = [];
@@ -15,11 +19,18 @@ export class ProjectExplorer {
   constructor(
     private shell: Shell,
     private choose: (t: Target, add: boolean) => void,
-    private showSheet: (id: string) => boolean,
+    private showSheet: (id: string) => void,
     private sheetSettings: (id: string) => void,
     private action: (id: string) => void,
     private projectMenu: (event: MouseEvent) => void,
+    private electricalMenu: (event: MouseEvent, target: Target) => void,
+    reorder: {
+      enabled: () => boolean;
+      context: () => Context;
+      move: (id: string, index: number, context: Context) => Promise<void>;
+    },
   ) {
+    this.reorder = new SheetTreeDrag(shell.tree, reorder);
     for (const [mode, label, name] of [
       ['pages', 'Pages', 'Project pages'],
       ['electrical', 'Electrical', 'Electrical explorer'],
@@ -32,16 +43,6 @@ export class ProjectExplorer {
       button.addEventListener('click', () => action(button.dataset.action!));
       shell.explorerModes.append(button);
     }
-    shell.tree.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      if (this.mode !== 'electrical' || this.locked) return;
-      const key = (event.target as Element).closest<HTMLElement>('[data-object]')?.dataset.object;
-      if (!key) return;
-      [...shell.tree.querySelectorAll<HTMLButtonElement>('button[data-object]')]
-        .find((b) => b.dataset.object === key)
-        ?.focus();
-      action('selection.properties');
-    });
     this.paintMode();
   }
   update(snapshot: Snapshot, selection: Target[], sheet: string, replaced = false) {
@@ -49,12 +50,14 @@ export class ProjectExplorer {
       this.expansion = { pages: new Map(), electrical: new Map() };
       this.shell.tree.replaceChildren();
     }
+    this.reorder.update(snapshot);
     this.snapshot = snapshot;
     this.selection = selection;
     this.sheet = sheet;
     this.render();
   }
   show(mode: Mode) {
+    this.reorder.clear();
     this.captureExpansion();
     this.mode = mode;
     this.shell.tree.replaceChildren();
@@ -62,12 +65,39 @@ export class ProjectExplorer {
     this.render();
     this.shell.explorerModes.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)?.focus();
   }
+  /** Reveal an exact existing target without changing document selection or camera. */
+  reveal(target: Target, revision: Revision) {
+    if (!this.snapshot || JSON.stringify(this.snapshot.revision) !== JSON.stringify(revision))
+      return;
+    const key = keyOf(target);
+    if (!this.snapshot.objects.some((row) => keyOf(row.target) === key)) return;
+    this.shell.panes.show('explorer');
+    this.show('electrical');
+    const row = [...this.shell.tree.querySelectorAll<HTMLElement>('button[data-object]')].find(
+      (node) => node.dataset.object === key,
+    );
+    if (!row) return;
+    for (
+      let parent = row.parentElement;
+      parent && parent !== this.shell.tree;
+      parent = parent.parentElement
+    )
+      if (parent instanceof HTMLDetailsElement && parent.dataset.node !== key) {
+        parent.open = true;
+        if (parent.dataset.node) this.expansion.electrical.set(parent.dataset.node, true);
+      }
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   setLocked(locked: boolean) {
     this.locked = locked;
+    if (locked || !this.reorder.enabled()) this.reorder.clear();
     for (const button of this.shell.tree.querySelectorAll<HTMLButtonElement>(
       'button[data-sheet],button[data-object]',
-    ))
+    )) {
       button.disabled = locked;
+      if (button.dataset.sheet) button.draggable = !locked && this.reorder.enabled();
+    }
   }
   private paintMode() {
     this.shell.tree.setAttribute(
@@ -124,7 +154,11 @@ export class ProjectExplorer {
         this.selection,
         this.choose,
         this.expansion.electrical,
+        (event, target) => {
+          if (!this.locked) this.electricalMenu(event, target);
+        },
       );
+    this.rendered();
     this.setLocked(this.locked);
     body.scrollTop = scroll;
     if (focusKey) {

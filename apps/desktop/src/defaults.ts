@@ -1,15 +1,16 @@
-import { controlHelp } from './control-help';
+import { dialogFrame } from './shared/controls/dialog-frame';
+import { controlHelp } from './shared/controls/control-help';
 /** Project fallbacks are reviewed locally; Apply submits one guarded settings command. */
-import { unitPicker } from './unit-picker';
-import { dimension, readDimension, writeDimension } from './dimensions';
-import type { Context, DrawingDefaults, Reply } from './types';
-import type { Shell } from './shell';
-import { element } from './ui';
-import { appearanceControl } from './appearance-controls';
+import { unitPicker } from './shared/controls/unit-picker';
+import { dimension, readDimension, writeDimension } from './shared/controls/dimensions';
+import type { Context, DrawingDefaults, Reply } from './bridge/types';
+import type { Shell } from './workspace/shell';
+import { element } from './shared/controls/ui';
+import { appearanceControl } from './shared/controls/appearance-controls';
 import { applyTextKey } from './text';
-import { FontPalette } from './font-palette';
-import type { FontProperties } from './font-properties';
-import { send, inputId, errorText } from './transport';
+import { FontPalette } from './shared/controls/font-palette';
+import type { FontProperties } from './shared/text/font-properties';
+import { send, inputId, errorText } from './bridge/transport';
 export class DefaultsDialog {
   private dialog = element('dialog', 'settings-dialog');
   private form = element('form', 'settings-form');
@@ -32,7 +33,7 @@ export class DefaultsDialog {
     const heading = element('h2', '', 'Drawing defaults');
     controlHelp(
       heading,
-      'Project defaults update drawing properties that use the default. Object, view and named-style overrides take precedence.',
+      'Project defaults update existing drawing properties that inherit them. Object, view and named-style overrides take precedence. Creation presets affect new objects only; existing explicit overrides stay unchanged.',
     );
     heading.id = 'drawing-defaults-heading';
     this.dialog.setAttribute('aria-labelledby', heading.id);
@@ -69,6 +70,7 @@ export class DefaultsDialog {
     actions.append(this.cancel, this.applyButton);
     this.form.append(this.error, actions);
     this.dialog.append(this.form);
+    dialogFrame(this.dialog, 'appearance', this.applyButton, this.cancel, this.form);
     shell.app.append(this.dialog);
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -90,10 +92,17 @@ export class DefaultsDialog {
     this.captured = context;
     this.error.textContent = '';
     for (const [key, field] of this.fields) {
-      writeDimension(field, values[key]);
+      writeDimension(field, String(values[key] ?? ''));
       field.dispatchEvent(new Event('input'));
     }
-    this.fontValues = { font: values.font, height: values.text_height };
+    this.fontValues = {
+      font: values.font,
+      height: values.text_height,
+      bold: values.text_format?.bold ?? null,
+      italic: values.text_format?.italic ?? null,
+      horizontal: values.text_format?.horizontal ?? null,
+      vertical: values.text_format?.vertical ?? null,
+    };
     const palette = new FontPalette(
       [this.fontValues],
       'Default',
@@ -135,10 +144,16 @@ export class DefaultsDialog {
       );
       defaults.font = this.fontValues.font ?? '';
       defaults.text_height = this.fontValues.height ?? '';
+      const text_format = {
+        bold: this.fontValues.bold,
+        italic: this.fontValues.italic,
+        horizontal: this.fontValues.horizontal,
+        vertical: this.fontValues.vertical,
+      };
       const reply = await send({
         type: 'update_defaults',
         context: this.captured,
-        defaults,
+        defaults: { ...defaults, text_format },
         input: inputId(),
       });
       this.close();

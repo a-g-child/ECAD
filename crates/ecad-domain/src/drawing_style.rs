@@ -13,6 +13,8 @@ pub enum DrawingRole {
 /// Sparse overrides; absence means inherit independently for that property.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StylePatch {
+    /// Shared sparse text emphasis and paragraph anchors.
+    pub text_format: crate::TextFormat,
     /// Font override for text.
     pub font: Option<FontFamily>,
     /// Text height override in document units.
@@ -28,7 +30,10 @@ impl StylePatch {
     /// Rejects a text style carrying stroke width or a stroke style carrying font/height.
     pub fn validate_role(&self, role: DrawingRole) -> Result<(), DrawingError> {
         if (role == DrawingRole::Text && self.stroke_width.is_some())
-            || (role == DrawingRole::Stroke && (self.font.is_some() || self.text_height.is_some()))
+            || (role == DrawingRole::Stroke
+                && (self.font.is_some()
+                    || self.text_height.is_some()
+                    || self.text_format != crate::TextFormat::default()))
         {
             return Err(DrawingError::WrongRole);
         }
@@ -46,6 +51,8 @@ pub struct Appearance {
 /// Complete project role fallbacks. Updating these is a shared-style operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawingValues {
+    /// Shared text emphasis and paragraph anchors, with factory fallbacks for absent values.
+    pub text_format: crate::TextFormat,
     /// Portable font request for text without a more specific value.
     pub font: FontFamily,
     /// Default inherited text height in document units.
@@ -58,6 +65,7 @@ pub struct DrawingValues {
 impl Default for DrawingValues {
     fn default() -> Self {
         Self {
+            text_format: crate::TextFormat::default(),
             font: FontFamily::new("sans-serif").expect("nonblank constant"),
             text_height: DrawingLength::new(2_500).expect("positive constant"),
             stroke_width: DrawingLength::new(250).expect("positive constant"),

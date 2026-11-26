@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, error::Error, num::NonZeroUsize, sync::Arc, tim
 
 fn ids(offset: u128) -> Result<InstanceIds, Box<dyn Error>> {
     Ok(InstanceIds {
+        terminal_bridges: BTreeMap::new(),
         subsystems: [10, 20]
             .map(|id| Ok((SubsystemId::new(id)?, SubsystemId::new(id + offset)?)))
             .into_iter()

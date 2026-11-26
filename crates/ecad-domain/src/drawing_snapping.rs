@@ -3,13 +3,23 @@
 use super::DrawingDocument;
 use crate::*;
 
-fn midpoint(a: DrawingPoint, b: DrawingPoint) -> DrawingPoint {
-    // The average of two i64 values remains representable; Euclidean division rounds down.
-    DrawingPoint {
-        x: i64::try_from((i128::from(a.x) + i128::from(b.x)).div_euclid(2))
-            .expect("bounded average"),
-        y: i64::try_from((i128::from(a.y) + i128::from(b.y)).div_euclid(2))
-            .expect("bounded average"),
+impl DrawingRectangle {
+    /// Centre in micrometres, rounding each half-unit toward the smaller coordinate.
+    pub fn centre(self) -> DrawingPoint {
+        let [a, b] = self.corners();
+        a.midpoint(b)
+    }
+
+    /// Axis extrema of the ellipse inscribed in these bounds, in clockwise order.
+    pub fn quadrants(self) -> [(SnapQuadrant, DrawingPoint); 4] {
+        let [a, b] = self.corners();
+        let centre = self.centre();
+        [
+            (SnapQuadrant::Top, DrawingPoint { y: a.y, ..centre }),
+            (SnapQuadrant::Right, DrawingPoint { x: b.x, ..centre }),
+            (SnapQuadrant::Bottom, DrawingPoint { y: b.y, ..centre }),
+            (SnapQuadrant::Left, DrawingPoint { x: a.x, ..centre }),
+        ]
     }
 }
 fn grid_coordinate(point: i64, origin: i64, spacing: u32) -> i64 {
@@ -26,10 +36,53 @@ fn grid_coordinate(point: i64, origin: i64, spacing: u32) -> i64 {
         .or_else(|_| i64::try_from(other))
         .expect("at least one neighboring grid line is representable")
 }
+impl DrawingGrid {
+    /// Nearest representable grid point; half ties choose smaller coordinates independently per axis.
+    /// Uses wide integer arithmetic, including when the origin and point span the i64 range.
+    pub fn nearest(&self, point: DrawingPoint) -> DrawingPoint {
+        DrawingPoint {
+            x: grid_coordinate(point.x, self.origin.x, self.spacing.micrometres()),
+            y: grid_coordinate(point.y, self.origin.y, self.spacing.micrometres()),
+        }
+    }
+}
+#[derive(Default)]
+struct CrossingPrimitives(Vec<((ObjectRef, usize), SnapPrimitive)>);
+
+impl CrossingPrimitives {
+    fn add(&mut self, id: (ObjectRef, usize), shape: SnapPrimitive, query: &SnapQuery) {
+        let (min, max) = shape.bounds();
+        let p = query.position;
+        let radius = u64::from(query.settings.tolerance_um);
+        if p.x.abs_diff(p.x.clamp(min.x, max.x)) <= radius
+            && p.y.abs_diff(p.y.clamp(min.y, max.y)) <= radius
+        {
+            self.0.push((id, shape));
+        }
+    }
+    fn collect(&mut self, object: ObjectRef, points: &[DrawingPoint], query: &SnapQuery) {
+        for (i, p) in points.windows(2).enumerate() {
+            self.add((object, i), SnapPrimitive::Segment(p[0], p[1]), query);
+        }
+    }
+    fn offer(self, mut offer: impl FnMut(SnapTarget, DrawingPoint)) {
+        visit_drafting_intersections(self.0, |first, second, p| {
+            offer(
+                SnapTarget::Intersection {
+                    first,
+                    second,
+                    position: (p.x, p.y),
+                },
+                p,
+            )
+        });
+    }
+}
+
 impl DrawingDocument {
     /// Query all enabled candidates in one view without changing geometry or connectivity.
     ///
-    /// Rank terminal anchors, endpoints, midpoints, then grid; within each class use
+    /// Rank terminal anchors, endpoints, geometric references, then grid; within each class use
     /// exact squared distance then typed target identity. Distances are filtered per
     /// axis before squaring, avoiding overflow even across the full coordinate span.
     /// Coincident targets remain visible for explicit cycling. This implementation
@@ -40,6 +93,7 @@ impl DrawingDocument {
         if self.view(query.view).is_none() {
             return Err(DrawingError::MissingView(query.view));
         }
+        let mut crossings = CrossingPrimitives::default();
         let mut candidates = Vec::new();
         let tolerance = u128::from(query.settings.tolerance_um);
         let mut offer = |target, position: DrawingPoint| {
@@ -68,6 +122,9 @@ impl DrawingDocument {
             .routes()
             .filter(|r| r.view == query.view && !query.excluded.contains(&ObjectRef::Route(r.id)))
         {
+            if query.settings.intersections {
+                crossings.collect(ObjectRef::Route(route.id), &route.points, query);
+            }
             if query.settings.endpoints {
                 for (index, end) in [SnapEnd::First, SnapEnd::Last].into_iter().enumerate() {
                     if route.anchors[index]
@@ -96,7 +153,7 @@ impl DrawingDocument {
                             route: route.id,
                             segment,
                         },
-                        midpoint(pair[0], pair[1]),
+                        pair[0].midpoint(pair[1]),
                     );
                 }
             }
@@ -104,6 +161,41 @@ impl DrawingDocument {
         for line in self.polylines().filter(|p| {
             p.view == query.view && !query.excluded.contains(&ObjectRef::Polyline(p.id))
         }) {
+            if line.ellipse {
+                let a = line.points[0];
+                let b = line.points[1];
+                let bounds = DrawingRectangle::from_corners(a, b).expect("validated ellipse");
+                if query.settings.intersections {
+                    crossings.add(
+                        (ObjectRef::Polyline(line.id), 0),
+                        SnapPrimitive::Ellipse(a, b),
+                        query,
+                    );
+                }
+                if query.settings.centres {
+                    offer(SnapTarget::ArtworkCentre(line.id), bounds.centre());
+                }
+                if query.settings.quadrants {
+                    for (quadrant, position) in bounds.quadrants() {
+                        offer(
+                            SnapTarget::EllipseQuadrant {
+                                polyline: line.id,
+                                quadrant,
+                            },
+                            position,
+                        );
+                    }
+                }
+                continue;
+            }
+            if query.settings.intersections {
+                crossings.collect(ObjectRef::Polyline(line.id), &line.points, query);
+            }
+            if query.settings.centres
+                && let Some(bounds) = DrawingRectangle::from_outline(&line.points)
+            {
+                offer(SnapTarget::ArtworkCentre(line.id), bounds.centre());
+            }
             if query.settings.endpoints {
                 offer(
                     SnapTarget::PolylineEndpoint {
@@ -127,19 +219,14 @@ impl DrawingDocument {
                             polyline: line.id,
                             segment,
                         },
-                        midpoint(pair[0], pair[1]),
+                        pair[0].midpoint(pair[1]),
                     );
                 }
             }
         }
+        crossings.offer(&mut offer);
         if let Some(grid) = query.settings.grid {
-            offer(
-                SnapTarget::Grid,
-                DrawingPoint {
-                    x: grid_coordinate(query.position.x, grid.origin.x, grid.spacing.micrometres()),
-                    y: grid_coordinate(query.position.y, grid.origin.y, grid.spacing.micrometres()),
-                },
-            );
+            offer(SnapTarget::Grid, grid.nearest(query.position));
         }
         candidates.sort_by_key(|c| (c.target.priority(), c.distance_squared_um, c.target));
         Ok(candidates)

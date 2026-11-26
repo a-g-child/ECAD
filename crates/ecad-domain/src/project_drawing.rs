@@ -17,7 +17,13 @@ impl Project {
     ) -> Result<DrawingDocument, ModelError> {
         drawing.validate()?;
         self.check_drawing_references(&drawing)?;
+        self.check_symbol_drawing(&drawing)?;
         self.check_sheet_views(&drawing)?;
+        if !drawing.connection_labels.is_empty() {
+            let mut candidate = self.clone();
+            candidate.drawing = drawing.clone();
+            candidate.validate_connection_labels()?;
+        }
         Ok(std::mem::replace(&mut self.drawing, drawing))
     }
     /// Insert one drawing view through aggregate invariants.
@@ -67,6 +73,13 @@ impl Project {
     /// # Errors
     /// Returns identity, reference, role, or in-use failures without partial mutation.
     pub fn remove_drawing_style(&mut self, id: StyleId) -> Result<DrawingStyle, DrawingError> {
+        if self
+            .symbols
+            .values()
+            .any(|r| r.appearance.style == Some(id) || r.text_appearance.style == Some(id))
+        {
+            return Err(DrawingError::StyleInUse(id));
+        }
         self.drawing.remove_style(id)
     }
     /// Insert one drawing label through aggregate invariants.
@@ -135,7 +148,11 @@ impl Project {
         let observation = self.property(target, property)?;
         if property.is_inheritable() {
             Ok(PropertyState::Override(
-                self.drawing.override_value(target, property),
+                if let ObjectRef::Symbol(id) = target {
+                    self.symbol_override(id, property)
+                } else {
+                    self.drawing.override_value(target, property)
+                },
             ))
         } else {
             Ok(PropertyState::Field(observation.value))
@@ -153,7 +170,11 @@ impl Project {
         let previous = self.property_state(target, property)?;
         match state {
             PropertyState::Override(value) if property.is_inheritable() => {
-                self.drawing.set_override(target, property, value)?
+                if let ObjectRef::Symbol(id) = target {
+                    self.set_symbol_override(id, property, value)?;
+                } else {
+                    self.drawing.set_override(target, property, value)?;
+                }
             }
             PropertyState::Field(value) if !property.is_inheritable() => {
                 self.set_property(target, property, value)?;

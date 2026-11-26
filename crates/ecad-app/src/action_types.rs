@@ -142,6 +142,12 @@ impl BindingScope {
 pub struct ActionContext {
     /// Separate template-editor epoch/revision; never a project revision or sheet identity.
     pub editor: Option<Revision>,
+    /// The captured independent editor is a symbol definition, not a template.
+    pub symbol_editor: bool,
+    /// Captured local pin/path within the independent definition draft.
+    pub symbol_selection: Option<crate::SymbolSelection>,
+    /// Complete captured local selection; duplicates are resolved once by stable identity.
+    pub symbol_selections: Vec<crate::SymbolSelection>,
     /// Captured template selection, separate from electrical occurrence identities.
     pub template_selection: Option<crate::TemplateSelection>,
     /// Observed document/session revision, never replaced silently during invocation.
@@ -150,6 +156,8 @@ pub struct ActionContext {
     pub focus: ActionFocus,
     /// Original selection; hover fallback is not implied.
     pub selection: BTreeSet<ObjectRef>,
+    /// Captured segment index of the sole selected drawing route; transient, never document data.
+    pub route_segment: Option<usize>,
     /// Original drawing view for placement actions.
     pub view: Option<ViewId>,
     /// Optional captured project sheet; supplied by sheet workspaces, absent in definition editors.
@@ -173,11 +181,14 @@ impl ActionContext {
         }
     }
     pub(crate) fn same_sequence_target(&self, other: &Self) -> bool {
-        self.editor == other.editor
+        self.symbol_selection == other.symbol_selection
+            && self.symbol_editor == other.symbol_editor
+            && self.editor == other.editor
             && self.template_selection == other.template_selection
             && self.revision == other.revision
             && self.focus == other.focus
             && self.selection == other.selection
+            && self.route_segment == other.route_segment
             && self.view == other.view
             && self.sheet == other.sheet
             && self.tool_active == other.tool_active
@@ -189,6 +200,16 @@ impl ActionContext {
 /// Typed unavailability, shared by palette, menus, shortcuts, and execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionDisabled {
+    /// Select one real terminal/conductor or its anchor/route representation.
+    PhysicalTraceTargetRequired,
+    /// Select one orthogonal wire route in the active drawing view.
+    OrthogonalRouteRequired,
+    /// Drawing-only deletion cannot resolve this complete selection.
+    DrawingDelete(crate::DrawingDeleteError),
+    /// Save a symbol revision or explicitly discard its draft before closing.
+    UnsavedSymbol,
+    /// Finish symbol publication requirements before saving an immutable revision.
+    IncompleteSymbol,
     /// Selected template cells cannot participate in the requested structural edit.
     TemplateSelection,
     /// Save or explicitly discard the template draft before this operation.
@@ -209,6 +230,14 @@ pub enum ActionDisabled {
     TextEditorOwnsUndo,
     /// Action needs selected existing objects.
     NoSelection,
+    /// Navigation requires exactly one selected object.
+    SingleSelectionRequired,
+    /// Select an exact pinned occurrence root to unlock its structure.
+    PinnedOccurrenceRequired,
+    /// Select an exact local occurrence root with retained historical ancestry.
+    LocalAncestryRequired,
+    /// Select a drawing representation with an attached sheet; physical objects can have many copies.
+    DrawingRepresentationRequired,
     /// A captured selection object no longer exists.
     MissingTarget(ObjectRef),
     /// Placement requires an existing active drawing view.
@@ -219,4 +248,6 @@ pub enum ActionDisabled {
     CanvasRequired,
     /// There is no active transient tool to cancel.
     NoActiveTool,
+    /// Finish or cancel the current transient tool before placing equipment.
+    ActiveTool,
 }

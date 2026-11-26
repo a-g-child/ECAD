@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PatchData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text_format: Option<crate::text_format_data::TextFormatData>,
     font: Option<String>,
     text_height_um: Option<u32>,
     stroke_width_um: Option<u32>,
@@ -21,6 +23,8 @@ pub(crate) struct AppearanceData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ValuesData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text_format: Option<crate::text_format_data::TextFormatData>,
     font: String,
     text_height_um: u32,
     stroke_width_um: u32,
@@ -46,6 +50,8 @@ fn channels(value: DrawingColour) -> [u8; 3] {
 impl From<&StylePatch> for PatchData {
     fn from(value: &StylePatch) -> Self {
         Self {
+            text_format: (value.text_format != TextFormat::default())
+                .then(|| (&value.text_format).into()),
             font: value.font.as_ref().map(|font| font.name().to_owned()),
             text_height_um: value.text_height.map(DrawingLength::micrometres),
             stroke_width_um: value.stroke_width.map(DrawingLength::micrometres),
@@ -57,6 +63,12 @@ impl TryFrom<PatchData> for StylePatch {
     type Error = ProjectFileError;
     fn try_from(value: PatchData) -> Result<Self, Self::Error> {
         Ok(Self {
+            text_format: value
+                .text_format
+                .map(TryInto::try_into)
+                .transpose()
+                .map_err(|e| ProjectFileError::Model(DrawingError::TextFormat(e).into()))?
+                .unwrap_or_default(),
             font: value.font.map(FontFamily::new).transpose()?,
             text_height: value.text_height_um.map(DrawingLength::new).transpose()?,
             stroke_width: value.stroke_width_um.map(DrawingLength::new).transpose()?,
@@ -85,6 +97,8 @@ impl From<&DrawingSettings> for SettingsData {
     fn from(value: &DrawingSettings) -> Self {
         Self {
             base: ValuesData {
+                text_format: (value.base.text_format != TextFormat::default())
+                    .then(|| (&value.base.text_format).into()),
                 font: value.base.font.name().to_owned(),
                 text_height_um: value.base.text_height.micrometres(),
                 stroke_width_um: value.base.stroke_width.micrometres(),
@@ -100,6 +114,13 @@ impl TryFrom<SettingsData> for DrawingSettings {
     fn try_from(value: SettingsData) -> Result<Self, Self::Error> {
         Ok(Self {
             base: DrawingValues {
+                text_format: value
+                    .base
+                    .text_format
+                    .map(TryInto::try_into)
+                    .transpose()
+                    .map_err(|e| ProjectFileError::Model(DrawingError::TextFormat(e).into()))?
+                    .unwrap_or_default(),
                 font: FontFamily::new(value.base.font)?,
                 text_height: DrawingLength::new(value.base.text_height_um)?,
                 stroke_width: DrawingLength::new(value.base.stroke_width_um)?,

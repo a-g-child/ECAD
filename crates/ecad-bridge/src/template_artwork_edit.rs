@@ -13,6 +13,7 @@ pub(crate) struct ArtworkEditRow {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Edit {
+    reshape: Option<Vec<[String; 2]>>,
     // Both absent arms a creation tool without manufacturing an object or undo entry.
     start: Option<[String; 2]>,
     end: Option<[String; 2]>,
@@ -53,7 +54,38 @@ impl ArtworkEditRow {
         if self.edit.contents.is_some() && kind != Some(TemplatePrimitive::Text) {
             return Err(error("Text contents require the text creation tool".into()));
         }
-        if let Some(points) = self.edit.points {
+        if let Some(points) = self.edit.reshape {
+            let index = index
+                .filter(|_| {
+                    kind.is_none()
+                        && self.edit.start.is_none()
+                        && self.edit.end.is_none()
+                        && self.edit.points.is_none()
+                })
+                .ok_or_else(|| error("Choose existing artwork to reshape".into()))?;
+            let vertices = points
+                .into_iter()
+                .map(|[x, y]| Ok([x.parse::<i64>()?, y.parse::<i64>()?]))
+                .collect::<Result<Vec<_>, std::num::ParseIntError>>()
+                .map_err(|e| error(e.to_string()))?;
+            let graphic = &mut graphics[index];
+            let paper = old.layout().paper();
+            let next = match (&graphic.shape, vertices.as_slice()) {
+                (TemplateGraphicShape::Polyline(_), points) => {
+                    TemplateGraphic::from_vertices(id, points, paper)
+                }
+                (TemplateGraphicShape::Ellipse, [a, b]) => {
+                    TemplateGraphic::between(id, TemplatePrimitive::Ellipse, *a, *b, paper)
+                }
+                (TemplateGraphicShape::Rectangle, [a, b]) => {
+                    TemplateGraphic::between(id, TemplatePrimitive::Rectangle, *a, *b, paper)
+                }
+                _ => return Err(error("Choose valid vector geometry".into())),
+            }
+            .map_err(|e| error(e.to_string()))?;
+            graphic.shape = next.shape;
+            graphic.bounds = next.bounds;
+        } else if let Some(points) = self.edit.points {
             if kind != Some(TemplatePrimitive::Polyline)
                 || self.edit.start.is_some()
                 || self.edit.end.is_some()

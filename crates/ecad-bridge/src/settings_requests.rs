@@ -4,6 +4,7 @@ impl DesktopBridge {
     pub(super) fn settings_request(&mut self, request: Request) -> Result<Response, BridgeError> {
         match request {
             Request::UpdateMetadata {
+                template_catalog,
                 template_defaults,
                 context,
                 values,
@@ -13,12 +14,12 @@ impl DesktopBridge {
                 let values = metadata::parse(values)?;
                 let properties = template_defaults.is_some();
                 let parameters = if let Some(defaults) = template_defaults {
+                    let (templates, imports) =
+                        self.saved_template_defaults(template_catalog.as_deref(), defaults)?;
                     ActionParameters::ProjectProperties {
                         metadata: values,
-                        templates: crate::project_templates::parse(
-                            self.document.session().project(),
-                            defaults,
-                        )?,
+                        templates,
+                        imports,
                     }
                 } else {
                     ActionParameters::ProjectMetadata(values)

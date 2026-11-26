@@ -1,0 +1,29 @@
+/* Compact navigation uses the existing bottom track; canvas and panes keep their geometry. */
+.workspace-navigation {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 50%;
+}
+.workspace-navigation > button {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+}
+.hierarchy-trail {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: auto;
+}
+.hierarchy-trail button {
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hierarchy-trail [aria-current='page'] {
+  color: var(--muted);
+}

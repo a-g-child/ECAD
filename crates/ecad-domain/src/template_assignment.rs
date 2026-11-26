@@ -4,6 +4,8 @@ use std::{collections::BTreeSet, error::Error, fmt};
 /// One sheet's frame choice and inherited variant, including its exact paper projection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetTemplateAssignment {
+    /// Exact sheet-owned values, including unmatched historical entries.
+    pub entries: std::collections::BTreeMap<crate::SheetFieldRef, String>,
     /// Existing stable sheet identity.
     pub sheet: SheetId,
     /// Explicit template override, or owning-document inheritance.
@@ -146,6 +148,7 @@ impl Project {
                 .sheets()
                 .iter()
                 .map(|s| SheetTemplateAssignment {
+                    entries: s.entries.clone(),
                     sheet: s.id,
                     template: s.template,
                     inherited_variant: s.inherited_variant,
@@ -185,6 +188,7 @@ impl Project {
                 .iter_mut()
                 .find(|s| s.id == row.sheet)
                 .ok_or(TemplateAssignmentError::Membership)?;
+            sheet.entries = row.entries;
             sheet.template = row.template;
             sheet.inherited_variant = row.inherited_variant;
             sheet.paper = row.paper;

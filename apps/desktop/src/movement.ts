@@ -1,13 +1,15 @@
+import { CanvasToolPanel, exactPositionFields } from './shared/tools/canvas-tool-panel';
+import { gridInput } from './shared/drawing/grid';
 /** Transient placement controls; the engine owns snapping, geometry and commit proposals. */
-import { dimension, readDimension, writeDimension } from './dimensions';
-import type { Context, MoveRow, Reply } from './types';
-import type { Shell } from './shell';
+import { dimension, readDimension, writeDimension } from './shared/controls/dimensions';
+import type { Context, MoveRow, Reply } from './bridge/types';
+import type { Shell } from './workspace/shell';
 import { DrawingCanvas } from './canvas';
-import { element } from './ui';
+import { element } from './shared/controls/ui';
 import type { DragPlacement, PointerPosition } from './canvas-input';
-import type { Target } from './types';
-import { keyOf } from './types';
-import { errorText, inputId, send } from './transport';
+import type { Target } from './bridge/types';
+import { keyOf } from './bridge/types';
+import { errorText, inputId, send } from './bridge/transport';
 export class MovementTool {
   active = false;
   private generation = 0;
@@ -17,6 +19,7 @@ export class MovementTool {
   private idle: (() => void)[] = [];
   private valid = false;
   private committing = false;
+  private finishing = false;
   private suppressed = false;
   private lastPointer: { x: string; y: string; tolerance: number } | null = null;
   private bar = element('div', 'move-bar');
@@ -25,11 +28,11 @@ export class MovementTool {
   private reference = element('select', 'move-reference');
   private applyButton = element('button', 'plain', 'Apply');
   private cancelButton = element('button', 'plain', 'Cancel');
-  private note = element(
-    'span',
-    'move-note',
-    'M · Move selected labels, paths and terminal anchors',
-  );
+  private panel: CanvasToolPanel;
+  private errorMessage = '';
+  private previewMessage = '';
+  private positioned = false;
+  private dragging = false;
   private captured: Context | null = null;
   constructor(
     private shell: Shell,
@@ -45,8 +48,10 @@ export class MovementTool {
     for (const input of [this.x, this.y]) {
       input.type = 'text';
       input.inputMode = 'numeric';
-      input.addEventListener('input', () => {
+      const edited = () => {
         this.lastPointer = null;
+        this.positioned = true;
+        this.errorMessage = '';
         this.queue({
           x: readDimension(this.x),
           y: readDimension(this.y),
@@ -55,9 +60,17 @@ export class MovementTool {
           candidate: null,
           tolerance_um: 0,
         });
+      };
+      input.addEventListener('input', (event) => {
+        if (!(event as InputEvent).isComposing) edited();
       });
+      input.addEventListener('compositionend', edited);
       input.addEventListener('keydown', (e) => {
         if (e.isComposing) return;
+        if (e.repeat && ['Enter', 'Escape'].includes(e.key)) {
+          e.preventDefault();
+          return;
+        }
         if (e.key === 'Enter') {
           e.preventDefault();
           void this.commit();
@@ -75,21 +88,20 @@ export class MovementTool {
     this.cancelButton.addEventListener('click', () => {
       if (!this.committing) this.cancelAction();
     });
-    this.bar.append(
-      this.reference,
-      element('span', '', 'X'),
-      this.x,
-      element('span', '', 'Y'),
-      this.y,
-      this.applyButton,
-      this.cancelButton,
-      this.note,
-    );
+    const reference = element('label', 'placement-coordinate-fields', 'Reference');
+    reference.append(this.reference);
+    this.panel = new CanvasToolPanel(this.bar, {
+      content: [reference, exactPositionFields(this.x, this.y)],
+      fields: [this.reference, this.x, this.y],
+      actions: [this.applyButton, this.cancelButton],
+      hint: 'Enter: Apply · Escape: Cancel · Tab: cycle snaps · Alt: suppress snapping',
+    });
     shell.placement.append(this.bar);
     this.controls();
   }
   private controls() {
     this.bar.classList.toggle('moving', this.active);
+    this.bar.hidden = !this.active || this.dragging;
     this.shell.app.querySelector('[data-tool="select"]')?.classList.toggle('active', !this.active);
     this.shell.app
       .querySelector('.tool[data-action="drawing.selection.move"]')
@@ -98,15 +110,53 @@ export class MovementTool {
       node.hidden = !this.active;
     for (const node of [this.x, this.y, this.reference, this.cancelButton])
       node.disabled = this.committing || !this.row;
-    this.applyButton.disabled = !this.valid || this.pumping || !!this.pending;
-    this.shell.sheets.disabled = this.active;
+    this.applyButton.disabled = !this.valid || this.pumping || !!this.pending || this.committing;
+    const checking = this.pumping || !!this.pending;
+    this.panel.update({
+      active: this.active,
+      stage: !this.row
+        ? 'Preparing move'
+        : this.committing
+          ? 'Applying move'
+          : this.errorMessage
+            ? 'Check the position'
+            : this.positioned
+              ? '2 · Review and apply'
+              : '1 · Position selection',
+      instruction: this.errorMessage
+        ? 'Correct the exact coordinates or choose another position.'
+        : this.committing
+          ? 'Finishing the captured move…'
+          : this.positioned
+            ? 'Review the preview, then click the sheet or Apply. Escape cancels.'
+            : 'Choose a reference, then move over the sheet or enter its exact destination.',
+      error: this.errorMessage,
+      feedback: checking
+        ? 'Checking the latest position…'
+        : this.valid && this.row?.snap
+          ? `${this.row.snap} snap · ${(this.row.chosen ?? 0) + 1}/${this.row.candidates}`
+          : this.valid
+            ? 'Exact destination · electrical connections stay unchanged'
+            : '',
+    });
+    this.applyButton.title =
+      this.errorMessage ||
+      (this.committing
+        ? 'Applying the captured move'
+        : checking
+          ? 'Checking the latest position'
+          : !this.valid
+            ? 'Prepare a valid move first'
+            : 'Apply the captured move preview');
+    this.applyButton.setAttribute('aria-description', this.applyButton.title);
     this.shell.inspector.inert = this.active;
     this.changed();
   }
-  async begin(context: Context, index = 0) {
+  async begin(context: Context, index = 0, dragging = false) {
     if (this.committing) return;
     this.clear();
     this.active = true;
+    this.dragging = dragging;
     this.captured = context;
     const generation = this.generation;
     this.reference.replaceChildren(
@@ -117,8 +167,6 @@ export class MovementTool {
         return option;
       }),
     );
-    this.note.textContent =
-      'Move · Exact X/Y in the displayed units · Tab cycles snaps · Hold Alt to suppress';
     this.controls();
     try {
       const reply = await send({
@@ -131,16 +179,18 @@ export class MovementTool {
       this.shell.canvas.focus();
       this.drawing.movement = {
         point: (x, y, tolerance) => {
+          if (this.finishing) return;
           if (
             this.lastPointer?.x === x &&
             this.lastPointer.y === y &&
             this.lastPointer.tolerance === tolerance
           )
             return;
+          this.positioned = true;
           this.lastPointer = { x, y, tolerance };
           this.pointer();
         },
-        commit: () => void this.commit(),
+        commit: () => void this.finish(generation),
       };
     } catch (error) {
       if (generation !== this.generation) return;
@@ -156,6 +206,7 @@ export class MovementTool {
   ): Promise<DragPlacement | null> {
     const generation = this.generation;
     this.active = true;
+    this.dragging = true;
     this.controls();
     try {
       const requested = await send({
@@ -165,12 +216,14 @@ export class MovementTool {
         input: inputId(),
       });
       if (generation !== this.generation || requested.request !== 'move') return null;
-      await this.begin(
+      const begun = this.begin(
         context,
         context.selection.findIndex((t) => keyOf(t) === keyOf(target)),
+        true,
       );
-      if (!this.active || !this.row) return null;
       const lifetime = this.generation;
+      await begun;
+      if (!this.active || lifetime !== this.generation || !this.row) return null;
       const dx = BigInt(this.row.x) - BigInt(start.x),
         dy = BigInt(this.row.y) - BigInt(start.y);
       const point = (p: PointerPosition) => {
@@ -186,9 +239,7 @@ export class MovementTool {
         finish: async (p) => {
           if (lifetime !== this.generation) return;
           point(p);
-          if (this.pumping || this.pending)
-            await new Promise<void>((resolve) => this.idle.push(resolve));
-          if (lifetime === this.generation) await this.commit();
+          await this.finish(lifetime);
         },
         cancel: () => {
           if (lifetime === this.generation) this.cancelAction();
@@ -213,9 +264,14 @@ export class MovementTool {
     });
   }
   private queue(fields: Record<string, unknown>) {
-    if (!this.active || !this.row) return;
+    if (!this.active || !this.row || this.committing || this.finishing) return;
     this.valid = false;
-    this.pending = { type: 'preview_move', session: this.row.session, ...fields };
+    this.pending = {
+      grid: gridInput(),
+      type: 'preview_move',
+      session: this.row.session,
+      ...fields,
+    };
     this.controls();
     void this.pump();
   }
@@ -234,7 +290,8 @@ export class MovementTool {
           if (generation === this.generation && !this.pending) {
             this.valid = false;
             this.drawing.clearPreview();
-            this.status(errorText(error), true);
+            this.errorMessage = errorText(error);
+            this.previewStatus(this.errorMessage, true);
           }
         }
       }
@@ -250,20 +307,39 @@ export class MovementTool {
   private accept(reply: Reply) {
     if (!reply.movement) throw new Error('Missing movement preview');
     this.row = reply.movement;
+    this.errorMessage = '';
     this.valid = true;
     // Preserve the user's raw exact input while typing, including large integers.
     if (document.activeElement !== this.x) writeDimension(this.x, this.row.x);
     if (document.activeElement !== this.y) writeDimension(this.y, this.row.y);
-    this.drawing.preview(
-      this.row.scene,
-      this.row.snap ? [Number(this.row.x) / 1000, Number(this.row.y) / 1000] : undefined,
-    );
-    this.status(
+    this.drawing.previewPlacement(this.row);
+    this.previewStatus(
       this.row.snap
         ? `${this.row.snap} snap · ${(this.row.chosen ?? 0) + 1}/${this.row.candidates}`
-        : 'Exact placement · Apply or Escape to cancel',
+        : this.dragging
+          ? 'Release to move · Escape cancels'
+          : 'Exact placement · Apply or Escape to cancel',
     );
     this.controls();
+  }
+  private previewStatus(message: string, error = false) {
+    const key = `${error}:${message}`;
+    if (key === this.previewMessage) return;
+    this.previewMessage = key;
+    this.status(message, error);
+  }
+  private async finish(generation: number) {
+    if (!this.active || this.finishing || this.committing || generation !== this.generation) return;
+    this.finishing = true;
+    if (this.pumping || this.pending) await new Promise<void>((resolve) => this.idle.push(resolve));
+    if (generation !== this.generation) return;
+    this.finishing = false;
+    if (this.valid) await this.commit();
+    else if (this.dragging) {
+      const message = this.errorMessage || 'The selection cannot be moved there.';
+      this.cancelAction();
+      this.status(message, true);
+    }
   }
   async commit() {
     if (!this.active || !this.valid || this.pumping || this.pending || !this.row) return;
@@ -321,6 +397,7 @@ export class MovementTool {
   clear() {
     this.generation++;
     this.committing = false;
+    this.finishing = false;
     this.active = false;
     this.row = null;
     this.valid = false;
@@ -330,7 +407,9 @@ export class MovementTool {
     this.suppressed = false;
     this.drawing.movement = null;
     this.drawing.clearPreview();
-    this.note.textContent = 'M · Move selected labels, paths and terminal anchors';
+    this.errorMessage = this.previewMessage = '';
+    this.positioned = false;
+    this.dragging = false;
     this.controls();
   }
 }

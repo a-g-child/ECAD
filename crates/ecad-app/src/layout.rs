@@ -136,9 +136,22 @@ pub(crate) fn layout_origins(
     let mut view = None;
     let mut origins = BTreeMap::new();
     let drawing = project.drawing();
-    for target in selection.into_iter().collect::<BTreeSet<_>>() {
+    let selected = selection.into_iter().collect::<BTreeSet<_>>();
+    for target in selected.iter().copied() {
+        if let ObjectRef::Anchor(id) = target
+            && let Some(owner) = project.symbol_anchor_owner(id)
+        {
+            if selected.contains(&ObjectRef::Symbol(owner)) {
+                continue;
+            }
+            return Err(LayoutError::UnsupportedTarget(target));
+        }
         project.require_object(target)?;
         let (current_view, origin) = match target {
+            ObjectRef::Symbol(id) => {
+                let item = project.symbol_representation(id).expect("required symbol");
+                (item.view, item.origin)
+            }
             ObjectRef::Picture(id) => {
                 let item = drawing.picture(id).expect("required picture");
                 (item.view, item.position)
@@ -198,6 +211,7 @@ pub(crate) fn layout_plan_candidate(
         affected_routes: BTreeSet::new(),
     };
     let mut anchors = BTreeMap::new();
+    let mut symbols = BTreeMap::new();
     for (target, before) in origins {
         let after = destinations[&target];
         if before != after {
@@ -208,6 +222,15 @@ pub(crate) fn layout_plan_candidate(
             });
         }
         let changed = match target {
+            ObjectRef::Symbol(id) => {
+                if matches!(operation, LayoutOperation::Transform(_)) {
+                    return Err(LayoutError::UnsupportedTarget(target));
+                }
+                if before != after {
+                    symbols.insert(id, after);
+                }
+                before != after
+            }
             ObjectRef::Picture(id) => {
                 if matches!(operation, LayoutOperation::Transform(_)) {
                     return Err(LayoutError::UnsupportedTarget(target));
@@ -257,6 +280,30 @@ pub(crate) fn layout_plan_candidate(
             plan.unchanged.insert(target);
         }
     }
+    if !symbols.is_empty() {
+        let owned = symbols.keys().flat_map(|id| {
+            project
+                .symbol_representation(*id)
+                .expect("known symbol")
+                .pins
+                .values()
+                .map(|m| m.anchor)
+        });
+        plan.affected_routes = project
+            .drawing()
+            .route_layout(owned.chain(anchors.keys().copied()))?
+            .routes
+            .iter()
+            .map(|r| r.id)
+            .collect();
+        plan.commands.push(
+            crate::SymbolCommand::MoveGroup {
+                symbols,
+                anchors: std::mem::take(&mut anchors),
+            }
+            .into(),
+        );
+    }
     if !anchors.is_empty() {
         plan.affected_routes = project
             .drawing()
@@ -290,10 +337,10 @@ pub(crate) fn layout_plan_candidate(
 }
 
 /// Calculate exact target origins independently of object replacement and route adjustment.
-fn layout_destinations(
-    origins: &BTreeMap<ObjectRef, DrawingPoint>,
+pub(crate) fn layout_destinations<T: Ord + Copy>(
+    origins: &BTreeMap<T, DrawingPoint>,
     operation: LayoutOperation,
-) -> Result<BTreeMap<ObjectRef, DrawingPoint>, LayoutError> {
+) -> Result<BTreeMap<T, DrawingPoint>, LayoutError> {
     let mut destinations = origins.clone();
     match operation {
         LayoutOperation::Transform(transform) => {

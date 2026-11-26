@@ -1,0 +1,96 @@
+/* Inset surfaces share shell tracks; gaps never become drawing hit targets. */
+#app {
+  background: var(--canvas-surround);
+  grid-template-rows:
+    var(--menubar-height) calc(var(--ribbon-height) + var(--workbench-inset))
+    minmax(0, 1fr) var(--statusbar-height);
+}
+.ribbon {
+  --ribbon-inset: 3px;
+  --ribbon-inner-radius: calc(var(--workbench-radius) - var(--ribbon-inset));
+  margin: var(--workbench-inset) var(--workbench-inset) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--workbench-radius);
+  overflow: hidden;
+}
+.ribbon-tabs {
+  height: 25px;
+  padding: var(--ribbon-inset);
+}
+.ribbon-tab {
+  border-radius: var(--ribbon-inner-radius);
+  margin: 0;
+  padding: 0 14px;
+}
+.ribbon-panel {
+  padding-inline: var(--ribbon-inset);
+}
+.ribbon-group:first-child {
+  padding-inline-start: 0;
+}
+.ribbon-commands .ribbon-command {
+  border: 0;
+  border-radius: var(--ribbon-inner-radius);
+}
+.ribbon-tab[aria-selected='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
+  box-shadow: none;
+}
+.workspace {
+  padding: var(--workbench-inset);
+  background: var(--canvas-surround);
+}
+.editor-surface {
+  column-gap: var(--workbench-gap);
+}
+.editor-surface > .pane {
+  border-block: 0;
+  border-radius: var(--workbench-radius);
+  overflow: hidden;
+}
+.editor-surface > .pane > .pane-header {
+  background: var(--raised);
+}
+.editor-surface > .editor-center {
+  border-radius: var(--workbench-radius);
+  overflow: hidden;
+}
+.pane-collapsed > .pane-rail {
+  flex: 1;
+  min-height: 0;
+}
+/* Sparse command glyph accents aid scanning without colouring every control. */
+.ribbon-command:where(:enabled:not(.active):not(:active))
+  :is(
+    .icon[data-icon='line'],
+    .icon[data-icon='path'],
+    .icon[data-icon='rectangle'],
+    .icon[data-icon='ellipse'],
+    .icon[data-icon='picture']
+  ) {
+  color: var(--sheet-accent);
+}
+.ribbon-command:where(:enabled:not(.active):not(:active)) .icon[data-icon='table'] {
+  color: var(--template-accent);
+}
+.ribbon-command:where(:enabled:not(.active):not(:active)) .icon[data-icon='symbols'] {
+  color: var(--symbol-accent);
+}
+.ribbon-command:where(:enabled:not(.active):not(:active))
+  :is(
+    [data-icon='wire'],
+    [data-icon='junction'],
+    [data-icon='endpoints'],
+    [data-icon='cable'],
+    [data-icon='bridge']
+  ) {
+  color: var(--connectivity);
+}
+.ribbon-command:where(:enabled:not(.active):not(:active))
+  :is([data-icon='text'], [data-icon='labels'], [data-icon='numbering']) {
+  color: var(--annotation);
+}
+.ribbon-command:where(:enabled:not(.active):not(:active)) [data-icon='delete'] {
+  color: var(--error);
+}

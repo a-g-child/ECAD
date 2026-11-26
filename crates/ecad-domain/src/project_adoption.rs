@@ -20,7 +20,8 @@ impl Project {
     /// cannot inherit a removed object's ID. Root name/parent remain local parameters.
     /// External wiring, outer interfaces, and cables must remain valid. Local variants
     /// require a future explicit merge workflow. A temporary candidate is discarded on
-    /// failure; history need only retain the two bindings, not a document snapshot.
+    /// failure. Source catalogues are bundled without removing older bodies; application
+    /// history also tracks introduced catalogue references for exact undo.
     /// # Errors
     /// Rejects stale pins, different lineages/roots, identity reassignment, moved terminal
     /// ownership, collisions, missing sources, or invalid resulting electrical content.
@@ -67,6 +68,7 @@ impl Project {
             || !compatible(&a.ports, &b.ports)
             || !compatible(&a.conductors, &b.conductors)
             || !compatible(&a.cables, &b.cables)
+            || !compatible(&a.terminal_bridges, &b.terminal_bridges)
             || a.terminals.keys().any(|id| {
                 b.terminals.contains_key(id)
                     && old.content().terminal_owner(*id) != new.content().terminal_owner(*id)
@@ -114,6 +116,15 @@ impl Project {
         candidate
             .conductor_cables
             .retain(|_, id| !owned.contains(&OwnedObject::Cable(*id)));
+        candidate
+            .terminal_bridges
+            .retain(|id, _| !owned.contains(&OwnedObject::TerminalBridge(*id)));
+        candidate
+            .device_part_states
+            .retain(|id, _| !owned.contains(&OwnedObject::Device(*id)));
+        candidate
+            .cable_part_states
+            .retain(|id, _| !owned.contains(&OwnedObject::Cable(*id)));
         for block in plan.subsystems {
             candidate.insert_subsystem(block)?;
         }
@@ -129,6 +140,13 @@ impl Project {
         for cable in plan.cables {
             candidate.insert_cable(cable)?;
         }
+        for bridge in plan.terminal_bridges {
+            candidate.insert_terminal_bridge(bridge)?;
+        }
+        candidate
+            .wire_numbers
+            .retain(|id, _| candidate.conductors.contains_key(id));
+        plan.parts.install(&mut candidate)?;
         candidate.bind_instance(plan.binding)?;
         candidate.validate()?;
         Ok(candidate)

@@ -1,6 +1,7 @@
 /** Ordered local click intents submit complete paths; hover is only a visual rubber segment. */
-import { pathCommand } from './path-keys';
-type Point = { x: number; y: number };
+import { pathCommand } from './shared/tools/path-keys';
+import type { EditorPointer } from './shared/drawing/grid-pointer';
+type Point = EditorPointer;
 export class TemplatePathPlacement {
   private vertices: Point[] = [];
   private pointer: Point | null = null;
@@ -51,6 +52,9 @@ export class TemplatePathPlacement {
         ? { start: null, end: null }
         : {
             points: this.vertices.map((p) => [String(p.x), String(p.y)]),
+            pointer_grid: this.vertices.flatMap((p, index) =>
+              p.grid ? [{ field: 'points', index, capture: p.grid }] : [],
+            ),
           },
     );
     this.note();

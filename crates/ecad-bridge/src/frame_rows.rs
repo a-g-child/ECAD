@@ -56,10 +56,7 @@ impl FrameRow {
                 .iter()
                 .map(|c| CellRow {
                     picture: c.picture.as_ref().map(Into::into),
-                    key: c
-                        .field
-                        .map(|f| f.key().to_owned())
-                        .unwrap_or_else(|| c.id.to_string()),
+                    key: c.field.map(|f| f.key()).unwrap_or_else(|| c.id.to_string()),
                     caption: c.caption.clone(),
                     text_styles: (&c.text_styles).into(),
                     value: c.value.clone(),

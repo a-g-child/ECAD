@@ -1,7 +1,8 @@
 import { renderPicture } from './picture-render';
 /** Shared artwork rendering for template placeholders and resolved project sheets. */
-import type { TemplateGraphic } from './types';
+import type { TemplateGraphic } from './bridge/types';
 import { renderText, reserveTextBounds } from './text';
+import { textAppearance, textAnchorBaseline } from './text-appearance';
 const ns = 'http://www.w3.org/2000/svg';
 function node<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -15,6 +16,8 @@ export function renderTemplateGraphics(parent: SVGElement, graphics: TemplateGra
   for (const g of graphics) {
     const [x, y, width, height] = g.bounds.map((v) => Number(v) / 1000);
     const group = node('g', { 'data-template-graphic': g.id, 'pointer-events': 'none' });
+    if (['rectangle', 'ellipse', 'polyline'].includes(g.kind))
+      group.classList.add('drafting-vector');
     const style = { fill: 'none', stroke: g.colour, 'stroke-width': Number(g.stroke_width) / 1000 };
     if (g.kind === 'picture' && g.picture) {
       renderPicture(group, g.picture, { x, y, width, height });
@@ -23,12 +26,15 @@ export function renderTemplateGraphics(parent: SVGElement, graphics: TemplateGra
       const value = g.contents
         .map((r) => (r.kind === 'literal' ? r.value : `{${r.value}}`))
         .join('');
-      const text = node('text', {
-        fill: g.colour,
-        'font-family': g.font,
-        'font-size': size,
-      });
-      renderText(text, value, x, y + size, size);
+      const appearance = textAppearance(g.text_format, g.font, size, g.colour);
+      const text = node('text', { ...appearance.attrs, 'font-size': appearance.size });
+      renderText(
+        text,
+        value,
+        x,
+        textAnchorBaseline(value, y + size, size, g.text_format?.vertical),
+        size,
+      );
       const title = node('title', {});
       title.textContent = value;
       group.append(text, title);

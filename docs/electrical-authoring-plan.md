@@ -1,0 +1,96 @@
+# First electrical authoring workflow
+
+New project, variable-pin symbols/mappings, placement/inspection, Wire connection creation, connector snapping, drawing-only deletion and direct orthogonal segment editing are implemented. Desktop wire-list CSV export is implemented with captured freshness/native output/browser download. Explicit conductor-first routing and navigable draft diagnostics are implemented. Interior route vertex handles are implemented under R3; explicit all-view electrical endpoint review is also implemented. See [roadmap R1/R3](roadmap.md#ordered-work), [current capability/evidence](implementation-checklist.md) and [ADR 0069](decisions/0069-first-electrical-authoring-workflow.md). This intermediate acceptance does not complete the original hierarchy/manufacturer/Git milestone.
+
+## Acceptance example
+
+Start a new, unsaved project with one template-backed schematic sheet. Place generic devices `-X1` and `-X2`, each with terminals `1` and `2`. Connect `-X1:2` to `-X2:1` with one conductor and an orthogonal route. Move a device and edit the route while keeping its electrical attachments. Inspect the two unconnected terminals as valid drafts, save/reopen, undo/redo a meaningful edit, and export a wire list naming the actual endpoints.
+
+There must be two devices, four terminals and one conductor regardless of the number of symbols, routes or reports displaying them. Fixture identities are explicit; production identities come from the existing fallible generator. Names and terminal numbers are labels, not IDs. No manufacturer part, cable definition, subsystem, automatic router or finished symbol library is required for this intermediate example.
+
+## Operations and undo boundaries
+
+| User operation | Authoritative result | Commit/history boundary |
+| --- | --- | --- |
+| New project | Fresh project identity, initial drawing package, bundled saved default template, one sheet and source view; no demo equipment | New unsaved session after existing dirty-session guards; initial structure is its baseline, not edits in the previous project's undo |
+| Place generic device | One Device with its terminals, one symbol representation and mapped terminal anchors in the captured view | Validate the complete proposal, then one project transaction; cancellation creates no device, definition import, anchor or history entry |
+| Place another representation | A new symbol/anchor placement of an explicitly selected existing device | One representation transaction; no new device or terminal identities |
+| Connect terminals | One new Conductor plus its complete DrawingRoute between selected real-terminal anchors | One transaction; finish creates both, Escape/invalid finish creates neither |
+| Route existing conductor | One route of a selected existing conductor in the captured view | Existing `drawing.route.create` semantics; no electrical creation; the existing one-route-per-conductor-per-view rule remains |
+| Move a device representation | Representation origin plus all its owned anchors and the deduplicated union of touching routes | One exact localized layout transaction; no electrical assignment changes |
+| Edit route geometry | One existing whole route's vertices/segments | One exact route edit; attached endpoints remain controlled by their mapped anchors |
+| Export wire list | Derived CSV of the captured electrical model | No project command/history/checkpoint change; explicit destination and freshness check |
+
+User actions are registered centrally. Do not treat this plan as an API registry: resolve actual action IDs in `action_defaults.rs`. Preserve the existing W binding and geometry-only meaning of `drawing.route.create`; any later binding change needs a keymap compatibility decision. The visible Wire tool has its own connection workflow. W, Edit → Route existing conductor, Drawing → More… and command search now open the conductor-first chooser. It lists exact conductor IDs and endpoint labels, explains unavailable free-end/self-loop/unplaced cases, and immediately selects an existing same-view route without editing history.
+
+## Device, symbol and terminal ownership
+
+A plain generic Device remains the electrical occurrence and owns its real terminals. Do not add manufacturer/ratings/device-definition schemas solely to draw the first generic device. Saved symbols now support variable pin counts, shared artwork and editable local pin presentation. The two-pin block is an acceptance fixture rather than a schema restriction; full device/part catalogues remain later scope.
+
+Keep these implemented ownership boundaries distinct:
+
+- A project-bundled immutable symbol revision: stable definition/revision IDs, definition-local pin IDs, drawing content, local origin and pin positions. It contains no project device/terminal IDs and no resolved project designation.
+- A placed representation: stable representation ID, exact symbol pin, existing DeviceId, ViewId, source-space origin, appearance and explicit pin-to-terminal/anchor mappings.
+- A TerminalAnchor: the existing view-local placement referencing a real TerminalId. A representation owns the anchors for its pins; standalone legacy anchors remain supported.
+
+Each symbol pin maps exactly once to a terminal owned by that device, with one distinct anchor in the same view; current mappings cover every device terminal. Pin captions do not perform the mapping. Surviving definition-local pin identities must remain stable across future revisions. Multipart symbols, optional pins and mapping subsets require explicit later contracts; variable counts alone do not implement them.
+
+Representation placement uses checked origin/pin geometry. Local pin coordinates plus the representation origin determine its anchor positions using checked integer arithmetic. Existing persisted anchor positions are checked projections of that placement, not a separately editable origin. Generic anchor edits must not detach an owned pin from its symbol. Device movement updates the representation, every owned anchor and touching routes coherently, preserving exact prior geometry for undo. Representation transforms beyond this first contract must be unavailable until they update pin/route geometry correctly.
+
+Keep electrical ownership and graphical placement separate: a second representation references the same device; removing a route does not remove its conductor; removing a representation does not remove the device. Reject representation removal while routes use its anchors, with an explanation to remove/review the routes first. Connected electrical deletion and retermination continue to use existing core guards. The explicit endpoint review accounts for every affected view, including hidden views; each route requires a same-view target anchor, exact free-end retention on disconnect, or explicit removal.
+
+Do not store symbols in template or electrical-subsystem revision bodies. Reuse common text attributes, primitive geometry/rendering, property controls and gesture infrastructure through real symbol adapters. Extract a neutral shared content carrier only where the first symbol implementation and existing editor supply actual consumers; do not introduce a generic CAD plugin/schema framework. The implemented symbol editor uses these saved-body/shared-shell contracts; future editors must extend the same modules through actual adapters.
+
+## Connection and route interaction
+
+The Connect terminals tool has an explicit sequence: choose source pin, accept any intermediate vertices, choose destination pin, review the validated final proposal, commit once. A pin is selected by stable anchor/terminal identity. Snapping to a path, printed number or coincident coordinate is not a terminal selection and never creates a junction.
+
+The source is A and destination B for this proposal; click order does not imply electrical signal direction. The first tool requires two different terminal identities and does not create partially attached conductors from an empty-space finish. Existing free-end and self-loop documents remain valid and preserved; authoring those cases is a separate extension. Selecting the source again is not a successful finish.
+
+The default route is orthogonal. Show one deterministic elbow orientation and an explicit alternate orientation; accepted vertices remain fixed. Validate final integer geometry in Rust. Pointer previews may coalesce, but accepted clicks retain their coordinates and the final destination identity. Finish drains the latest relevant preview and commits its closed token, never an earlier valid hover. Escape removes all transient state and preserves redo. Reuse the working preview queue/path-key/snap modules rather than copying their input machinery.
+
+If a conductor already connects the selected terminal pair, offer Route existing or an explicit Create another conductor choice. Never silently pick one of several conductors, merge by geometry or change an existing cable's core membership. The first workflow creates a standalone conductor; cable/core authoring follows its own later contract. Before committing, validate endpoint identity, selected anchor/view, electrical ownership and all existing route restrictions.
+
+Route existing begins by explicitly choosing the conductor, then selecting the applicable A/B anchor placements in the view. It must not create a duplicate when that view already contains a route; select the existing route for editing instead. Other views retain independent route geometry.
+
+The numeric whole-path editor and direct orthogonal segment drag expose existing route operations; interior vertex handles now expose local waypoint moves; waypoint insertion/removal UI remains an extension. Use explicit handles/modes for sub-element edits; keep attached endpoints read-only through route handles. A geometry edit preserves ConductorId and A/B anchor identity. Reconnection is not disguised as dragging an endpoint; its all-view electrical proposal uses the separate Review wire endpoints action ([ADR 0093](decisions/0093-reviewed-conductor-termination-changes.md)).
+
+## Inspector and validation
+
+Use shared inspector sections and atomic field completion. Clearly distinguish device designation, terminal number, representation appearance and route/conductor identity. Editing a designation updates all its representations and report projections; text styling affects drawing appearance only. A representation's device designation should be a typed live projection, not copied free text. A terminal's printed number remains linked to the actual terminal.
+
+Reports → Project diagnostics and Drawing → More… list unconnected terminals and free conductor ends as intentional draft information. Each item offers explicit sheet/anchor or route locations, plus electrical inspection when no sheet placement exists. Structured categories also identify both-free conductors once while preserving both ends, and retain empty cable groups. Captured links open the existing endpoint review or the exact owning/empty cable review without substituting current selection. Navigation validates typed identity/revision before changing selection, opens the guarded sheet destination and centres the selected geometry. Invalid references/mappings remain errors rejected by edit/load validation; they are never downgraded to draft information. Symbol draft publication errors retain their separate navigable validation surface. Core-invalid dangling references must still reject committed edits. Summary end counts remain independent of diagnostic row counts and drawing copies; an all-free cable is nonempty when it owns real cores. Diagnostics retain typed targets for navigation and their captured project revision; stale results are labelled/refreshed rather than applied to current selection by display name. Do not invent electrical role/rating checks while those engineering fields are absent from the model.
+
+The existing property registry owns supported fields and restrictions. Add representation/pin/mapping properties with their actual model fields; maintain mixed applicability, inheritance and one-step atomic undo. Extend shared text controls/rendering rather than building special device/terminal font widgets.
+
+## Lifecycle, bridge and persistence
+
+The first desktop continues to host one project. New project uses a reviewed lifecycle operation protecting both the current project and any retained template draft. Cancel keeps their full sessions/history intact. Allocate and validate a complete new candidate before replacing the old session; failure leaves the old one recoverable. The new project has no filesystem destination until explicit Save as and does not overwrite the demonstration or a fixed temporary filename. Reuse saved built-in template bundling; do not publish a library revision when creating a project.
+
+For this first host slice, resolve and close a retained template editor through its existing Save revision/Discard/Cancel lifecycle before project replacement. Do not silently move its project-captured operations into the new project or add multi-editor suspension behavior as part of New project.
+
+Every asynchronous authoring proposal captures the current runtime project identity, session revision, sheet/view, selected definition revision and exact target IDs. The first single-project bridge must validate that captured project/session; future multi-project transport must name the runtime handle rather than infer the active project. Reject requests/replies for replaced or closed sessions. Do not claim native multi-project support from this preparatory target capture.
+
+Preview objects and unsaved field text remain transient. Native close/quit, New/Open/Save as and editor switching must protect in-flight tools, imports and invalid inspector input through the existing guards. Share one monotonic input stream and one dispatcher with native/menu/keyboard paths. Text/IME/local undo keeps its current protection.
+
+Add symbol and representation records through distinct domain, storage and bridge types. Use a strict new project format version only when the new content is persisted; retain older canonical output when those features are absent where compatible with existing format policy. Legacy projects keep their standalone anchors/routes and never receive invented devices or symbol mappings on load. Bundle required symbol bodies so reopening/rendering does not require a library path. Rebuild and validate derived ownership/route indexes during load.
+
+Project commands retain localized exact inverses. Device placement orders definition import, device, representation and anchors coherently; connection orders conductor then route. Validate the complete candidate and commit through the existing application transaction boundary. Rollback/Undo removes only newly imported unused bodies; already bundled equal bodies are no-ops. Failed saves preserve drafts, history and checkpoints. Published library bodies remain outside project undo.
+
+## CSV integration
+
+Wire list is the first implemented desktop file export; it reuses the existing encoder and captured electrical source. Include readable device/terminal designations alongside stable IDs using the current report schema. The original CSV format keeps conductor IDs; the explicit numbered format now adds real optional project wire numbers. The separately selected physical format exports explicit core marks, literal colour descriptions and exact nominal area. Unspecified values remain blank; installation lengths and manufacturer assignments are not inferred. The two free terminals remain visible through validation/terminal reports even though a wire list has one conductor row.
+
+Prepare a report at the captured project revision and collect a destination through the native/browser adapter. Recheck the original session/revision after the asynchronous chooser and immediately before writing current-value output. If it changed, retain the project and request an explicit refresh; do not silently export a different active project or label stale data as current. Destination cancellation/failure changes neither authoritative data nor history. Export bytes remain generated output outside the project document.
+
+The bounded controller/conveyor hierarchy overview/detail integration is now implemented ([ADR 0106](decisions/0106-hierarchy-overview-detail-integration.md)). Printable/issued drawings, BOM, manufacturer assignment and Git UI remain required later by the original scope, not included implicitly in the first CSV acceptance.
+
+## Remaining acceptance work
+
+The [roadmap](roadmap.md#ordered-work) owns delivery order. The CSV destination/writer contract above is delivered ([ADR 0086](decisions/0086-revision-checked-wire-list-export.md)); explicit conductor-first routing, navigable draft diagnostics and the saved-project/report acceptance example are implemented ([ADR 0087](decisions/0087-project-diagnostics-and-conductor-first-routing.md)). Interior vertex movement is implemented ([ADR 0092](decisions/0092-interior-route-vertex-handles.md)); explicit endpoint review is implemented ([ADR 0093](decisions/0093-reviewed-conductor-termination-changes.md)); reviewed existing-core cable assignment/transfers are implemented ([ADR 0094](decisions/0094-reviewed-cable-core-assignment.md)); reviewed spare-core creation is implemented ([ADR 0095](decisions/0095-reviewed-spare-core-creation.md)); the [electrical-field and numbering contract](electrical-fields-and-numbering.md) now defines project occurrence numbers, physical ownership, exact units and report compatibility. Manual numbering and physical fields/core marks are implemented; reviewed batch numbering is also implemented; richer topology remains scoped under R3.
+
+Regression coverage must preserve failed/cancelled New, exact placement/mapping IDs, no import/history on cancellation, existing-conductor review, invalid destination rejection, attached endpoint preservation during segment edits and drawing-only deletion. Export coverage must include stale choosers, failed writes, Unicode/quoted labels, unconnected drafts and unchanged project/history after output.
+
+For implementation use the [local gates](testing-strategy.md#local-check-profiles), real temporary files and available-host smoke. The [checklist](implementation-checklist.md#recorded-verification) records current evidence; browser interactions do not establish native chooser or Windows/Linux acceptance.
+
+The project-wide Cables and cores review groups existing conductor identities under explicit ordered device/subsystem endpoints. It never rewires them or changes any view geometry. Source transfers require per-core approval and retain empty source groups. New/edit/remove grouping, no-op redo preservation, pinned restrictions and exact undo use the existing command/persistence contracts; the additive New spare cores count creates real free-ended conductors with retained preview IDs and exact creation undo; manual project wire numbers are independent occurrence parameters, while physical core marks remain source-owned and cable type/capacity remains separate. Transfer previews validate cable-local core-mark uniqueness without renaming any conductor.

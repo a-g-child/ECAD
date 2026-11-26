@@ -1,71 +1,48 @@
-# Contextual editor integration roadmap
+# Shared contextual editor contract
 
-Status: accepted direction, replacing the form-heavy template workflow. Selection ownership, hit priority, contextual inspection, field completion, selection-aware Split/Merge, simplified paper controls, shared template/annotation preview queuing, template click-shape placement, inline template text creation, multi-point template paths and shared font/colour controls are implemented. Later stages below are requirements, not shipped capabilities. See the implementation checklist for verification.
+The common shell, contextual selection/inspection, captured field completion, compact commands and frontend ownership work are implemented. This document defines extension rules, not another delivery queue. See the [layout record](ui-layout-tasklist.md), [capability checklist](implementation-checklist.md) and [roadmap](roadmap.md).
 
 ## User workflow
 
-The inspector follows selection automatically. Nothing selected shows paper/template settings; cells show their contents and applicable formatting; artwork shows only that object's properties. A single workspace selection owns highlighting, inspector targeting and contextual operations. Clicking blank paper clears selection. Escape cancels the active tool first, then clears selection when the canvas owns keyboard input. Text/IME input retains its own keys. Right-click selects and focuses the same inspector; Properties buttons are not required for ordinary editing.
+Use one shared bottom pill row and anchored shell overlays for real sheet, template and symbol editors. The real canvas spans the work area behind them; collapsing panes reveals canvas without resizing the SVG. Active sheet tool parameters use bounded non-modal on-canvas panels, with no idle top strip. Explicit Fit reserves the unobscured area. See [ADR 0130](decisions/0130-full-canvas-and-floating-tool-panels.md). Selection drives explorer, inspector, tool eligibility and status. Blank canvas shows the appropriate document/template context. Right-click Properties and explorer selection target the same inspector rather than a parallel edit flow.
 
-The target ribbon has permanent Insert (margin border, table, image, text) and Draw (line/polyline, rectangle, circle, ellipse) groups, with selection-specific controls in a reserved group. Keep shell/ribbon dimensions stable. File/library lifecycle commands remain available. Existing numeric artwork management and Apply/Revert controls are transitional until placement and field-edit transactions replace them safely.
+Cells have explicit full-interior hit areas, consistent with paint order, so background artwork cannot steal table selection. Single/range/whole-table selections expose applicable operations. Split/Merge derive targets from selection; counts or content policy belong in the final review. Unsupported operations remain unavailable.
 
-Insert Text takes an anchor click, then edits multiline text/variables inline before committing creation once. Table insertion asks only for row/column counts before placement, with sensible initial sizes and interactive resizing. Image insertion chooses a portable asset before placement. Insert Border creates or selects the paper-linked visible border. Draw uses start/centre and finish clicks; polylines accept successive vertices and Enter finishes. Escape leaves no partial object behind. Lines, rectangles and ellipses now support start/finish clicks as well as dragging. Template text now accepts an anchor click or sized drag, followed by canvas-local multiline/variable editing and one creation commit. Template Path accepts successive clicked vertices; Enter finishes clicked points only, Backspace revises them, and Escape cancels.
+## Shared ownership and fields
 
-## Integration stages and dependencies
+- One controller owns contextual selection in each editor. Reconcile it after deletion, undo and reload; names/path indices are not stable identity.
+- The shell owns pane headers, collapse state, bounds and tab presentation. Editor adapters supply content/status/coordinates, lifecycle guards and real command contexts. Hidden canvases cannot overwrite active status or selection.
+- Shared Content/Appearance/Geometry/Object sections expose applicable controls; cells retain specialized Layout. Expansion and same-selection scroll are transient preferences. Long/error values never resize workspace boundaries unexpectedly.
+- Field completion shares typing/composition, Enter/Tab/blur, choice, Escape/revert and focus recovery. Multiline text uses Ctrl/Cmd+Enter for completion. Explicit structural/catalog operations retain Apply/Revert rather than being silently completed.
+- Sheet completion retains one captured selection/revision proposal and validates the compound batch atomically. Invalid/stale drafts remain attached to their context, with exact input/errors. Switching selection/editor completes valid fields through the same path; it cannot re-query a different target or partially commit.
+- The pointer that completes a field selects its destination; it does not also begin a drag. In-flight tools, pending invalid fields and staged edits protect navigation and native lifecycle. Raw input/crash recovery is not implemented.
 
-1. **Selection and inspector foundation.** One typed template selection: paper, cell range or artwork. Interaction controllers retain gesture state and render projections, not competing selection authorities. Table interiors receive hits above background artwork. Selection resolves by stable identity after undo/reload. Inspector sections follow selection; selected artwork does not leave table handles active. Preserve pending fields rather than silently dropping them on selection changes.
-2. **Field transactions and contextual actions.** Shared begin/validate/commit/revert lifecycle captures original target/revision. Finish valid fields before changing selection; invalid fields remain visible and recoverable. Group continuous edits into coherent undo operations. Preserve native dirty guards and text/IME undo. Typed template selection now reaches bridge/action context, with shared Rust eligibility for Split/Merge and target checks at dispatch. Explicit Apply/Revert remain fallback controls and support the transitional artwork catalog.
-3. **Simplified tables and paper (implemented).** Split accepts one cell or a contiguous vertical stack of cells with matching left/right edges; subdivision counts are the only required input. Apply column splitting atomically. Merge accepts only a rectangular cell union; retain the top-left cell’s caption and contents by default, even when blank. Offer combining contents explicitly when other selected cells contain data. Reuse partition/identity validation and exact undo. Paper presents ISO A/US family, preset, orientation and general margin; Custom dimensions and separate margins live under Advanced. Preserve exact existing custom dimensions. No automatic scaling of drawings.
-4. **Shared tool and appearance modules (in progress).** Shared preview queuing now serves template gestures and schematic annotations; template vector shapes support click–click placement. Schematic annotation finish waits for the final preview instead of dropping an in-flight click. Template cells, free text and new text now share one multiline field with inline placeholders and a button/right-click variable tree (decision 0053). New template text uses this shared editor in a bounded canvas overlay and commits after final preview validation. Template paths use complete ordered vertex proposals through the shared preview queue; path finish/back/cancel keys are shared with schematic paths. Shared font-family and colour choices now serve template artwork, schematic properties and drawing defaults, preserving exact values and owner-specific write semantics (decision 0051). Extract point collection, preview queuing, finish/cancel and inline text editing from working tools. Template adapters supply bounded paper coordinates; schematic adapters supply source-view coordinates, snapping and electrical restrictions. Share text rendering/appearance controls, variable-capable text runs and line geometry without flattening schematic inheritance or embedding project-specific bindings into generic text. Add style capabilities consistently through domain, DTOs, storage and rendering. Deliver improvements in both editors incrementally rather than building a speculative framework.
-5. **Insertion and persistence extensions.** Add reviewed table insertion, independent border visibility/appearance and portable image assets. Margins remain a geometric guide even if the visible border is absent. Assets must survive library publication and project bundling/reopen without machine-local paths. New persisted features use explicit versioning and preservation tests; existing immutable template bodies and project pins remain unchanged until explicit adoption.
+See [ADRs 0063](decisions/0063-shared-editor-pane-host.md), [0064](decisions/0064-consistent-inspector-sections.md) and [0065](decisions/0065-captured-sheet-inspector-proposals.md).
 
-## Existing work to preserve
+## Shared text, appearance and artwork
 
-- Headless geometry validation, commands, exact undo/redo and separate template/project histories.
-- Saved template pins, immutable library revisions and project-owned offline bodies.
-- Structured table partitions, rectangular merge checks, cell IDs, variables, resizing and margin snapping.
-- Closed revision-bound pointer previews, final-release semantics, monotonic input IDs and native lifecycle guards.
-- Schematic style inheritance, explicit overrides, source-coordinate transforms and electrical topology rules.
-- Shared multiline rendering and literal/variable editing already implemented.
+`FontProperties`/`FontPalette` and shared appearance controls expose family, exact height, bold, italic, colour and horizontal/vertical alignment. Caption/content are two channels of this base set; standalone text remains one block. Owner adapters preserve validation, inheritance/reset and commit/history semantics.
 
-## Required rework
+`TextContentEditor` owns literal/typed-variable entry; `TemplateRuns` adapts template content. Literal schematic text never silently becomes a binding. Shared text rendering supplies font attributes; cell block layout remains caption-aware while free text uses an explicit paragraph anchor.
 
-| Current implementation | Resolution |
-| --- | --- |
-| Separate artwork selection and table/editor selection | One editor selection; controllers read it or receive projections. |
-| Unfilled table interiors let underlying artwork receive pointer hits | Explicit full-cell hit areas in template view, consistent with paint order. |
-| Complete template/artwork/cell form displayed together | Contextual sections with automatic visibility and stable pane bounds. |
-| Whole-layout Apply blocks other actions while fields are pending | Contextual fields now complete through captured target/revision-bound proposals; retain explicit fallback and guards for structural/catalog operations. |
-| Template action context has no selected cells/artwork | Implemented typed context and read-only Rust Split/Merge eligibility; extend to future contextual actions. |
-| Split/merge dialogs repeat object selectors and expose IDs | Implemented: derive targets from selection; only counts/content policy remain. Merge still has an explicit final review step. |
-| Separate schematic click-path and template drag-shape workflows | Shared tool state machines behind coordinate/command adapters. |
-| Explicit artwork appearance versus inherited schematic styles | Common controls/types with owner-specific write semantics. |
-| Border is always derived/rendered from margins | Separate visible border intent from geometric margin guides. |
-| Portable PNG/JPEG/SVG assets implemented | Shared controls/rendering, versioned embedded asset tables and transitive template bundling; click placement and advanced transforms remain follow-up. |
+Line/rectangle tools reuse `TwoPointTool` and `GraphicPrimitive` through coordinate/command adapters. Placement tools use the shared captured preview queue; accepted clicks and final release coordinates must survive coalescing. Shared grid contexts relate visible spacing to snap rules; numeric and Alt bypass remain consistent. Extend common modules when adding behavior rather than copying the tool into an editor.
+
+Portable PNG/JPEG/SVG pictures share browsing/property controls, asset handling and rendering across sheets, template artwork and cells. Initial insertion reviews a dialog then uses existing drag movement; click-to-place/advanced transforms remain extensions. New picture cells replace text, with Use text instead as an explicit undoable switch; legacy mixed cells retain their data until resolved.
+
+Template table Layout edits row-specific partitions; numeric Resize remains separately available. Text formatting works for single/range/whole-table selection while content editing requires a single cell. Caption flow, separators, justification and exact units share controls/rendering between placeholder preview and real sheets.
+
+See [ADRs 0062](decisions/0062-shared-text-and-primitive-tools.md), [0057](decisions/0057-row-specific-table-layout.md), [0059](decisions/0059-image-formats-and-exclusive-cells.md) and [0060](decisions/0060-cell-text-layout-and-justification.md).
+
+## Commands and extension boundaries
+
+Selection/Insert/Draw/Arrange/context/View tracks use common layout tokens and fixed ribbon height. History/lifecycle and occasional management operations use shared access/secondary menus. The explorer opens sheets; the central strip lists open editors. Registry availability and effective shortcuts drive every action surface.
+
+Future pinout/part/footprint editors must provide real content, commands, coordinate/style adapters and guarded sessions before joining this shell. A shared control is not a shared authority: electrical and drawing ownership remain explicit. General multi-point tool/transform consolidation should follow actual consumers. Visible border intent, reusable blocks/custom fields and richer artwork remain contract-driven extensions in the [roadmap](roadmap.md#follow-through-within-established-editors).
+
+Drawing Arrange now has a complete group dropdown and saved workspace pins without changing its reserved width. Pin, order and reset controls preserve pending fields; actual commands retain captured targets and their completion policy. Top-level menu headings preserve drafts until a command is chosen. Other editor groups retain their existing layout. See [ADR 0115](decisions/0115-drawing-arrange-ribbon-pins.md).
+
+Electrical and Review add nine groups of existing registered commands with the same saved pin/dropdown controls. A shared wider group option keeps engineering captions readable at minimum workspace width. Stable ribbon IDs preserve Template/Symbol activation, and returning to the sheet restores its previous ribbon choice. Existing Drawing/definition-editor tracks retain their geometry. See [ADR 0116](decisions/0116-electrical-and-review-ribbons.md).
 
 ## Verification gates
 
-Regression workflows must cover artwork → cells → artwork → blank paper, overlapping background artwork, range selection, right-click/explorer equivalence, Escape, pending-invalid edits, and selection changes after undo/deletion/reopen. Later stages add field-change ordering, typing/IME and grouped undo, eligibility across ribbon/palette/keys, shared template/schematic drawing behaviour, exact custom-paper preservation, and old-file/asset round trips. Continue local full/UI/desktop checks; native Windows/Linux and font/output parity require separate validation.
-
-## Initial slice boundary
-
-The first slice supplies contextual selection and inspector routing. The next slice completes contextual fields on Enter (Ctrl/Cmd+Enter for multiline), Tab/blur and choice changes, and completes valid edits before pointer selection changes. Invalid edits remain visible; Escape reverts pending fields. Apply/Revert remain as fallback. A temporary artwork-management view remains available for numeric insertion/removal. The reusable field-completion module supplies DOM input policy; template commands still own validation/history. Numeric artwork catalog edits remain explicitly staged. A pointer used to finish pending fields selects its destination; it does not also start a drag. Selection-aware Split/Merge and exact paper presets are now implemented; see decision 0047. Shared preview queuing is implemented (decision 0048); inline template text creation and multi-point paths are implemented (decisions 0049–0050), while further shared tool extraction and new insertion workflows remain pending. Paper presets do not imply verified margin-standard profiles. Historical decisions 0041–0046 describe delivered prototypes; this roadmap supersedes their future UI direction where it differs.
-
-Table appearance and units extension: caption/content now use separate per-property defaults/overrides and shared appearance controls. Range formatting is one template edit; text editing requires a single-cell selection. Multi-cell and whole-table selections share one compact palette applying changed properties to both caption and content channels. Dimension controls convert user mm/in/µm to unchanged exact bridge contracts; measurement preferences do not edit documents. See [decision 0055](decisions/0055-table-text-styles-and-measurement-units.md).
-
-### Shared font controls
-
-Table caption/content, template text artwork, schematic text properties and drawing-default fonts use the same `FontPalette` and font-family list. The UI-only `FontProperties` contract exposes supported fields; each editor supplies its own adapter and retains validation, commit timing and undo ownership. Table text exposes its richer style/alignment fields; artwork and schematic fonts expose only supported fields. Custom and multiline family values remain editable. Default is available only for properties with a parent/default source. Drawing-wide colour and stroke retain their separate applicability to non-text objects.
-
-Schematic font/height changes use a strict `edit_appearance` bridge request: string values assign explicit overrides and null removes overrides. A revision-guarded application batch preserves exact property state through undo and rejects invalid batches atomically. No persistence schema change is required.
-
-### Row-specific table layout integration
-
-The Tables ribbon now uses **Layout** instead of Resize: row count dynamically creates per-row column inputs, with explicit removal acknowledgement. This is a registered action with captured template revision and one core-validated layout/history replacement. Size changes remain pointer operations or the numeric Resize command. Contextual column insertion fits inside the existing width, resolving margin rejection for wide cells. See [decision 0057](decisions/0057-row-specific-table-layout.md); this supersedes earlier ribbon Resize and growing-column behavior.
-
-Portable pictures now share browsing/property controls and rendering across schematic placements, template artwork and cells. Initial insertion reviews a placement dialog, then uses existing drag movement; click-to-place remains planned. See [decision 0058](decisions/0058-portable-pictures.md).
-
-Cell picture insertion now replaces caption/value text as one undoable edit; picture properties offer Use text instead. Legacy mixed cells retain their data until explicitly resolved. See [decision 0059](decisions/0059-image-formats-and-exclusive-cells.md).
-
-Caption block layout and justification now share one control adapter and one renderer across placeholder templates and actual sheets. Above/inline flow and exact separators inherit per property, bulk edit coherently and preserve prior canonical bodies; see [decision 0060](decisions/0060-cell-text-layout-and-justification.md).
-
-Cell inspectors now organise applicable controls with the shared `PropertySections` view control. Text/Layout/Style groups and picture-only inspectors preserve transient expansion and same-selection scroll state without changing the template proposal, action dispatch or persistence contracts.
+Protect artwork → cell → artwork → blank transitions, overlap/hit priority, range/right-click/explorer equivalence, Escape, invalid fields, IME, atomic undo, delayed replies and stale/closed targets. Verify fixed pane/ribbon bounds, collapsed/narrow layouts, camera/selection restoration and actual saved geometry with real Rust state. See [testing strategy](testing-strategy.md); Chromium checks do not prove native input/font/output parity.

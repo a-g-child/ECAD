@@ -6,13 +6,18 @@ use crate::{
 };
 
 /// All currently registered fields, in stable inspector order.
-pub const PROPERTY_IDS: [PropertyId; 29] = [
+pub const PROPERTY_IDS: [PropertyId; 38] = [
+    PropertyId::SymbolTextColour,
     PropertyId::AnchorTerminal,
     PropertyId::RouteConductor,
     PropertyId::RouteAnchorA,
     PropertyId::RouteAnchorB,
     PropertyId::RouteMode,
     PropertyId::FontFamily,
+    PropertyId::TextBold,
+    PropertyId::TextItalic,
+    PropertyId::TextHorizontal,
+    PropertyId::TextVertical,
     PropertyId::TextHeight,
     PropertyId::StrokeWidth,
     PropertyId::DrawingColour,
@@ -31,6 +36,10 @@ pub const PROPERTY_IDS: [PropertyId; 29] = [
     PropertyId::DeviceSubsystem,
     PropertyId::PortSubsystem,
     PropertyId::PortTerminal,
+    PropertyId::WireNumber,
+    PropertyId::CoreMark,
+    PropertyId::PhysicalColours,
+    PropertyId::NominalArea,
     PropertyId::ConductorA,
     PropertyId::ConductorB,
     PropertyId::CableA,
@@ -43,6 +52,13 @@ impl PropertyId {
         use PropertyOwnership as Owner;
         use PropertyValueKind as Kind;
         let (key, label, value_kind, ownership, editable) = match self {
+            Self::SymbolTextColour => (
+                "symbol_text_colour",
+                "Text colour",
+                Kind::Colour,
+                Owner::Presentation,
+                true,
+            ),
             Self::AnchorTerminal => (
                 "anchor_terminal",
                 "Real terminal",
@@ -81,6 +97,34 @@ impl PropertyId {
             Self::FontFamily => (
                 "font_family",
                 "Font family",
+                Kind::Text,
+                Owner::Presentation,
+                true,
+            ),
+            Self::TextBold => (
+                "text_bold",
+                "Bold",
+                Kind::Boolean,
+                Owner::Presentation,
+                true,
+            ),
+            Self::TextItalic => (
+                "text_italic",
+                "Italic",
+                Kind::Boolean,
+                Owner::Presentation,
+                true,
+            ),
+            Self::TextHorizontal => (
+                "text_horizontal",
+                "Horizontal alignment",
+                Kind::Text,
+                Owner::Presentation,
+                true,
+            ),
+            Self::TextVertical => (
+                "text_vertical",
+                "Vertical alignment",
                 Kind::Text,
                 Owner::Presentation,
                 true,
@@ -199,6 +243,34 @@ impl PropertyId {
                 Owner::Connection,
                 false,
             ),
+            Self::CoreMark => (
+                "core_mark",
+                "Core mark",
+                Kind::OptionalText,
+                Owner::Electrical,
+                true,
+            ),
+            Self::PhysicalColours => (
+                "physical_colours",
+                "Physical colour",
+                Kind::PhysicalColours,
+                Owner::Electrical,
+                true,
+            ),
+            Self::NominalArea => (
+                "nominal_area",
+                "Nominal area (mm²)",
+                Kind::OptionalArea,
+                Owner::Electrical,
+                true,
+            ),
+            Self::WireNumber => (
+                "wire_number",
+                "Wire number",
+                Kind::OptionalText,
+                Owner::Identification,
+                true,
+            ),
             Self::ConductorA => (
                 "conductor_a",
                 "Conductor end A",
@@ -239,9 +311,13 @@ impl PropertyId {
             Self::AnchorTerminal => Some(PropertyReferenceKind::Terminal),
             Self::RouteConductor => Some(PropertyReferenceKind::Conductor),
             Self::RouteAnchorA | Self::RouteAnchorB => Some(PropertyReferenceKind::Anchor),
-            Self::RouteMode => None,
+            Self::RouteMode | Self::SymbolTextColour => None,
             Self::DrawingView => Some(PropertyReferenceKind::View),
             Self::FontFamily
+            | Self::TextBold
+            | Self::TextItalic
+            | Self::TextHorizontal
+            | Self::TextVertical
             | Self::TextHeight
             | Self::StrokeWidth
             | Self::DrawingColour
@@ -259,7 +335,13 @@ impl PropertyId {
             }
             Self::CableA | Self::CableB => Some(PropertyReferenceKind::CableEndpoint),
             Self::CableConductors => Some(PropertyReferenceKind::Conductor),
-            Self::Designation | Self::Name | Self::TerminalNumber => None,
+            Self::CoreMark
+            | Self::PhysicalColours
+            | Self::NominalArea
+            | Self::WireNumber
+            | Self::Designation
+            | Self::Name
+            | Self::TerminalNumber => None,
         };
         PropertyDescriptor {
             id: self,
@@ -274,7 +356,26 @@ impl PropertyId {
     /// Test applicability by semantic object kind, never by displayed property names.
     pub fn applies_to(self, target: ObjectRef) -> bool {
         use ObjectRef as Object;
+        if matches!(target, Object::Symbol(_)) {
+            return matches!(
+                self,
+                Self::Identity
+                    | Self::Designation
+                    | Self::DrawingPosition
+                    | Self::DrawingView
+                    | Self::DrawingColour
+                    | Self::StrokeWidth
+                    | Self::FontFamily
+                    | Self::TextHeight
+                    | Self::TextBold
+                    | Self::TextItalic
+                    | Self::TextHorizontal
+                    | Self::TextVertical
+                    | Self::SymbolTextColour
+            );
+        }
         match self {
+            Self::SymbolTextColour => false,
             Self::AnchorTerminal => matches!(target, Object::Anchor(_)),
             Self::RouteConductor | Self::RouteAnchorA | Self::RouteAnchorB | Self::RouteMode => {
                 matches!(target, Object::Route(_))
@@ -283,7 +384,13 @@ impl PropertyId {
                 target,
                 Object::Picture(_) | Object::Label(_) | Object::Anchor(_)
             ),
-            Self::FontFamily | Self::TextHeight | Self::DrawingText => {
+            Self::FontFamily
+            | Self::TextHeight
+            | Self::DrawingText
+            | Self::TextBold
+            | Self::TextItalic
+            | Self::TextHorizontal
+            | Self::TextVertical => {
                 matches!(target, Object::Label(_))
             }
             Self::StrokeWidth | Self::DrawingVertices => {
@@ -313,7 +420,14 @@ impl PropertyId {
             Self::DeviceTerminals | Self::DeviceSubsystem => matches!(target, Object::Device(_)),
             Self::SubsystemParent => matches!(target, Object::Subsystem(_)),
             Self::PortSubsystem | Self::PortTerminal => matches!(target, Object::Port(_)),
-            Self::ConductorA | Self::ConductorB => matches!(target, Object::Conductor(_)),
+            Self::CoreMark
+            | Self::PhysicalColours
+            | Self::NominalArea
+            | Self::WireNumber
+            | Self::ConductorA
+            | Self::ConductorB => {
+                matches!(target, Object::Conductor(_))
+            }
             Self::CableA | Self::CableB | Self::CableConductors => {
                 matches!(target, Object::Cable(_))
             }
@@ -326,7 +440,15 @@ impl PropertyId {
     pub fn is_inheritable(self) -> bool {
         matches!(
             self,
-            Self::FontFamily | Self::TextHeight | Self::StrokeWidth | Self::DrawingColour
+            Self::SymbolTextColour
+                | Self::FontFamily
+                | Self::TextHeight
+                | Self::StrokeWidth
+                | Self::DrawingColour
+                | Self::TextBold
+                | Self::TextItalic
+                | Self::TextHorizontal
+                | Self::TextVertical
         )
     }
 }

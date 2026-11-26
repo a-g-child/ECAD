@@ -3,12 +3,21 @@ use crate::dto::*;
 use ecad_app::*;
 use ecad_domain::*;
 use std::collections::{BTreeMap, BTreeSet};
-fn colour(c: DrawingColour) -> String {
+pub(crate) fn colour(c: DrawingColour) -> String {
     format!("#{:02x}{:02x}{:02x}", c.red, c.green, c.blue)
 }
 fn format_value(v: &PropertyValue) -> String {
     match v {
+        PropertyValue::Boolean(v) => v.to_string(),
         PropertyValue::Text(s) => s.clone(),
+        PropertyValue::OptionalText(s) => s.clone().unwrap_or_default(),
+        PropertyValue::PhysicalColours(c) => c
+            .as_ref()
+            .map(|c| {
+                serde_json::to_string(c.descriptions()).expect("literal descriptions serialize")
+            })
+            .unwrap_or_default(),
+        PropertyValue::OptionalArea(a) => a.map(NominalArea::format_mm2).unwrap_or_default(),
         PropertyValue::Length(v) => v.micrometres().to_string(),
         PropertyValue::Colour(c) => colour(*c),
         PropertyValue::Point(p) => format!("{}, {}", p.x, p.y),
@@ -31,12 +40,29 @@ fn format_value(v: &PropertyValue) -> String {
         PropertyValue::RouteMode(mode) => format!("{mode:?}"),
     }
 }
+fn display_reference(project: &Project, value: &PropertyValue) -> Option<String> {
+    let label = |target| crate::object_caption::caption(project, target);
+    match value {
+        PropertyValue::Object(target) => Some(label(*target)),
+        PropertyValue::OptionalObject(target) => Some(target.map_or_else(|| "None".into(), label)),
+        PropertyValue::Objects(targets) => Some(
+            targets
+                .iter()
+                .copied()
+                .map(label)
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        _ => None,
+    }
+}
 pub(crate) fn inspect(
     project: &Project,
     selection: impl IntoIterator<Item = ObjectRef>,
 ) -> Result<Vec<PropertyRow>, BridgeError> {
-    let inspection =
-        inspect_properties(project, selection).map_err(|e| BridgeError::new("model", e))?;
+    let selection: Vec<_> = selection.into_iter().collect();
+    let inspection = inspect_properties(project, selection.iter().copied())
+        .map_err(|e| BridgeError::new("model", e))?;
     Ok(inspection
         .properties
         .into_iter()
@@ -48,10 +74,15 @@ pub(crate) fn inspect(
                 SelectionValue::Mixed => None,
             };
             let (kind, editor) = match descriptor.value_kind {
+                PropertyValueKind::Boolean => ("boolean", true),
                 PropertyValueKind::Text => ("text", true),
+                PropertyValueKind::OptionalText => ("optional_text", true),
+                PropertyValueKind::PhysicalColours => ("physical_colours", true),
+                PropertyValueKind::OptionalArea => ("nominal_area", true),
                 PropertyValueKind::Length => ("length", true),
                 PropertyValueKind::Colour => ("colour", true),
                 PropertyValueKind::Point => ("point", true),
+                PropertyValueKind::Style => ("style", true),
                 _ => ("reference", false),
             };
             let editable = editor && !p.editable.is_empty() && p.read_only.is_empty();
@@ -81,8 +112,8 @@ pub(crate) fn inspect(
                             PropertyRestriction::StructuralOperation => {
                                 "Requires a structural operation"
                             }
-                            PropertyRestriction::PinnedInstance(_) => {
-                                "Pinned subsystem; make local before editing"
+                            PropertyRestriction::PinnedInstance(root) => {
+                                return format!("Pinned occurrence {}. Select that occurrence root and use Make local before editing source-owned structure", project.subsystem(*root).expect("validated owner").name());
                             }
                         }
                         .to_string()
@@ -96,11 +127,47 @@ pub(crate) fn inspect(
             } else {
                 String::new()
             };
+            let axes = (id == PropertyId::DrawingPosition)
+                .then(|| crate::text_geometry::axes(project, &selection))
+                .flatten();
+            let mut choices = Vec::new();
+            if id == PropertyId::DrawingStyle {
+                choices.push(("Default".into(), "Default".into()));
+                for style in project.drawing().styles() {
+                    let text = style.role() == DrawingRole::Text;
+                    if p.applicable.iter().all(|target| matches!(target, ObjectRef::Label(_)) == text) {
+                        choices.push((style.id().to_string(), style.name().to_string()));
+                    }
+                }
+            }
             PropertyRow {
+                ellipse: matches!(selection.as_slice(), [ObjectRef::Polyline(id)] if project.drawing().polyline(*id).is_some_and(|p| p.ellipse)) && id == PropertyId::DrawingVertices,
+                artwork_vertices: match (id,selection.as_slice(),&p.value) {
+                    (PropertyId::DrawingVertices,[ObjectRef::Polyline(_)],SelectionValue::Uniform(PropertyValue::Points(points))) =>
+                        Some(points.iter().map(|p|[p.x.to_string(),p.y.to_string()]).collect()),
+                    _ => None,
+                },
+                axes,
+                choices,
+                scope: crate::property_scope::scope(id).into(),
                 key: descriptor.key.into(),
-                label: descriptor.label.into(),
+                label: match id {
+                    PropertyId::RouteAnchorA => "Terminal A",
+                    PropertyId::RouteAnchorB => "Terminal B",
+                    _ => descriptor.label,
+                }.into(),
                 kind: kind.into(),
-                display: value.clone().unwrap_or_else(|| "Mixed".into()),
+                display: match &p.value {
+                    SelectionValue::Uniform(PropertyValue::PhysicalColours(c)) => c
+                        .as_ref()
+                        .map(|c| c.descriptions().join(" / "))
+                        .unwrap_or_default(),
+                    SelectionValue::Uniform(PropertyValue::OptionalObject(None))
+                        if matches!(id, PropertyId::RouteAnchorA | PropertyId::RouteAnchorB) => "Free end".into(),
+                    SelectionValue::Uniform(v) => display_reference(project, v)
+                        .unwrap_or_else(|| value.clone().unwrap_or_default()),
+                    SelectionValue::Mixed => "Mixed".into(),
+                },
                 value,
                 mixed,
                 editable,
@@ -111,6 +178,7 @@ pub(crate) fn inspect(
                 reason,
             }
         })
+        .chain(crate::property_scope::sources(project, &selection))
         .collect())
 }
 pub(crate) fn edit(
@@ -123,6 +191,12 @@ pub(crate) fn edit(
         .into_iter()
         .find(|id| id.descriptor().key == key)
         .ok_or_else(|| BridgeError::new("property", "Unknown property"))?;
+    let value = parse_value(id, text)?;
+    property_edit_plan(project, selection, BTreeMap::from([(id, value)]))
+        .map(|plan| plan.commands)
+        .map_err(|e| BridgeError::new("model", e))
+}
+fn parse_value(id: PropertyId, text: &str) -> Result<PropertyValue, BridgeError> {
     let bad = || {
         BridgeError::new(
             "value",
@@ -130,7 +204,41 @@ pub(crate) fn edit(
         )
     };
     let value = match id.descriptor().value_kind {
+        PropertyValueKind::Boolean => PropertyValue::Boolean(text.parse().map_err(|_| bad())?),
         PropertyValueKind::Text => PropertyValue::Text(text.into()),
+        PropertyValueKind::Style => PropertyValue::Style(if text == "Default" {
+            None
+        } else {
+            Some(
+                text.parse()
+                    .map_err(|_| BridgeError::new("value", "Choose an existing named style"))?,
+            )
+        }),
+        PropertyValueKind::OptionalArea => PropertyValue::OptionalArea(if text.is_empty() {
+            None
+        } else {
+            Some(NominalArea::parse_mm2(text).map_err(|e| BridgeError::new("value", e))?)
+        }),
+        PropertyValueKind::PhysicalColours => {
+            let values: Vec<String> = if text.is_empty() {
+                vec![]
+            } else {
+                serde_json::from_str(text).map_err(|_| {
+                    BridgeError::new(
+                        "value",
+                        "Use a list of literal physical colour descriptions",
+                    )
+                })?
+            };
+            PropertyValue::PhysicalColours(if values.is_empty() {
+                None
+            } else {
+                Some(PhysicalColours::new(values).map_err(|e| BridgeError::new("value", e))?)
+            })
+        }
+        PropertyValueKind::OptionalText => {
+            PropertyValue::OptionalText((!text.is_empty()).then(|| text.to_owned()))
+        }
         PropertyValueKind::Length => PropertyValue::Length(
             DrawingLength::new(text.parse().map_err(|_| bad())?)
                 .map_err(|e| BridgeError::new("value", e))?,
@@ -157,10 +265,9 @@ pub(crate) fn edit(
             ));
         }
     };
-    property_edit_plan(project, selection, BTreeMap::from([(id, value)]))
-        .map(|plan| plan.commands)
-        .map_err(|e| BridgeError::new("model", e))
+    Ok(value)
 }
+
 /// Compound style assignments/defaults retain the normal union applicability and exact history.
 pub(crate) fn appearance(
     project: &Project,
@@ -169,30 +276,94 @@ pub(crate) fn appearance(
 ) -> Result<Vec<Command>, BridgeError> {
     let mut proposals = BTreeMap::new();
     for (key, value) in changes {
-        let id = match key.as_str() {
-            "font_family" => PropertyId::FontFamily,
-            "text_height" => PropertyId::TextHeight,
-            _ => return Err(BridgeError::new("property", "Unsupported font property")),
-        };
-        let edit =
-            match value {
-                None => PropertyEdit::Reset,
-                Some(value) => PropertyEdit::Set(match id {
-                    PropertyId::FontFamily => PropertyValue::Text(value),
-                    _ => PropertyValue::Length(
-                        DrawingLength::new(value.parse().map_err(|_| {
-                            BridgeError::new("value", "Use a positive text height")
-                        })?)
-                        .map_err(|e| BridgeError::new("value", e))?,
+        let id = PROPERTY_IDS
+            .into_iter()
+            .find(|id| id.descriptor().key == key && id.is_inheritable())
+            .ok_or_else(|| BridgeError::new("property", "Unsupported text property"))?;
+        let edit = match value {
+            None => PropertyEdit::Reset,
+            Some(value) => {
+                let bad = || BridgeError::new("value", "Invalid text attribute");
+                let value = match id.descriptor().value_kind {
+                    PropertyValueKind::Boolean => {
+                        PropertyValue::Boolean(value.parse().map_err(|_| bad())?)
+                    }
+                    PropertyValueKind::Text => PropertyValue::Text(value),
+                    PropertyValueKind::Length => PropertyValue::Length(
+                        DrawingLength::new(value.parse().map_err(|_| bad())?).map_err(|_| bad())?,
                     ),
-                }),
-            };
+                    PropertyValueKind::Colour => {
+                        if value.len() != 7 || !value.starts_with('#') || !value.is_ascii() {
+                            return Err(bad());
+                        }
+                        let [_, red, green, blue] = u32::from_str_radix(&value[1..], 16)
+                            .map_err(|_| bad())?
+                            .to_be_bytes();
+                        PropertyValue::Colour(DrawingColour { red, green, blue })
+                    }
+                    _ => return Err(bad()),
+                };
+                PropertyEdit::Set(value)
+            }
+        };
         proposals.insert(id, edit);
     }
     property_patch_plan(project, selection, proposals)
         .map(|p| p.commands)
         .map_err(|e| BridgeError::new("model", e))
 }
+/// Plan all pending inspector fields as one validated transaction, preserving override intent.
+pub(crate) fn patch(
+    project: &Project,
+    selection: impl IntoIterator<Item = ObjectRef>,
+    mut changes: BTreeMap<String, Option<String>>,
+) -> Result<Vec<Command>, BridgeError> {
+    let targets: Vec<_> = selection
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let rectangular = changes.contains_key("rectangle_vertices");
+    if let Some(data) = changes.remove(if rectangular {
+        "rectangle_vertices"
+    } else {
+        "artwork_vertices"
+    }) {
+        if !changes.is_empty() {
+            return Err(BridgeError::new(
+                "rectangle",
+                "Finish the rectangle resize before editing properties",
+            ));
+        }
+        return crate::rectangle::edit_path(project, &targets, data, rectangular);
+    }
+    let geometry = crate::text_geometry::edits(project, &targets, &mut changes)?;
+    let mut proposals = BTreeMap::new();
+    for (key, value) in changes {
+        let id = PROPERTY_IDS
+            .into_iter()
+            .find(|id| id.descriptor().key == key)
+            .ok_or_else(|| BridgeError::new("property", "Unknown property"))?;
+        let edit = match value {
+            Some(value) => PropertyEdit::Set(parse_value(id, &value)?),
+            None if id.is_inheritable() => PropertyEdit::Reset,
+            None => {
+                return Err(BridgeError::new(
+                    "property",
+                    "This property cannot be reset",
+                ));
+            }
+        };
+        proposals.insert(id, edit);
+    }
+    property_patch_plan(project, targets, proposals)
+        .map(|mut p| {
+            p.commands.extend(geometry);
+            p.commands
+        })
+        .map_err(|e| BridgeError::new("model", e))
+}
+
 pub(crate) fn stroke(project: &Project, target: ObjectRef) -> (String, f64) {
     let colour = match project
         .property(target, PropertyId::DrawingColour)

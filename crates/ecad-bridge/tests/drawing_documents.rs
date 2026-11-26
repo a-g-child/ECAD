@@ -42,6 +42,7 @@ fn bridge_projects_packages_and_preserves_nondefault_ownership_during_sheet_edit
     .unwrap();
     p.insert_sheet_in_document(
         DrawingSheet {
+            entries: Default::default(),
             inherited_variant: None,
             kind: ecad_domain::SheetKind::Schematic,
             template: None,

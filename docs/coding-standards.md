@@ -1,6 +1,6 @@
 # Coding standards
 
-Status: initial repository conventions, applied to the working headless Rust workspace. Formatting, Clippy, public rustdoc, doctests, and core dependency checks run through `cargo xtask full`. Desktop/frontend tooling remains open.
+Status: repository conventions applied to the headless Rust workspace and bounded desktop. Formatting, Clippy, public rustdoc, doctests and core dependency checks run through `cargo xtask full`; frontend formatting/build/browser workflows and separate native-host checks run through `cargo xtask ui` and `cargo xtask desktop`.
 
 ## Readable structure
 
@@ -17,6 +17,30 @@ Use these review thresholds for authored source, including frontend components:
 | Function over 100 lines | Review control flow, responsibilities, and opportunities for meaningful extraction. |
 
 These are maintainability guidelines, not reasons to compress formatting or remove documentation. Generated code, fixtures, and declarative tables are exceptions; keep them separate from ordinary behavior. Test code should not be moved arbitrarily just to hide an oversized implementation file. Routine exceptions need a rationale, not a user approval step.
+
+The built-in registration table is 681 lines after workspace/editor/navigation metadata
+was extracted into its own cohesive module ([ADR 0132](decisions/0132-canvas-context-and-exact-object-navigation.md)).
+Symbol-editor, drawing authoring/delete and symbol catalogue registrations already
+have cohesive modules. The remaining declarative metadata-only table retains
+its bounded size exception ([ADR 0120](decisions/0120-appearance-foundations-and-segmented-choices.md)).
+Extract the next cohesive feature family before the table returns above 800 lines;
+keep dispatcher/model behavior outside metadata modules. Recheck action inventory,
+availability and effective keymaps after extraction.
+
+The frontend composition root is 790 lines after inspector composition and
+pending-field canvas selection handling moved into `SheetInspection`; selection
+action query IDs and shared engineering report composition have dedicated modules
+([ADR 0147](decisions/0147-actual-occurrence-bom-views-and-current-exports.md)). `ActionAvailability`
+owns shared eligibility presentation; `PlacementContinuation` owns guarded rearming
+and narrow creation recipes; `WorkspaceOperations` owns locking,
+recovery and dispatch. Keep feature behavior in cohesive owners and review again
+before another family pushes the root above 800 lines.
+
+The central Rust action dispatcher is 729 lines after movement/group-layout
+dispatch moved into `layout_dispatch`, fulfilling ADR 0143's extraction trigger.
+Input, registry and revision validation remain central; captured proposal and
+selection checks remain with layout dispatch. Review before growth above 800
+lines and extract the next cohesive family without duplicating common validation.
 
 Keep orchestration separate from calculations and IO. Name functions by the operation they perform. Prefer explicit arguments and return types over hidden global state, flag-heavy functions, and long positional parameter lists. Use parameter structs where inputs form a meaningful concept.
 

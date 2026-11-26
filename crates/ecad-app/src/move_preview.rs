@@ -101,6 +101,27 @@ impl MovePreview {
     pub fn chosen(&self) -> Option<&SnapCandidate> {
         self.chosen.map(|index| &self.candidates[index])
     }
+    /// Preview another destination for the same move. A previously chosen object snap may
+    /// remain available within the release radius when no candidate is in capture range.
+    ///
+    /// # Errors
+    /// Returns the same coordinate, selection and layout errors as [preview_move].
+    pub fn revise(
+        &self,
+        session: &Session,
+        placement: MovePlacement,
+    ) -> Result<Self, MovePreviewError> {
+        let held = self.chosen().filter(|candidate| {
+            self.layout.revision() == session.revision() && candidate.target != SnapTarget::Grid
+        });
+        preview_move_with_hold(
+            session,
+            self.layout.selection().clone(),
+            self.reference,
+            placement,
+            held,
+        )
+    }
     /// Consume the move's exact layout proposal for normal document/session commit.
     pub fn into_layout(self) -> LayoutPreview {
         self.layout
@@ -122,7 +143,22 @@ pub fn preview_move(
     reference: ObjectRef,
     placement: MovePlacement,
 ) -> Result<MovePreview, MovePreviewError> {
-    let selection: std::collections::BTreeSet<_> = selection.into_iter().collect();
+    preview_move_with_hold(
+        session,
+        selection.into_iter().collect(),
+        reference,
+        placement,
+        None,
+    )
+}
+
+fn preview_move_with_hold(
+    session: &Session,
+    selection: std::collections::BTreeSet<ObjectRef>,
+    reference: ObjectRef,
+    placement: MovePlacement,
+    held: Option<&SnapCandidate>,
+) -> Result<MovePreview, MovePreviewError> {
     let (view, origins) =
         crate::layout::layout_origins(session.project(), selection.iter().copied())?;
     let origin = *origins
@@ -141,7 +177,20 @@ pub fn preview_move(
             choice,
         } => {
             let mut excluded = selection.clone();
-            let anchors = selection.iter().filter_map(|target| match target {
+            for target in &selection {
+                if let ObjectRef::Symbol(id) = target {
+                    excluded.extend(
+                        session
+                            .project()
+                            .symbol_representation(*id)
+                            .expect("known symbol")
+                            .pins
+                            .values()
+                            .map(|m| ObjectRef::Anchor(m.anchor)),
+                    );
+                }
+            }
+            let anchors = excluded.iter().filter_map(|target| match target {
                 ObjectRef::Anchor(id) => Some(*id),
                 _ => None,
             });
@@ -151,16 +200,49 @@ pub fn preview_move(
                 .route_layout(anchors)
                 .map_err(LayoutError::from)?;
             excluded.extend(touching.routes.iter().map(|r| ObjectRef::Route(r.id)));
-            let candidates = session
+            let capture_radius = settings.tolerance_um;
+            let release_radius = capture_radius.saturating_add(capture_radius / 2);
+            let held = held.filter(|target| {
+                let radius = u64::from(release_radius);
+                target.position.x.abs_diff(position.x) <= radius
+                    && target.position.y.abs_diff(position.y) <= radius
+            });
+            // Expand a single query only when there is a held point nearby. Apply the exact
+            // same view and exclusions, so movement cannot acquire its own geometry.
+            let mut candidates = session
                 .project()
                 .drawing()
                 .snap_candidates(&SnapQuery {
                     view,
                     position,
-                    settings,
+                    settings: SnapSettings {
+                        tolerance_um: if held.is_some() {
+                            release_radius
+                        } else {
+                            capture_radius
+                        },
+                        ..settings
+                    },
                     excluded,
                 })
                 .map_err(LayoutError::from)?;
+            let mut retained = None;
+            if let Some(held) = held {
+                let capture_squared = u128::from(capture_radius).pow(2);
+                candidates.retain(|candidate| {
+                    if candidate.distance_squared_um <= capture_squared {
+                        true
+                    } else {
+                        if candidate.target == held.target && candidate.position == held.position {
+                            retained = Some(candidate.clone());
+                        }
+                        false
+                    }
+                });
+                if candidates.is_empty() {
+                    candidates.extend(retained);
+                }
+            }
             let chosen = match choice {
                 SnapChoice::Best => (!candidates.is_empty()).then_some(0),
                 SnapChoice::Candidate(index) if index < candidates.len() => Some(index),

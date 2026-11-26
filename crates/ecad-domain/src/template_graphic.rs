@@ -18,6 +18,8 @@ pub enum TemplateGraphicShape {
 /// One retained template object. Text uses an anchor and renderer-derived visible bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateGraphic {
+    /// Shared text emphasis and paragraph anchors; ignored for non-text geometry.
+    pub text_format: crate::TextFormat,
     /// Stable identity independent of geometry or content.
     pub id: TemplateGraphicId,
     /// Paper-space origin and extent, in micrometres.
@@ -36,6 +38,11 @@ pub struct TemplateGraphic {
 }
 impl TemplateGraphic {
     pub(crate) fn validate(&self, paper: &crate::SheetPaper) -> Result<(), TemplateError> {
+        if !matches!(self.shape, TemplateGraphicShape::Text(_))
+            && self.text_format != crate::TextFormat::default()
+        {
+            return Err(TemplateError::Graphic);
+        }
         let b = self.bounds;
         let text = matches!(self.shape, TemplateGraphicShape::Text(_));
         let outside = if text {

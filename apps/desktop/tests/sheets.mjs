@@ -1,3 +1,6 @@
+import { activeSheetId, openProjectSheet, projectSheetIds } from './sheet-navigation.mjs';
+import { menuCommand } from './command-surface.mjs';
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Template-backed sheet editing uses real Rust geometry, retained reviews and exact history. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,10 +19,9 @@ export function registerSheetTests({
   const dialog = (p) => p.getByRole('dialog', { name: 'Sheets and paper', exact: true });
   const field = (p, name) => dialog(p).getByRole('textbox', { name, exact: true });
   const control = (p, name) => dialog(p).getByRole('button', { name, exact: true });
-  const display = (p) => p.getByRole('combobox', { name: 'Sheet display', exact: true });
   async function open(p) {
     await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
-    await button(p, 'Sheets and paper').click();
+    await clickCommand(p, 'Sheets and paper');
     await dialog(p).waitFor();
     await until(async () => !(await control(p, 'Preview sheet').isDisabled()));
   }
@@ -40,8 +42,9 @@ export function registerSheetTests({
     await pressAction(p, 'Save project', 'Project saved');
   }
   test('sheet paper and placement preview preserve geometry and open as an editable sheet', async () => {
-    const p = await page(),
-      original = JSON.parse(await readFile(project(), 'utf8')),
+    const p = await page();
+    await save(p);
+    const original = JSON.parse(await readFile(project(), 'utf8')),
       before = await bounds(p),
       modelBox = await p.locator('svg.drawing').getAttribute('viewBox');
     await open(p);
@@ -77,10 +80,10 @@ export function registerSheetTests({
     );
     assert.equal(await dialog(p).locator('.sheet-draft-preview polyline').count(), 2);
     assert.equal(
-      await dialog(p).locator('.sheet-frame').getAttribute('data-template'),
+      await dialog(p).locator('.sheet-draft-preview .sheet-frame').getAttribute('data-template'),
       selectedTemplate,
     );
-    assert.equal(await dialog(p).locator('.frame-cell').count(), 8);
+    assert.equal(await dialog(p).locator('.sheet-draft-preview .frame-cell').count(), 8);
     assert.equal(
       await dialog(p)
         .locator('[data-field="sheet.title"] text.frame-value')
@@ -92,7 +95,9 @@ export function registerSheetTests({
       await dialog(p).locator('[data-field="document.sheet_count"] text.frame-value').textContent(),
       '2 / 2',
     );
-    const frameBorder = await dialog(p).locator('.frame-border').getAttribute('width');
+    const frameBorder = await dialog(p)
+      .locator('.sheet-draft-preview .frame-border')
+      .getAttribute('width');
     assert.deepEqual(await bounds(p), before);
     await p.setViewportSize({ width: 960, height: 640 });
     const rect = await dialog(p).boundingBox(),
@@ -119,7 +124,12 @@ export function registerSheetTests({
     saved.sheets = original.sheets;
     saved.drawing_documents = original.drawing_documents;
     assert.deepEqual(saved, original);
-    await display(p).selectOption(sheet.id);
+    await openProjectSheet(p, sheet.id);
+    await until(async () => (await activeSheetId(p)) === sheet.id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     await pressAction(p, 'Fit drawing · F');
     await p.getByRole('img', { name: 'Electrical drawing' }).waitFor();
     assert.equal(await p.getByRole('combobox', { name: 'Drawing view', exact: true }).count(), 0);
@@ -132,9 +142,17 @@ export function registerSheetTests({
     await p.locator('.canvas').focus();
     await p.keyboard.press('t');
     await p.getByRole('textbox', { name: 'Annotation text', exact: true }).waitFor();
-    assert.equal(await display(p).isDisabled(), true);
-    await p.keyboard.press('Escape');
-    await until(async () => !(await display(p).isDisabled()));
+    assert.equal(
+      await p.getByRole('combobox', { name: 'Open editors', exact: true }).isDisabled(),
+      true,
+    );
+    const annotation = p.getByRole('textbox', { name: 'Annotation text', exact: true });
+    await until(async () => await annotation.isEnabled());
+    await annotation.press('Escape');
+    await until(
+      async () =>
+        !(await p.getByRole('combobox', { name: 'Open editors', exact: true }).isDisabled()),
+    );
     const paper = p.locator('svg.drawing'),
       box = await paper.getAttribute('viewBox'),
       area = await paper.boundingBox();
@@ -145,32 +163,57 @@ export function registerSheetTests({
     await p.keyboard.press('f');
     await until(async () => (await paper.getAttribute('viewBox')) === box);
     await p.screenshot({ path: resolve(root, 'target/ui/editable-sheet.png') });
-    await display(p).selectOption(original.sheets[0].id);
+    await openProjectSheet(p, original.sheets[0].id);
+    await until(async () => (await activeSheetId(p)) === original.sheets[0].id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     assert.equal(await paper.getAttribute('viewBox'), modelBox);
     const label = 'label:00000000000000000000000000000001';
-    await display(p).selectOption(sheet.id);
+    await openProjectSheet(p, sheet.id);
+    await until(async () => (await activeSheetId(p)) === sheet.id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     await p.locator(`.tree-item[data-object="${label}"]`).click();
     await p.locator('[data-property="drawing_text"] textarea').fill('Shared drawing\nEdited');
-    await button(p, 'Apply Text').click();
+    await p.locator('[data-property="drawing_text"] textarea').press('Control+Enter');
     await p.waitForFunction(
       () =>
         document.querySelector('.status-message')?.textContent ===
         'Property updated · one undo operation',
     );
-    await display(p).selectOption(original.sheets[0].id);
+    await openProjectSheet(p, original.sheets[0].id);
+    await until(async () => (await activeSheetId(p)) === original.sheets[0].id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     assert.equal(
       await p.locator(`svg.drawing [data-object="${label}"] text.ink`).getAttribute('aria-label'),
       'Shared drawing\nEdited',
     );
     await pressAction(p, 'Undo', 'Undo complete');
-    await display(p).selectOption(sheet.id);
+    await openProjectSheet(p, sheet.id);
+    await until(async () => (await activeSheetId(p)) === sheet.id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     assert.equal(
       await p.locator(`svg.drawing [data-object="${label}"] text.ink`).getAttribute('aria-label'),
       'CONVEYOR / SIGNAL HARNESS',
     );
-    await display(p).selectOption(original.sheets[0].id);
+    await openProjectSheet(p, original.sheets[0].id);
+    await until(async () => (await activeSheetId(p)) === original.sheets[0].id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     await pressAction(p, 'Undo', 'Undo complete');
-    assert.equal(await display(p).locator('option').count(), 1);
+    assert.equal((await projectSheetIds(p)).length, 1);
     await pressAction(p, 'Redo', 'Redo complete');
     assert.doesNotMatch(await p.title(), /^●/);
     assert.deepEqual(await bounds(p), before);
@@ -206,7 +249,12 @@ export function registerSheetTests({
       sheets.map((s) => s.number),
       ['DEMO', '1', 'DWG-001'],
     );
-    await display(p).selectOption(cover.id);
+    await openProjectSheet(p, cover.id);
+    await until(async () => (await activeSheetId(p)) === cover.id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     assert.equal(await button(p, 'Fit drawing · F').isDisabled(), false);
     const coverBox = await p.locator('svg.drawing').getAttribute('viewBox');
     await p.locator('.canvas').hover();
@@ -223,7 +271,7 @@ export function registerSheetTests({
     );
     await control(p, 'Remove sheet').click();
     await dialog(p).waitFor({ state: 'hidden' });
-    assert.equal(await display(p).inputValue(), '00000000000000000000000000000001');
+    assert.equal(await activeSheetId(p), '00000000000000000000000000000001');
     await pressAction(p, 'Undo', 'Undo complete');
     assert.doesNotMatch(await p.title(), /^●/);
     await open(p);
@@ -264,17 +312,21 @@ export function registerSheetTests({
     await dialog(p).getByRole('combobox', { name: 'Placed drawing view' }).selectOption('');
     await preview(p);
     await apply(p);
-    await p.getByRole('tab', { name: 'File', exact: true }).click();
-    await button(p, 'Project properties').click();
+    await menuCommand(p, 'File', 'document.metadata.edit');
     const info = p.getByRole('dialog', { name: 'Project properties', exact: true });
     await info
       .getByRole('textbox', { name: 'Company name', exact: true })
       .fill('ACME <literal>\nSecond line\nThird line');
     await info.getByRole('button', { name: 'Apply properties', exact: true }).click();
     await info.waitFor({ state: 'hidden' });
-    await until(async () => (await display(p).locator('option').count()) === 2);
-    const id = await display(p).locator('option').nth(1).getAttribute('value');
-    await display(p).selectOption(id);
+    await until(async () => (await projectSheetIds(p)).length === 2);
+    const id = (await projectSheetIds(p))[1];
+    await openProjectSheet(p, id);
+    await until(async () => (await activeSheetId(p)) === id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     const company = p.locator('svg.drawing [data-field="company.name"]');
     assert.equal(
       await company.locator('text.frame-value').getAttribute('aria-label'),
@@ -296,12 +348,12 @@ export function registerSheetTests({
     await open(p);
     assert.equal(await field(p, 'Paper width (µm)').getAttribute('readonly'), '');
     await preview(p);
-    assert.equal(await dialog(p).locator('.frame-cell').count(), 8);
-    assert.equal(await dialog(p).locator('.frame-border').count(), 1);
+    assert.equal(await dialog(p).locator('.sheet-draft-preview .frame-cell').count(), 8);
+    assert.equal(await dialog(p).locator('.sheet-draft-preview .frame-border').count(), 1);
     await control(p, 'Close').click();
     await dialog(p).waitFor({ state: 'hidden' });
     await pressAction(p, 'Undo', 'Undo complete');
-    assert.equal(await display(p).locator('option').count(), 1);
+    assert.equal((await projectSheetIds(p)).length, 1);
     assert.deepEqual(p.errors, []);
     await p.close();
   });
@@ -333,7 +385,7 @@ export function registerSheetTests({
     assert.equal(await field(p, 'Paper width (µm)').inputValue(), '1');
     await preview(p);
     assert.match(await dialog(p).getByRole('alert').innerText(), /cannot fit/);
-    assert.equal(await dialog(p).locator('.frame-cell').count(), 0);
+    assert.equal(await dialog(p).locator('.sheet-draft-preview .frame-cell').count(), 0);
     await control(p, 'Close').click();
     await dialog(p).waitFor({ state: 'hidden' });
     await open(p);

@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Contextual structural actions and exact preset/custom paper changes use the real engine. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,10 +7,10 @@ export function registerTemplateContextualTools({ page, button, until }) {
     const p = await page({ electrical: false });
     const editor = p.getByRole('region', { name: 'Drawing template editor', exact: true });
     const ribbon = p.getByRole('tabpanel', { name: 'Template', exact: true });
-    const control = (name) => ribbon.getByRole('button', { name, exact: true });
+    const control = (name) => commandControl(p, name, ribbon);
     const ready = () => until(async () => !(await control('Draw template text').isDisabled()));
     const command = async (name) => {
-      await control(name).click();
+      await clickCommand(p, name, ribbon);
       if (!['Close template editor', 'Discard template draft'].includes(name)) await ready();
     };
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
@@ -20,7 +21,7 @@ export function registerTemplateContextualTools({ page, button, until }) {
   }
   test('contextual column split commits once and ribbon/palette share rectangular selection eligibility', async () => {
     const { p, editor, control, ready, command } = await setup();
-    const cells = editor.locator('.frame-cell');
+    const cells = editor.locator('.template-preview .frame-cell');
     const range = async (a, b) => {
       const point = (i) =>
         cells
@@ -60,7 +61,7 @@ export function registerTemplateContextualTools({ page, button, until }) {
     await range(0, 1);
     await until(async () => !(await control('Merge title-block cells').isDisabled()));
     assert.equal(await control('Split title-block cell').isDisabled(), true);
-    await editor.locator('svg').focus();
+    await editor.locator('svg.template-preview').focus();
     await p.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Shift+p`);
     const search = p.getByRole('textbox', { name: 'Search commands', exact: true });
     await search.fill('template.cell.split');
@@ -77,7 +78,7 @@ export function registerTemplateContextualTools({ page, button, until }) {
     const choice = (name) => editor.getByRole('combobox', { name, exact: true });
     const extents = () =>
       editor
-        .locator('.frame-cell > rect')
+        .locator('.template-preview .frame-cell > rect')
         .evaluateAll((nodes) =>
           nodes.map((n) => [n.getAttribute('width'), n.getAttribute('height')]),
         );

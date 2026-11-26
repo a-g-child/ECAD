@@ -9,6 +9,8 @@ use ecad_domain::*;
 mod actions;
 #[path = "reports/persistence.rs"]
 mod persistence;
+#[path = "reports/physical.rs"]
+mod physical;
 #[path = "reports/support.rs"]
 mod support;
 use support::*;

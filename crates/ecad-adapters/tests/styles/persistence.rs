@@ -266,3 +266,27 @@ fn creation_presets_alone_keep_referenced_styles_alive_and_failed_creation_leave
     assert!(session.execute_batch(session.revision(), commands).is_err());
     assert_eq!(session.project(), &before);
 }
+
+#[test]
+fn sheet_ellipse_round_trips_only_with_valid_bounds_and_compatible_reader() {
+    let mut data: Value =
+        serde_json::from_str(include_str!("../fixtures/styled-overview-v13.json")).unwrap();
+    data["schema_version"] = json!(33);
+    data["drawing"]["polylines"][0]["ellipse"] = json!(true);
+    data["drawing"]["polylines"][0]["points_um"] = json!([[10000, 5000], [-100, 350]]);
+    let project = decode_project(&data.to_string()).unwrap();
+    assert_eq!(
+        decode_project(&encode_project(&project).unwrap()).unwrap(),
+        project
+    );
+    data["schema_version"] = json!(13);
+    assert!(decode_project(&data.to_string()).is_err());
+    data["schema_version"] = json!(33);
+    for points in [
+        json!([[0, 0], [0, 200]]),
+        json!([[0, 0], [10, 20], [0, 30]]),
+    ] {
+        data["drawing"]["polylines"][0]["points_um"] = points;
+        assert!(decode_project(&data.to_string()).is_err());
+    }
+}

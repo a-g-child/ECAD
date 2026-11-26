@@ -1,6 +1,6 @@
 //! Deterministic electrical snapshot CSV; output is derived and never a project storage format.
 
-use ecad_app::{ConnectionReport, ConnectionState, EditError, Session};
+use ecad_app::{ConnectionConductor, ConnectionReport, ConnectionState, EditError, Session};
 use ecad_domain::*;
 use std::collections::BTreeMap;
 
@@ -26,9 +26,9 @@ pub enum ConnectionCsvKind {
 pub fn encode_connection_csv(report: &ConnectionReport, kind: ConnectionCsvKind) -> String {
     let scopes = Scopes::new(report);
     match kind {
-        ConnectionCsvKind::WireList => wires(report, &scopes),
-        ConnectionCsvKind::TerminalTable => terminals(report, &scopes),
-        ConnectionCsvKind::CableSchedule => cables(report, &scopes),
+        ConnectionCsvKind::WireList => wires(report, &scopes, ExtraFields::None),
+        ConnectionCsvKind::TerminalTable => terminals(report, &scopes, ExtraFields::None),
+        ConnectionCsvKind::CableSchedule => cables(report, &scopes, ExtraFields::None),
     }
 }
 
@@ -51,7 +51,7 @@ pub fn encode_current_connection_csv(
     Ok(encode_connection_csv(report, kind))
 }
 
-fn row(output: &mut String, cells: impl IntoIterator<Item = impl AsRef<str>>) {
+pub(crate) fn row(output: &mut String, cells: impl IntoIterator<Item = impl AsRef<str>>) {
     let mut first = true;
     for cell in cells {
         if !first {
@@ -167,10 +167,11 @@ fn overview_fields(
     let [scope_ids, scope_names] = scopes.get(scope);
     [kind.into(), id, name, scope_ids, scope_names]
 }
-fn wires(report: &ConnectionReport, scopes: &Scopes) -> String {
+fn wires(report: &ConnectionReport, scopes: &Scopes, fields: ExtraFields) -> String {
     let mut output = String::new();
-    row(
+    header(
         &mut output,
+        fields,
         [
             "project_id",
             "conductor_id",
@@ -200,14 +201,16 @@ fn wires(report: &ConnectionReport, scopes: &Scopes) -> String {
         cells.extend(cable_fields(report, wire.cable));
         cells.extend(terminal_fields(report, scopes, wire.endpoints[0]));
         cells.extend(terminal_fields(report, scopes, wire.endpoints[1]));
+        append_fields(&mut cells, Some(wire), fields);
         row(&mut output, cells);
     }
     output
 }
-fn terminals(report: &ConnectionReport, scopes: &Scopes) -> String {
+fn terminals(report: &ConnectionReport, scopes: &Scopes, fields: ExtraFields) -> String {
     let mut output = String::new();
-    row(
+    header(
         &mut output,
+        fields,
         [
             "project_id",
             "device_id",
@@ -243,6 +246,7 @@ fn terminals(report: &ConnectionReport, scopes: &Scopes) -> String {
         if terminal.connections.is_empty() {
             prefix.push("unconnected".into());
             prefix.extend(std::iter::repeat_n(String::new(), 10));
+            append_fields(&mut prefix, None, fields);
             row(&mut output, prefix);
         } else {
             for link in &terminal.connections {
@@ -267,16 +271,18 @@ fn terminals(report: &ConnectionReport, scopes: &Scopes) -> String {
                 ]);
                 cells.extend(cable_fields(report, wire.cable));
                 cells.extend(terminal_fields(report, scopes, destination));
+                append_fields(&mut cells, Some(wire), fields);
                 row(&mut output, cells);
             }
         }
     }
     output
 }
-fn cables(report: &ConnectionReport, scopes: &Scopes) -> String {
+fn cables(report: &ConnectionReport, scopes: &Scopes, fields: ExtraFields) -> String {
     let mut output = String::new();
-    row(
+    header(
         &mut output,
+        fields,
         [
             "project_id",
             "cable_id",
@@ -334,8 +340,113 @@ fn cables(report: &ConnectionReport, scopes: &Scopes) -> String {
                 scopes,
                 wire.and_then(|w| w.endpoints[1]),
             ));
+            append_fields(&mut cells, wire, fields);
             row(&mut output, cells);
         }
     }
     output
+}
+
+/// Encode the explicitly selected extended format, appending `wire_number` to legacy columns.
+/// Stable identity order, escaping and blank draft states follow the legacy encoder.
+/// This deliberately accepts a historical report; use the current-value variant for live export.
+pub fn encode_numbered_connection_csv(
+    report: &ConnectionReport,
+    kind: ConnectionCsvKind,
+) -> String {
+    let scopes = Scopes::new(report);
+    match kind {
+        ConnectionCsvKind::WireList => wires(report, &scopes, ExtraFields::Numbers),
+        ConnectionCsvKind::TerminalTable => terminals(report, &scopes, ExtraFields::Numbers),
+        ConnectionCsvKind::CableSchedule => cables(report, &scopes, ExtraFields::Numbers),
+    }
+}
+
+/// Encode the extended wire-number format only while its report is current.
+/// # Errors
+/// Rejects stale or different-session observations, including after equal-content undo/reopen.
+pub fn encode_current_numbered_connection_csv(
+    session: &Session,
+    report: &ConnectionReport,
+    kind: ConnectionCsvKind,
+) -> Result<String, EditError> {
+    if !report.is_current(session) {
+        return Err(EditError::StaleRevision {
+            expected: report.revision(),
+            actual: session.revision(),
+        });
+    }
+    Ok(encode_numbered_connection_csv(report, kind))
+}
+
+fn header(output: &mut String, fields: ExtraFields, cells: impl IntoIterator<Item = &'static str>) {
+    let mut cells: Vec<_> = cells.into_iter().collect();
+    if fields != ExtraFields::None {
+        cells.push("wire_number");
+    }
+    if fields == ExtraFields::Physical {
+        cells.extend(["core_mark", "physical_colours_json", "nominal_area_mm2"]);
+    }
+    row(output, cells);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExtraFields {
+    None,
+    Numbers,
+    Physical,
+}
+fn append_fields(cells: &mut Vec<String>, wire: Option<&ConnectionConductor>, fields: ExtraFields) {
+    if fields == ExtraFields::None {
+        return;
+    }
+    cells.push(wire.and_then(|w| w.wire_number.clone()).unwrap_or_default());
+    if fields == ExtraFields::Physical {
+        cells.push(
+            wire.and_then(|w| w.physical.core_mark.as_ref())
+                .map(|m| m.as_str().to_owned())
+                .unwrap_or_default(),
+        );
+        cells.push(
+            wire.and_then(|w| w.physical.colours.as_ref())
+                .map(|c| {
+                    serde_json::to_string(c.descriptions()).expect("literal descriptions serialize")
+                })
+                .unwrap_or_default(),
+        );
+        cells.push(
+            wire.and_then(|w| w.physical.nominal_area)
+                .map(NominalArea::format_mm2)
+                .unwrap_or_default(),
+        );
+    }
+}
+/// Encode an explicitly chosen historical physical-field format: numbered columns plus marking,
+/// literal JSON colour descriptions and exact decimal nominal_area_mm2. Unknown values are blank.
+pub fn encode_physical_connection_csv(
+    report: &ConnectionReport,
+    kind: ConnectionCsvKind,
+) -> String {
+    let scopes = Scopes::new(report);
+    match kind {
+        ConnectionCsvKind::WireList => wires(report, &scopes, ExtraFields::Physical),
+        ConnectionCsvKind::TerminalTable => terminals(report, &scopes, ExtraFields::Physical),
+        ConnectionCsvKind::CableSchedule => cables(report, &scopes, ExtraFields::Physical),
+    }
+}
+/// Encode physical-field columns only while the captured report is current.
+/// # Errors
+/// Rejects stale/different-session reports, including equal-content undo and reopen.
+pub fn encode_current_physical_connection_csv(
+    session: &Session,
+    report: &ConnectionReport,
+    kind: ConnectionCsvKind,
+) -> Result<String, EditError> {
+    if !report.is_current(session) {
+        return Err(EditError::StaleRevision {
+            expected: report.revision(),
+            actual: session.revision(),
+        });
+    }
+    Ok(encode_physical_connection_csv(report, kind))
 }

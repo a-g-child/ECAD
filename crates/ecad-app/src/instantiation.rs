@@ -31,6 +31,30 @@ pub fn instance_commands(
     commands.extend(plan.ports.into_iter().map(Command::InsertPort));
     commands.extend(plan.conductors.into_iter().map(Command::InsertConductor));
     commands.extend(plan.cables.into_iter().map(Command::InsertCable));
+    commands.extend(
+        plan.terminal_bridges
+            .into_iter()
+            .map(Command::InsertTerminalBridge),
+    );
+    commands.extend(
+        plan.parts
+            .devices
+            .into_iter()
+            .map(Command::InsertManufacturerPart),
+    );
+    commands.extend(plan.parts.cables.into_iter().map(Command::InsertCablePart));
+    commands.extend(
+        plan.parts
+            .device_states
+            .into_iter()
+            .map(|(device, state)| Command::DevicePartState { device, state }),
+    );
+    commands.extend(
+        plan.parts
+            .cable_states
+            .into_iter()
+            .map(|(cable, state)| Command::CablePartState { cable, state }),
+    );
     commands.push(Command::BindInstance(plan.binding));
     Ok(commands)
 }

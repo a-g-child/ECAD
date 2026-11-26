@@ -1,3 +1,4 @@
+import { menuCommand } from './command-surface.mjs';
 /** Real personal profile storage and reviewed project copy with isolated temporary files. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,8 +21,7 @@ export function registerProfileTests({
   const select = (p) => dialog(p).getByRole('combobox', { name: 'Saved profile' });
   const profiles = () => resolve(dirname(project()), 'company-profiles.json');
   async function open(p) {
-    await p.getByRole('tab', { name: 'File', exact: true }).click();
-    await button(p, 'Company / contact profiles').click();
+    await menuCommand(p, 'File', 'workspace.profiles');
     await dialog(p).waitFor();
   }
   async function action(p, name, message) {

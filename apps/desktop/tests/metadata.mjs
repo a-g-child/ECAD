@@ -1,3 +1,4 @@
+import { menuCommand } from './command-surface.mjs';
 /** Project metadata stays literal, portable and separate from electrical/drawing geometry. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +22,7 @@ export function registerMetadataTests({
   const field = (p, name) => dialog(p).getByRole('textbox', { name, exact: true });
   const apply = (p) => dialog(p).getByRole('button', { name: 'Apply properties', exact: true });
   async function ribbon(p) {
-    await p.getByRole('tab', { name: 'File', exact: true }).click();
-    await button(p, 'Project properties').click();
+    await menuCommand(p, 'File', 'document.metadata.edit');
     await dialog(p).waitFor();
   }
   test('project information carries multiline company and project fields with unchanged geometry and exact saved history', async () => {

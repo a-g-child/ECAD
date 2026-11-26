@@ -30,6 +30,14 @@ pub(crate) struct PortData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CableData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) class: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::cable_structure_data::deserialize_structure"
+    )]
+    pub(crate) structure: Option<crate::cable_structure_data::CableStructureData>,
     id: String,
     designation: String,
     a: EndpointData,
@@ -90,6 +98,8 @@ impl From<&Cable> for CableData {
     fn from(c: &Cable) -> Self {
         Self {
             id: c.id().to_string(),
+            class: c.class().to_owned(),
+            structure: (!c.structure().is_empty()).then(|| c.structure().into()),
             designation: c.designation().to_owned(),
             a: c.endpoint(End::A).into(),
             b: c.endpoint(End::B).into(),
@@ -176,13 +186,34 @@ pub(crate) fn load_cables(
             .into_iter()
             .map(|id| id.parse())
             .collect::<Result<Vec<_>, _>>()?;
-        project.insert_cable(Cable::new(
-            id,
-            value.designation,
-            value.a.try_into()?,
-            value.b.try_into()?,
-            conductors,
-        )?)?;
+        project.insert_cable(
+            Cable::new(
+                id,
+                value.designation,
+                value.a.try_into()?,
+                value.b.try_into()?,
+                conductors,
+            )?
+            .with_class(value.class)?
+            .with_structure(
+                value
+                    .structure
+                    .map(TryInto::try_into)
+                    .transpose()?
+                    .unwrap_or_default(),
+            )?,
+        )?;
     }
     Ok(())
+}
+
+/// Presence of a functional class requires a class-aware containing envelope.
+pub(crate) fn has_class_field(body: &serde_json::Value) -> bool {
+    body["cables"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|c| c.get("class").is_some()))
+}
+pub(crate) fn definition_requires_class(d: &serde_json::Value) -> bool {
+    let body = &d["body"];
+    body["schema_version"].as_u64().is_some_and(|n| n >= 10) || has_class_field(body)
 }

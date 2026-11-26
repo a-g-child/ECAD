@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Ribbons reorganize existing action surfaces without becoming document state. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,15 +15,15 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
         !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
     );
   }
-  async function fileAction(p, name, message) {
-    await panel(p, 'File').getByRole('button', { name, exact: true }).click();
+  async function historyAction(p, name, message) {
+    await clickCommand(p, name);
     await p.waitForFunction(
       (message) => document.querySelector('.status-message')?.textContent === message,
       message,
     );
     await ready(p);
   }
-  test('File/Drawing/Library tabs retain bounds and selection, support keyboard navigation, and mark library tools as planned', async () => {
+  test('workspace ribbon tabs retain bounds and selection, support keyboard navigation, and expose working Library tools', async () => {
     const p = await page();
     await tree(p, label).click();
     await input(p, 'drawing_text').waitFor();
@@ -31,9 +32,21 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
       viewBox = await p.locator('svg.drawing').getAttribute('viewBox');
     assert.equal(await tab(p, 'Drawing').getAttribute('aria-selected'), 'true');
     assert.equal((await p.locator('.ribbon').boundingBox()).height, 96);
-    for (const name of ['File', 'Library', 'Drawing']) {
+    assert.equal(await tab(p, 'File').count(), 0);
+    for (const name of ['Library', 'Electrical', 'Review', 'Drawing']) {
       await tab(p, name).click();
       assert.equal(await panel(p, name).isVisible(), true);
+      const tiles = await panel(p, name)
+        .locator('.ribbon-commands > button')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => ({
+            top: node.getBoundingClientRect().top,
+            iconBottom: node.querySelector('svg').getBoundingClientRect().bottom,
+            labelTop: node.querySelector('.ribbon-caption').getBoundingClientRect().top,
+          })),
+        );
+      assert.equal(new Set(tiles.map((tile) => tile.top)).size, 1);
+      assert.ok(tiles.every((tile) => tile.iconBottom <= tile.labelTop));
       assert.equal(await p.locator('.ribbon-panel:not([hidden])').count(), 1);
       assert.deepEqual(await bounds(p), before);
       assert.equal(await p.locator('svg.drawing').getAttribute('viewBox'), viewBox);
@@ -42,28 +55,44 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     }
     await tab(p, 'Library').click();
     const library = panel(p, 'Library');
-    assert.match(await library.innerText(), /planned/);
-    assert.equal(await library.locator('button:not([disabled])').count(), 1);
-    assert.equal(await library.locator('button[data-action]').count(), 1);
+    assert.doesNotMatch(await library.innerText(), /planned/);
+    assert.match(await library.innerText(), /Electrical → Parts/);
+    assert.equal(await library.locator('button:not([disabled])').count(), 3);
+    assert.equal(await library.locator('button[data-action]').count(), 3);
+    assert.equal(
+      await library.getByRole('button', { name: 'Cable library', exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(
+      await library.getByRole('button', { name: 'Symbol library', exact: true }).isDisabled(),
+      false,
+    );
     assert.equal(
       await library.getByRole('button', { name: 'Drawing templates', exact: true }).isDisabled(),
       false,
     );
     assert.equal(
-      await library.getByRole('button', { name: 'Symbols (planned)', exact: true }).isDisabled(),
-      true,
+      await library
+        .locator('[data-action="drawing.device.place"],[data-action="symbol.open"]')
+        .count(),
+      0,
     );
     await p.screenshot({ path: resolve(root, 'target/ui/ribbon-library.png') });
     await tab(p, 'Library').press('ArrowRight');
-    assert.equal(await tab(p, 'File').getAttribute('aria-selected'), 'true');
-    await tab(p, 'File').press('End');
-    assert.equal(await tab(p, 'Library').getAttribute('aria-selected'), 'true');
-    await tab(p, 'Library').press('Home');
-    assert.equal(await tab(p, 'File').getAttribute('aria-selected'), 'true');
-    await tab(p, 'File').press('ArrowRight');
+    assert.equal(await tab(p, 'Electrical').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Electrical').press('ArrowRight');
+    assert.equal(await tab(p, 'Review').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Review').press('ArrowRight');
     assert.equal(await tab(p, 'Drawing').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Drawing').press('End');
+    assert.equal(await tab(p, 'Review').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Review').press('Home');
+    assert.equal(await tab(p, 'Drawing').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Drawing').press('ArrowRight');
+    assert.equal(await tab(p, 'Library').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Library').press('ArrowLeft');
     assert.equal(await tab(p, 'Drawing').evaluate((n) => n === document.activeElement), true);
-    assert.equal(await p.locator('[role="tab"][tabindex="0"]').count(), 1);
+    assert.equal(await p.locator('.ribbon [role="tab"][tabindex="0"]').count(), 1);
     await tab(p, 'Drawing').press('p');
     assert.equal(
       await p.getByRole('textbox', { name: 'Path X (µm)', exact: true }).isVisible(),
@@ -71,7 +100,7 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     );
     await p.setViewportSize({ width: 960, height: 680 });
     const narrow = await bounds(p);
-    for (const name of ['File', 'Library', 'Drawing']) {
+    for (const name of ['Library', 'Electrical', 'Review', 'Drawing']) {
       await tab(p, name).click();
       assert.deepEqual(await bounds(p), narrow);
       assert.equal(
@@ -92,7 +121,7 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     await input(p, 'drawing_text').waitFor();
     const before = await bounds(p);
     // Switching tabs gives the ribbon focus; explicit drawing commands still target the canvas.
-    await tab(p, 'File').click();
+    await tab(p, 'Library').click();
     await tab(p, 'Drawing').click();
     await panel(p, 'Drawing')
       .getByRole('button', { name: 'Rotate selection · R', exact: true })
@@ -109,23 +138,18 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
       preview,
     );
     assert.deepEqual(await bounds(p), before);
-    await tab(p, 'File').click();
-    assert.equal(
-      await panel(p, 'File')
-        .getByRole('button', { name: 'Save project', exact: true })
-        .isDisabled(),
-      true,
-    );
+    await tab(p, 'Library').click();
+    assert.equal(await p.locator('.quick-access [data-action="document.save"]').isDisabled(), true);
     await pivot.press('Escape');
     await p.waitForFunction(
       () => document.querySelector('.status-message')?.textContent === 'Transform cancelled',
     );
     await ready(p);
-    await fileAction(p, 'Save project', 'Project saved');
-    await p.screenshot({ path: resolve(root, 'target/ui/ribbon-file.png') });
-    await panel(p, 'File').getByRole('button', { name: 'Command palette', exact: true }).click();
+    await historyAction(p, 'Save project', 'Project saved');
+    await p.screenshot({ path: resolve(root, 'target/ui/project-access.png') });
+    await p.locator('.header-search').click();
     await p.getByRole('textbox', { name: 'Search commands', exact: true }).fill('Mirror');
-    await p.locator('.palette-results button').filter({ hasText: 'Mirror' }).click();
+    await p.locator('.palette-results [data-command="drawing.selection.mirror"]').click();
     await pivot.waitFor();
     await pivot.press('Escape');
     await p.waitForFunction(
@@ -140,12 +164,12 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
         document.querySelector('.status-message')?.textContent ===
         'Property updated · one undo operation',
     );
-    await tab(p, 'File').click();
-    await fileAction(p, 'Undo', 'Undo complete');
+    await tab(p, 'Library').click();
+    await historyAction(p, 'Undo', 'Undo complete');
     assert.equal(await input(p, 'drawing_text').inputValue(), 'CONVEYOR / SIGNAL HARNESS');
-    await fileAction(p, 'Redo', 'Redo complete');
+    await historyAction(p, 'Redo', 'Redo complete');
     assert.equal(await input(p, 'drawing_text').inputValue(), 'Ribbon edit');
-    await fileAction(p, 'Undo', 'Undo complete');
+    await historyAction(p, 'Undo', 'Undo complete');
     assert.deepEqual(await bounds(p), before);
     assert.doesNotMatch(await p.title(), /^●/);
     assert.deepEqual(p.errors, []);

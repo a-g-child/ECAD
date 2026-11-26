@@ -1,0 +1,235 @@
+/* Shared compact controls and the first appearance-preference surface. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.segmented-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.segmented-option {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+  min-width: 0;
+}
+.segmented-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.segmented-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 5px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.segmented-option:not(:first-of-type) span {
+  margin-left: -1px;
+}
+.segmented-option input:checked + span {
+  background: var(--selection);
+  color: var(--selection-text);
+  box-shadow: inset 0 -2px var(--accent);
+  font-weight: 600;
+}
+.segmented-option input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.segmented-option input:disabled + span {
+  opacity: 0.5;
+  cursor: default;
+}
+.settings-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px var(--dialog-inset);
+  border-bottom: 1px solid var(--line);
+}
+.settings-header h2,
+.settings-header h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px var(--dialog-inset);
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.settings-footer button {
+  min-height: var(--control-height);
+  padding: 5px 12px;
+}
+.preferences-dialog {
+  width: min(480px, calc(100vw - 32px));
+  border-radius: 8px;
+}
+.preferences-dialog .settings-form,
+.compact-dialog .settings-form {
+  padding: var(--dialog-inset);
+  gap: var(--field-gap);
+}
+.preferences-dialog .settings-field {
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.preferences-dialog .settings-field > span {
+  padding-top: 0;
+}
+.preferences-dialog .settings-footer button:first-child {
+  margin-right: auto;
+}
+.compact-dialog .grid-setting {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  align-items: center;
+  min-height: var(--control-height);
+}
+.settings-dialog.grid-settings {
+  width: min(380px, calc(100vw - 32px));
+  border-radius: 8px;
+}
+.compact-dialog .grid-setting input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 5px 8px;
+}
+.compact-dialog .grid-setting input[type='checkbox'] {
+  justify-self: start;
+  accent-color: var(--accent-solid);
+}
+.compact-dialog .settings-error {
+  height: auto;
+  margin: 0;
+}
+.compact-dialog .settings-error:empty {
+  display: none;
+}
+.compact-dialog .hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+button.primary {
+  background: var(--accent-solid);
+  color: var(--accent-ink);
+  border-color: var(--accent-solid);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-solid);
+  filter: brightness(1.08);
+}
+.symbol-body-preview {
+  color: var(--paper-ink);
+}
+@media (pointer: coarse) {
+  .segmented-option span {
+    min-height: 44px;
+  }
+}
+@media (max-width: 520px) {
+  .preferences-dialog .settings-field {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+}
+
+/* Native palette radios, with independent previews of chrome, selection and accent. */
+.palette-choice {
+  gap: 8px;
+}
+.palette-choice .segmented-option span {
+  flex-direction: column;
+  gap: 7px;
+  min-width: 96px;
+  padding: 10px;
+}
+.palette-choice .segmented-option:not(:first-of-type) span {
+  margin-left: 0;
+}
+.palette-swatches {
+  display: flex;
+  width: 66px;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.palette-swatches i {
+  flex: 1;
+  background: var(--sample-surface);
+}
+.palette-swatches i:nth-child(2) {
+  background: var(--sample-soft);
+}
+.palette-swatches i:nth-child(3) {
+  background: var(--sample-accent);
+}
+/* Sample literals intentionally preview each palette independently of active appearance. */
+.palette-choice [data-palette='charcoal'] {
+  --sample-surface: #202327;
+  --sample-soft: #304658;
+  --sample-accent: #5ba4e5;
+}
+.palette-choice [data-palette='verdant'] {
+  --sample-surface: #dde3e7;
+  --sample-soft: #dcebe3;
+  --sample-accent: #28755f;
+}
+.palette-choice [data-palette='harbour'] {
+  --sample-surface: #dce5ef;
+  --sample-soft: #dce8fa;
+  --sample-accent: #315fa6;
+}
+.palette-choice [data-palette='kiln'] {
+  --sample-surface: #e6ddd3;
+  --sample-soft: #f5dfcd;
+  --sample-accent: #a34f2b;
+}
+.palette-choice [data-palette='cobalt'] {
+  --sample-surface: #dedede;
+  --sample-soft: #1258df;
+  --sample-accent: #1258df;
+}
+.palette-choice [data-palette='tangerine'] {
+  --sample-surface: #dedede;
+  --sample-soft: #ff8900;
+  --sample-accent: #ff8900;
+}
+
+.palette-choice [data-palette='teal'] {
+  --sample-surface: #dedede;
+  --sample-soft: #00d6ad;
+  --sample-accent: #007e65;
+}
+.palette-choice [data-palette='tomato'] {
+  --sample-surface: #dedede;
+  --sample-soft: #ff6347;
+  --sample-accent: #c4321b;
+}

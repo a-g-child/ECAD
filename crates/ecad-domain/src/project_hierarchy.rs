@@ -48,6 +48,14 @@ impl Project {
     /// # Errors
     /// Missing blocks or any children, devices, ports, or cable ends reject removal.
     pub fn remove_subsystem(&mut self, id: SubsystemId) -> Result<Subsystem, ModelError> {
+        if self.hierarchy_drawings().values().any(|h| {
+            h.scope == Some(id) || h.nodes.contains_key(&crate::HierarchyNode::Subsystem(id))
+        }) {
+            return Err(crate::HierarchyDrawingError(
+                "Remove the subsystem's hierarchy layouts first".into(),
+            )
+            .into());
+        }
         self.ensure_editable(OwnedObject::Subsystem(id))?;
         if self.local_origins.contains_key(&id) {
             return Err(crate::ReuseError::LocalOriginExists(id).into());
@@ -56,6 +64,10 @@ impl Project {
         if self.subsystems.values().any(|s| s.parent() == Some(id))
             || self.devices.values().any(|d| d.subsystem() == Some(id))
             || self.ports.values().any(|p| p.subsystem() == id)
+            || self
+                .terminal_bridges
+                .values()
+                .any(|b| b.subsystem() == Some(id))
             || self.cables.values().any(|c| {
                 [End::A, End::B]
                     .into_iter()

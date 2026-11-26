@@ -15,13 +15,15 @@ pub enum CableEndpoint {
 /// One assembly with ordered overview ends and individually identified conductors.
 ///
 /// Conductor A/B attachments correspond to cable A/B ends. Empty assemblies and
-/// unterminated cores are valid drafts. Shield/pair and type-library data are later work.
+/// unterminated cores are valid drafts. Pairs/screens/bonds are cable-owned; manufacturer type data remains later work.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cable {
     id: CableId,
     designation: String,
+    class: String,
     endpoints: [CableEndpoint; 2],
     conductors: BTreeSet<ConductorId>,
+    structure: crate::CableStructure,
 }
 
 impl Cable {
@@ -48,9 +50,36 @@ impl Cable {
         Ok(Self {
             id,
             designation,
+            class: String::new(),
             endpoints: [a, b],
             conductors: members,
+            structure: Default::default(),
         })
+    }
+
+    /// Functional cable class copied from the library at creation (empty when unspecified).
+    pub fn class(&self) -> &str {
+        &self.class
+    }
+    /// Set the functional class used for overview drawing defaults.
+    pub fn with_class(mut self, class: String) -> Result<Self, ModelError> {
+        if class.len() > 256 {
+            return Err(crate::ConductorPhysicalError::Text.into());
+        }
+        self.class = class;
+        Ok(self)
+    }
+    /// Borrow source-owned pair, screen and bond records.
+    pub fn structure(&self) -> &crate::CableStructure {
+        &self.structure
+    }
+    /// Install complete construction intent on a cable value.
+    /// # Errors
+    /// References outside this cable's core membership reject without changing a project.
+    pub fn with_structure(mut self, structure: crate::CableStructure) -> Result<Self, ModelError> {
+        structure.validate_cores(&self.conductors)?;
+        self.structure = structure;
+        Ok(self)
     }
 
     /// Return the assembly identity.

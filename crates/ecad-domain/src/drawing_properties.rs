@@ -3,8 +3,18 @@
 use super::DrawingDocument;
 use crate::*;
 
-fn patch_value(patch: &StylePatch, property: PropertyId) -> Option<PropertyValue> {
+pub(crate) fn patch_value(patch: &StylePatch, property: PropertyId) -> Option<PropertyValue> {
     match property {
+        PropertyId::TextBold => patch.text_format.bold.map(PropertyValue::Boolean),
+        PropertyId::TextItalic => patch.text_format.italic.map(PropertyValue::Boolean),
+        PropertyId::TextHorizontal => patch
+            .text_format
+            .horizontal
+            .map(|v| PropertyValue::Text(v.key().into())),
+        PropertyId::TextVertical => patch
+            .text_format
+            .vertical
+            .map(|v| PropertyValue::Text(v.key().into())),
         PropertyId::FontFamily => patch
             .font
             .as_ref()
@@ -15,7 +25,7 @@ fn patch_value(patch: &StylePatch, property: PropertyId) -> Option<PropertyValue
         _ => None,
     }
 }
-fn set_patch(
+pub(crate) fn set_patch(
     patch: &mut StylePatch,
     property: PropertyId,
     value: Option<PropertyValue>,
@@ -27,6 +37,20 @@ fn set_patch(
         })
     };
     match (property, value) {
+        (PropertyId::TextBold, None) => patch.text_format.bold = None,
+        (PropertyId::TextBold, Some(PropertyValue::Boolean(v))) => patch.text_format.bold = Some(v),
+        (PropertyId::TextItalic, None) => patch.text_format.italic = None,
+        (PropertyId::TextItalic, Some(PropertyValue::Boolean(v))) => {
+            patch.text_format.italic = Some(v)
+        }
+        (PropertyId::TextHorizontal, None) => patch.text_format.horizontal = None,
+        (PropertyId::TextHorizontal, Some(PropertyValue::Text(v))) => {
+            patch.text_format.horizontal = Some(v.parse().map_err(DrawingError::TextFormat)?)
+        }
+        (PropertyId::TextVertical, None) => patch.text_format.vertical = None,
+        (PropertyId::TextVertical, Some(PropertyValue::Text(v))) => {
+            patch.text_format.vertical = Some(v.parse().map_err(DrawingError::TextFormat)?)
+        }
         (PropertyId::FontFamily, None) => patch.font = None,
         (PropertyId::FontFamily, Some(PropertyValue::Text(font))) => {
             patch.font = Some(FontFamily::new(font)?)
@@ -191,6 +215,14 @@ impl DrawingDocument {
         let (appearance, view_id) = self
             .appearance(target)
             .ok_or(PropertyError::NotApplicable { target, property })?;
+        self.resolve_appearance(appearance, view_id, property)
+    }
+    pub(crate) fn resolve_appearance(
+        &self,
+        appearance: &Appearance,
+        view_id: ViewId,
+        property: PropertyId,
+    ) -> Result<PropertyObservation, ModelError> {
         let view = self
             .views
             .get(&view_id)
@@ -219,6 +251,24 @@ impl DrawingDocument {
         }
         let base = &self.settings.base;
         let value = match property {
+            PropertyId::TextBold => PropertyValue::Boolean(base.text_format.bold.unwrap_or(false)),
+            PropertyId::TextItalic => {
+                PropertyValue::Boolean(base.text_format.italic.unwrap_or(false))
+            }
+            PropertyId::TextHorizontal => PropertyValue::Text(
+                base.text_format
+                    .horizontal
+                    .unwrap_or(TextHorizontal::Left)
+                    .key()
+                    .into(),
+            ),
+            PropertyId::TextVertical => PropertyValue::Text(
+                base.text_format
+                    .vertical
+                    .unwrap_or(TextVertical::Top)
+                    .key()
+                    .into(),
+            ),
             PropertyId::FontFamily => PropertyValue::Text(base.font.name().to_owned()),
             PropertyId::TextHeight => PropertyValue::Length(base.text_height),
             PropertyId::StrokeWidth => PropertyValue::Length(base.stroke_width),

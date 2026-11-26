@@ -1,0 +1,68 @@
+/* Shared chrome selection contract. Always pair the fill with its authored ink.
+   Editor/document SVG geometry is intentionally outside these selectors. */
+:is(
+  .tool.active,
+  .ribbon-tab[aria-selected='true'],
+  .explorer-mode[aria-pressed='true'],
+  .preferences-category[aria-selected='true'],
+  .menu-entry[aria-pressed='true'],
+  .font-toggle[aria-pressed='true'],
+  .grid-toggle[aria-pressed='true'],
+  .tree-item.selected,
+  .library-tree-item[aria-selected='true'],
+  .editor-tab.active
+) {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+/* Hover must not replace a selected fill with neutral chrome and leave its ink. */
+:is(
+    .tool.active,
+    .ribbon-tab[aria-selected='true'],
+    .explorer-mode[aria-pressed='true'],
+    .preferences-category[aria-selected='true'],
+    .menu-entry[aria-pressed='true'],
+    .font-toggle[aria-pressed='true'],
+    .grid-toggle[aria-pressed='true'],
+    .tree-item.selected,
+    .library-tree-item[aria-selected='true']
+  ):hover:not(:disabled) {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+/* Semantic unselected icon colours and muted metadata yield to selection ink. */
+:is(
+    .tool.active,
+    .ribbon-tab[aria-selected='true'],
+    .explorer-mode[aria-pressed='true'],
+    .preferences-category[aria-selected='true'],
+    .menu-entry[aria-pressed='true'],
+    .tree-item.selected,
+    .library-tree-item[aria-selected='true'],
+    .editor-tab.active
+  )
+  :is(.icon, .tree-icon, .menu-check, .menu-shortcut, .pane-tag) {
+  color: var(--selection-text);
+}
+.editor-tab.active {
+  border-color: var(--selection);
+}
+.editor-tab.active button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--selection-text);
+  box-shadow: inset 0 0 0 1px var(--selection-text);
+}
+.library-tree-item[aria-selected='true']::before,
+.property-count,
+.font-toggle[aria-pressed='true'] {
+  color: var(--selection-text);
+}
+button:active:not(:disabled) {
+  color: var(--selection-text);
+}
+button.primary:active:not(:disabled) {
+  color: var(--accent-ink);
+}
+.tool:active:not(:disabled) .icon {
+  color: var(--selection-text);
+}

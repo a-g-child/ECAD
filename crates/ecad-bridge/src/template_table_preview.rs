@@ -31,7 +31,7 @@ impl DesktopBridge {
             Request::TemplateTablePreview {
                 context,
                 action,
-                values,
+                mut values,
                 input,
             } => {
                 let context = self.context(context)?;
@@ -79,7 +79,29 @@ impl DesktopBridge {
                             row.proposal_with_snap(doc, op).map(|(p, s)| (Some(p), s)),
                         )
                     }
-                    TemplateOperation::Draw(kind) => {
+                    TemplateOperation::Draw(mut kind) => {
+                        if let Some(edit) = values.get_mut("edit") {
+                            *edit = crate::grid_edit::resolve(edit.take())?;
+                            use ecad_domain::TemplatePrimitive;
+                            if let Some(TemplatePrimitive::Polygon(_)) = kind
+                                && let Some(sides) = edit
+                                    .as_object_mut()
+                                    .and_then(|fields| fields.remove("sides"))
+                            {
+                                kind = Some(TemplatePrimitive::Polygon(
+                                    serde_json::from_value(sides)
+                                        .map_err(|e| BridgeError::new("polygon", e))?,
+                                ));
+                            }
+                            if matches!(
+                                kind,
+                                Some(TemplatePrimitive::Line | TemplatePrimitive::Polygon(_))
+                            ) && let Some(locks) =
+                                crate::line_dimensions::LineDimensions::take(edit)?
+                            {
+                                locks.apply(edit)?;
+                            }
+                        }
                         let row: crate::template_artwork_edit::ArtworkEditRow =
                             serde_json::from_value(values)
                                 .map_err(|e| BridgeError::new("template", e))?;

@@ -6,6 +6,8 @@ use std::{error::Error, fmt};
 /// A drawing proposal violates units, identity, references, or role applicability.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DrawingError {
+    /// Invalid shared text emphasis or paragraph anchor.
+    TextFormat(crate::TextFormatError),
     /// Picture identity is unavailable.
     MissingPicture(crate::PictureId),
     /// Picture identity already exists.
@@ -48,6 +50,7 @@ pub enum DrawingError {
 impl fmt::Display for DrawingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::TextFormat(error) => error.fmt(f),
             Self::MissingPicture(id) => write!(f, "Picture {id} is unavailable"),
             Self::DuplicatePicture(id) => write!(f, "Picture {id} already exists"),
             Self::PictureBudget => {
@@ -85,4 +88,11 @@ impl fmt::Display for DrawingError {
         }
     }
 }
-impl Error for DrawingError {}
+impl Error for DrawingError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::TextFormat(error) => Some(error),
+            _ => None,
+        }
+    }
+}

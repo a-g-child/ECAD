@@ -1,0 +1,118 @@
+/* One bottom pill strip for every retained editor; the shell owns its track. */
+.editor-surface {
+  grid-template-rows: minmax(0, 1fr) var(--editor-tabs-height);
+}
+.editor-surface > .pane {
+  grid-row: 1 / 3;
+}
+.editor-surface > .project-pane {
+  grid-column: 1;
+}
+.editor-surface > .inspector-pane {
+  grid-column: 3;
+}
+.editor-surface > .editor-center {
+  grid-column: 2;
+  grid-row: 1;
+}
+.editor-surface > .drawing-tabs {
+  grid-column: 2;
+  grid-row: 2;
+  height: var(--editor-tabs-height);
+  z-index: 2;
+  min-width: 0;
+  padding: 4px 0 0;
+  gap: 4px;
+  background: transparent;
+  border: 0;
+  visibility: visible;
+  pointer-events: auto;
+}
+.editor-tabs,
+.editor-tab-list,
+.editor-tab {
+  display: flex;
+  min-width: 0;
+}
+.editor-tabs {
+  flex: 1;
+  height: 100%;
+  align-items: center;
+  gap: 4px;
+}
+.editor-tab-list {
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 5px;
+  align-items: center;
+  padding: 2px;
+  height: 100%;
+}
+.editor-tab {
+  --editor-accent: var(--sheet-accent);
+  --editor-soft: var(--sheet-soft);
+  flex-shrink: 0;
+  max-width: 240px;
+  height: 28px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  padding-left: 9px;
+}
+.editor-tab[data-kind='template'] {
+  --editor-accent: var(--template-accent);
+  --editor-soft: var(--template-soft);
+}
+.editor-tab[data-kind='symbol'] {
+  --editor-accent: var(--symbol-accent);
+  --editor-soft: var(--symbol-soft);
+}
+.editor-tab.active {
+  background: var(--editor-soft);
+  border-color: var(--editor-accent);
+}
+.editor-tab.active .editor-tab-label {
+  font-weight: 600;
+}
+.editor-tab button {
+  background: transparent;
+  border: 0;
+  border-radius: 14px;
+  height: 100%;
+}
+.editor-tab .editor-tab-icon {
+  color: var(--editor-accent);
+  width: 14px;
+  height: 14px;
+}
+.editor-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 7px 0 0;
+}
+.editor-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-tab-close {
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.editor-tab-close .icon {
+  width: 14px;
+  height: 14px;
+}
+.editor-overflow {
+  width: 40px;
+  height: 28px;
+  background: var(--panel);
+  border-radius: 14px;
+}

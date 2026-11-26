@@ -121,7 +121,7 @@ fn canonical_roundtrip_rejects_duplicate_entries_unknown_fields_and_unresolved_r
         object[key] = json!(true);
         assert!(decode_library(&malformed.to_string()).is_err());
     }
-    data["schema_version"] = json!(2);
+    data["schema_version"] = json!(8);
     assert!(decode_library(&data.to_string()).is_err());
 }
 

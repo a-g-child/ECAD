@@ -12,6 +12,117 @@ use ecad_domain::{
 pub struct RandomIds;
 
 impl RandomIds {
+    /// Generate a reusable cable type identity using the operating system random source.
+    pub fn cable_definition() -> Result<ecad_domain::CableDefinitionId, getrandom::Error> {
+        Ok(ecad_domain::CableDefinitionId::new(random_value()?).expect("nonzero"))
+    }
+    /// Generate an immutable cable type revision identity.
+    pub fn cable_revision() -> Result<ecad_domain::CableRevisionId, getrandom::Error> {
+        Ok(ecad_domain::CableRevisionId::new(random_value()?).expect("nonzero"))
+    }
+    /// Generate a user cable category identity.
+    pub fn cable_category() -> Result<ecad_domain::CableCategoryId, getrandom::Error> {
+        Ok(ecad_domain::CableCategoryId::new(random_value()?).expect("nonzero"))
+    }
+
+    /// Allocate a fresh connector profile identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn connector_profile() -> Result<ecad_domain::ConnectorProfileId, getrandom::Error> {
+        Ok(ecad_domain::ConnectorProfileId::new(random_value()?).expect("nonzero UUID"))
+    }
+
+    /// Allocate a fresh connector profile revision identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn connector_profile_revision()
+    -> Result<ecad_domain::ConnectorProfileRevisionId, getrandom::Error> {
+        Ok(ecad_domain::ConnectorProfileRevisionId::new(random_value()?).expect("nonzero UUID"))
+    }
+
+    /// Allocate a fresh contact identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn contact() -> Result<ecad_domain::ContactId, getrandom::Error> {
+        Ok(ecad_domain::ContactId::new(random_value()?).expect("nonzero UUID"))
+    }
+
+    /// Allocate a fresh connection label identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn connection_label() -> Result<ecad_domain::ConnectionLabelId, getrandom::Error> {
+        Ok(ecad_domain::ConnectionLabelId::new(random_value()?).expect("nonzero UUID"))
+    }
+
+    /// Allocate a cable-local pair identity.
+    /// # Errors
+    /// Propagates OS entropy failure.
+    pub fn pair() -> Result<ecad_domain::PairId, getrandom::Error> {
+        Ok(ecad_domain::PairId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a cable-local screen identity.
+    /// # Errors
+    /// Propagates OS entropy failure.
+    pub fn shield() -> Result<ecad_domain::ShieldId, getrandom::Error> {
+        Ok(ecad_domain::ShieldId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a cable-local screen bond identity.
+    /// # Errors
+    /// Propagates OS entropy failure.
+    pub fn screen_bond() -> Result<ecad_domain::ScreenBondId, getrandom::Error> {
+        Ok(ecad_domain::ScreenBondId::new(random_value()?).expect("nonzero UUID"))
+    }
+
+    /// Allocate a fresh installed terminal bridge identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn terminal_bridge() -> Result<ecad_domain::TerminalBridgeId, getrandom::Error> {
+        Ok(ecad_domain::TerminalBridgeId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a device-local fixed conductive link identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn internal_link() -> Result<ecad_domain::InternalLinkId, getrandom::Error> {
+        Ok(ecad_domain::InternalLinkId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a stable symbol-library category identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn symbol_category() -> Result<ecad_domain::SymbolCategoryId, getrandom::Error> {
+        Ok(ecad_domain::SymbolCategoryId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a reusable schematic symbol lineage.
+    /// # Errors
+    /// Propagates OS entropy failures without a weak fallback.
+    pub fn symbol_definition() -> Result<ecad_domain::SymbolDefinitionId, getrandom::Error> {
+        Ok(ecad_domain::SymbolDefinitionId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a complete immutable symbol revision.
+    /// # Errors
+    /// Propagates OS entropy failures without a weak fallback.
+    pub fn symbol_revision() -> Result<ecad_domain::SymbolRevisionId, getrandom::Error> {
+        Ok(ecad_domain::SymbolRevisionId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a stable definition-local symbol pin identity.
+    /// # Errors
+    /// Propagates OS entropy failures without a weak fallback.
+    pub fn symbol_artwork() -> Result<ecad_domain::SymbolArtworkId, getrandom::Error> {
+        Ok(ecad_domain::SymbolArtworkId::new(random_value()?).expect("nonzero random identity"))
+    }
+    /// Allocate a stable local pin identity.
+    /// # Errors
+    /// Propagates OS entropy failures.
+    pub fn symbol_pin() -> Result<ecad_domain::SymbolPinId, getrandom::Error> {
+        Ok(ecad_domain::SymbolPinId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a view-local symbol representation identity.
+    /// # Errors
+    /// Propagates OS entropy failures without a weak fallback.
+    pub fn symbol_representation() -> Result<ecad_domain::SymbolRepresentationId, getrandom::Error>
+    {
+        Ok(ecad_domain::SymbolRepresentationId::new(random_value()?).expect("nonzero UUID"))
+    }
+
     /// Allocate a fresh picture placement identity.
     /// # Errors
     /// Propagates operating-system entropy failures.
@@ -181,6 +292,44 @@ fn value_with(
     Ok(uuid::Builder::from_random_bytes(bytes)
         .into_uuid()
         .as_u128())
+}
+
+impl RandomIds {
+    /// Allocate a stable definition-local sheet field identity.
+    pub fn template_field() -> Result<ecad_domain::TemplateFieldId, getrandom::Error> {
+        Ok(ecad_domain::TemplateFieldId::new(random_value()?).expect("nonzero UUID"))
+    }
+}
+
+impl RandomIds {
+    /// Allocate an immutable manufacturer part lineage identity.
+    /// # Errors
+    /// Returns OS entropy failures.
+    pub fn manufacturer_part() -> Result<ecad_domain::ManufacturerPartId, getrandom::Error> {
+        Ok(ecad_domain::ManufacturerPartId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate an immutable manufacturer part revision identity.
+    /// # Errors
+    /// Returns OS entropy failures.
+    pub fn manufacturer_part_revision()
+    -> Result<ecad_domain::ManufacturerPartRevisionId, getrandom::Error> {
+        Ok(ecad_domain::ManufacturerPartRevisionId::new(random_value()?).expect("nonzero UUID"))
+    }
+    /// Allocate a stable part-local terminal identity independently of real terminals.
+    /// # Errors
+    /// Returns OS entropy failures.
+    pub fn part_terminal() -> Result<ecad_domain::PartTerminalId, getrandom::Error> {
+        Ok(ecad_domain::PartTerminalId::new(random_value()?).expect("nonzero UUID"))
+    }
+}
+
+impl RandomIds {
+    /// Allocate a part-local cable core identity independently of real conductors.
+    /// # Errors
+    /// Returns OS entropy failures.
+    pub fn part_core() -> Result<ecad_domain::PartCoreId, getrandom::Error> {
+        Ok(ecad_domain::PartCoreId::new(random_value()?).expect("nonzero UUID"))
+    }
 }
 
 #[cfg(test)]

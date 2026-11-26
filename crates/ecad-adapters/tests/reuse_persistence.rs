@@ -315,3 +315,184 @@ fn production_mapping_generation_checks_the_budget_before_allocating() {
         Err(ecad_adapters::InstanceIdError::ExpansionLimit)
     ));
 }
+
+#[test]
+fn termination_review_rejects_pinned_wiring_and_make_local_undo_restores_exact_ancestry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut document, first, _) = populate(&dir.path().join("project.json"));
+    let wire = *first.ids().conductors.values().next().unwrap();
+    let before = document.session().project().clone();
+    let end = if before.conductor(wire).unwrap().endpoint(End::B).is_some() {
+        End::B
+    } else {
+        End::A
+    };
+    assert!(
+        ecad_app::preview_termination(document.session(), wire, end, None, Default::default())
+            .is_err()
+    );
+    assert_eq!(document.session().project(), &before);
+    document
+        .execute(
+            document.session().revision(),
+            Command::DetachInstance(first.root()),
+        )
+        .unwrap();
+    let local = document.session().project().clone();
+    let preview =
+        ecad_app::preview_termination(document.session(), wire, end, None, Default::default())
+            .unwrap();
+    let mut context = ecad_app::ActionContext::for_session(document.session());
+    context.selection = [ObjectRef::Conductor(wire)].into();
+    ecad_app::ActionDispatcher::default()
+        .invoke(
+            &ecad_app::ActionRegistry::builtins(),
+            ecad_app::ActionInvocation {
+                input_id: ecad_app::InputId::new(1).unwrap(),
+                action: ecad_app::ActionId::new("drawing.conductor.termination").unwrap(),
+                source: ecad_app::InvocationSource::Menu,
+                repeat: false,
+                context,
+                parameters: ecad_app::ActionParameters::Termination(Box::new(preview)),
+            },
+            Some(&mut document),
+        )
+        .unwrap();
+    document.undo(document.session().revision()).unwrap();
+    assert_eq!(document.session().project(), &local);
+    document.undo(document.session().revision()).unwrap();
+    assert_eq!(document.session().project(), &before);
+}
+
+#[test]
+fn cable_review_respects_pins_and_exact_make_local_ancestry_without_rewiring() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut document, first, _) = populate(&dir.path().join("p.json"));
+    let id = *first.ids().cables.values().next().unwrap();
+    let cable = document.session().project().cable(id).unwrap().clone();
+    let before = document.session().project().clone();
+    let no_op =
+        ecad_app::preview_cable_assignment(document.session(), cable.clone(), Default::default())
+            .unwrap();
+    assert!(no_op.changed().is_empty());
+    let changed = Cable::new(
+        id,
+        "-Local cable",
+        cable.endpoint(End::A),
+        cable.endpoint(End::B),
+        cable.conductors(),
+    )
+    .unwrap();
+    assert!(
+        ecad_app::preview_cable_assignment(document.session(), changed.clone(), Default::default())
+            .is_err()
+    );
+    assert!(ecad_app::preview_cable_removal(document.session(), id).is_err());
+    assert_eq!(document.session().project(), &before);
+    document
+        .execute(
+            document.session().revision(),
+            Command::DetachInstance(first.root()),
+        )
+        .unwrap();
+    let local = document.session().project().clone();
+    let preview =
+        ecad_app::preview_cable_assignment(document.session(), changed, Default::default())
+            .unwrap();
+    ecad_app::ActionDispatcher::default()
+        .invoke(
+            &ecad_app::ActionRegistry::builtins(),
+            ecad_app::ActionInvocation {
+                input_id: ecad_app::InputId::new(1).unwrap(),
+                action: ecad_app::ActionId::new("project.cables.edit").unwrap(),
+                source: ecad_app::InvocationSource::Menu,
+                repeat: false,
+                context: ecad_app::ActionContext::for_session(document.session()),
+                parameters: ecad_app::ActionParameters::Cable(Box::new(preview)),
+            },
+            Some(&mut document),
+        )
+        .unwrap();
+    assert_eq!(document.session().project().drawing(), before.drawing());
+    assert_eq!(
+        document
+            .session()
+            .project()
+            .conductors()
+            .collect::<Vec<_>>(),
+        before.conductors().collect::<Vec<_>>()
+    );
+    document.undo(document.session().revision()).unwrap();
+    assert_eq!(document.session().project(), &local);
+    document.undo(document.session().revision()).unwrap();
+    assert_eq!(document.session().project(), &before);
+}
+
+#[test]
+fn spare_creation_requires_local_cable_ownership_and_undo_restores_ancestry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut document, first, _) = populate(&dir.path().join("p.json"));
+    let cable_id = *first.ids().cables.values().next().unwrap();
+    let original = document.session().project().cable(cable_id).unwrap();
+    let spare = RandomIds::conductor().unwrap();
+    let target = Cable::new(
+        cable_id,
+        original.designation(),
+        original.endpoint(End::A),
+        original.endpoint(End::B),
+        original.conductors().chain([spare]),
+    )
+    .unwrap();
+    let before = document.session().project().clone();
+    assert!(
+        ecad_app::preview_cable_assignment_with_spares(
+            document.session(),
+            target.clone(),
+            Default::default(),
+            [spare].into()
+        )
+        .is_err()
+    );
+    assert_eq!(document.session().project(), &before);
+    document
+        .execute(
+            document.session().revision(),
+            Command::DetachInstance(first.root()),
+        )
+        .unwrap();
+    let local = document.session().project().clone();
+    let preview = ecad_app::preview_cable_assignment_with_spares(
+        document.session(),
+        target,
+        Default::default(),
+        [spare].into(),
+    )
+    .unwrap();
+    ecad_app::ActionDispatcher::default()
+        .invoke(
+            &ecad_app::ActionRegistry::builtins(),
+            ecad_app::ActionInvocation {
+                input_id: ecad_app::InputId::new(1).unwrap(),
+                action: ecad_app::ActionId::new("project.cables.edit").unwrap(),
+                source: ecad_app::InvocationSource::Menu,
+                repeat: false,
+                context: ecad_app::ActionContext::for_session(document.session()),
+                parameters: ecad_app::ActionParameters::Cable(Box::new(preview)),
+            },
+            Some(&mut document),
+        )
+        .unwrap();
+    assert_eq!(
+        document
+            .session()
+            .project()
+            .conductor(spare)
+            .unwrap()
+            .endpoint(End::A),
+        None
+    );
+    document.undo(document.session().revision()).unwrap();
+    assert_eq!(document.session().project(), &local);
+    document.undo(document.session().revision()).unwrap();
+    assert_eq!(document.session().project(), &before);
+}

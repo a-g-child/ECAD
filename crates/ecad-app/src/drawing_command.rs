@@ -50,6 +50,8 @@ pub enum DrawingCommand {
     RemovePolyline(PolylineId),
     /// Create a graphical path using the current stroke creation preset.
     CreatePolyline {
+        /// Interpret the two points as ellipse bounds.
+        ellipse: bool,
         /// Fresh path identity.
         id: PolylineId,
         /// Existing drawing view.
@@ -144,8 +146,14 @@ impl DrawingCommand {
                 Self::ReplacePolyline(old)
             }
             Self::RemovePolyline(id) => Self::InsertPolyline(project.remove_drawing_polyline(*id)?),
-            Self::CreatePolyline { id, view, points } => {
+            Self::CreatePolyline {
+                id,
+                view,
+                points,
+                ellipse,
+            } => {
                 let line = DrawingPolyline {
+                    ellipse: *ellipse,
                     id: *id,
                     view: *view,
                     points: points.clone(),

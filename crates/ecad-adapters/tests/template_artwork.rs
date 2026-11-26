@@ -3,6 +3,7 @@ use ecad_adapters::*;
 use ecad_domain::*;
 fn graphic() -> TemplateGraphic {
     TemplateGraphic {
+        text_format: TextFormat::default(),
         id: TemplateGraphicId::new(1).unwrap(),
         bounds: FrameRect {
             x: 1000,
@@ -116,6 +117,7 @@ fn project_roundtrip_resolves_per_sheet_without_changing_library_bindings() {
         project
             .insert_sheet(
                 DrawingSheet {
+                    entries: Default::default(),
                     id,
                     kind: SheetKind::Cover,
                     template: Some(SheetTemplate::Saved(pin)),

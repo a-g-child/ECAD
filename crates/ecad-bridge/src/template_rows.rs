@@ -18,6 +18,7 @@ pub(crate) struct TemplateView {
 }
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct VariantRow {
+    pub fields: Vec<crate::sheet_fields::FieldRow>,
     pub id: String,
     pub name: String,
     pub paper: [String; 6],
@@ -50,6 +51,8 @@ pub(crate) struct RunRow {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TemplateEditRow {
+    #[serde(default)]
+    fields: Option<Vec<crate::sheet_fields::FieldRow>>,
     variant: String,
     name: String,
     paper: [String; 6],
@@ -103,19 +106,7 @@ impl TemplateView {
             catalog,
             variants: doc
                 .variants()
-                .map(|(id, v)| {
-                    let p = v.layout().paper();
-                    VariantRow {
-                        id: id.to_string(),
-                        name: v.name().into(),
-                        text_defaults: v.layout().text_defaults().into(),
-                        paper: [p.width, p.height, p.left, p.right, p.top, p.bottom]
-                            .map(|v| v.to_string()),
-                        content: strings(v.layout().content()),
-                        tables: v.layout().tables().iter().map(TableRow::new).collect(),
-                        graphics: v.layout().graphics().iter().map(Into::into).collect(),
-                    }
-                })
+                .map(|(id, v)| VariantRow::layout(id, v.name(), v.layout()))
                 .collect(),
         }
     }
@@ -241,9 +232,17 @@ impl TemplateEditRow {
                 .collect::<Result<_, _>>()?,
             None => old.layout().graphics().to_vec(),
         };
+        let fields = match self.fields {
+            Some(rows) => rows
+                .into_iter()
+                .map(SheetFieldDefinition::try_from)
+                .collect::<Result<Vec<_>, _>>()?,
+            None => old.layout().fields().to_vec(),
+        };
         let layout = layout
             .with_text_defaults(defaults)
             .and_then(|l| l.with_graphics(graphics))
+            .and_then(|l| l.with_fields(fields))
             .map_err(|e| BridgeError::new("template", e))?;
         Ok(ActionParameters::TemplateEdit {
             variant: id,
@@ -277,7 +276,7 @@ impl TableRow {
                             },
                             TemplateTextRun::Field(f) => RunRow {
                                 kind: "field".into(),
-                                value: f.key().into(),
+                                value: f.key(),
                             },
                         })
                         .collect(),
@@ -292,4 +291,25 @@ fn picture_update<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<crate::picture_rows::PictureRow>>, D::Error> {
     Option::deserialize(deserializer).map(Some)
+}
+
+impl From<&SavedTemplateVariant> for VariantRow {
+    fn from(v: &SavedTemplateVariant) -> Self {
+        Self::layout(v.reference().variant, v.name(), v.layout())
+    }
+}
+impl VariantRow {
+    fn layout(id: TemplateVariantId, name: &str, layout: &TemplateLayout) -> Self {
+        let p = layout.paper();
+        Self {
+            fields: layout.fields().iter().map(Into::into).collect(),
+            id: id.to_string(),
+            name: name.into(),
+            text_defaults: layout.text_defaults().into(),
+            paper: [p.width, p.height, p.left, p.right, p.top, p.bottom].map(|v| v.to_string()),
+            content: strings(layout.content()),
+            tables: layout.tables().iter().map(TableRow::new).collect(),
+            graphics: layout.graphics().iter().map(Into::into).collect(),
+        }
+    }
 }

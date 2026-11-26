@@ -35,6 +35,7 @@ fn placed(drawing: &mut DrawingDocument, id: u128, position: DrawingPoint) {
 fn line(drawing: &mut DrawingDocument, id: u128, points: Vec<DrawingPoint>) {
     drawing
         .insert_polyline(DrawingPolyline {
+            ellipse: false,
             id: PolylineId::new(id).unwrap(),
             view: view(),
             points,
@@ -51,6 +52,9 @@ fn query(position: DrawingPoint, tolerance_um: u32) -> SnapQuery {
             terminals: true,
             endpoints: true,
             midpoints: true,
+            centres: true,
+            quadrants: true,
+            intersections: true,
             grid: Some(DrawingGrid {
                 origin: point(0, 0),
                 spacing: DrawingLength::new(10).unwrap(),
@@ -281,5 +285,245 @@ fn midpoint_and_distance_math_remain_exact_at_full_coordinate_and_tolerance_span
     assert_eq!(
         candidates[0].distance_squared_um,
         u128::from(u32::MAX).pow(2)
+    );
+}
+
+#[test]
+fn ellipse_references_follow_reversed_bounds_and_respect_source_settings_and_exclusions() {
+    let mut drawing = setup();
+    let id = PolylineId::new(1).unwrap();
+    drawing
+        .insert_polyline(DrawingPolyline {
+            ellipse: true,
+            id,
+            view: view(),
+            appearance: Appearance::default(),
+            points: vec![point(8, 10), point(-5, -7)],
+        })
+        .unwrap();
+    let mut q = query(point(1, 1), 0);
+    q.settings.grid = None;
+    let centre = SnapTarget::ArtworkCentre(id);
+    for (position, target) in [
+        (point(1, 1), centre),
+        (
+            point(1, -7),
+            SnapTarget::EllipseQuadrant {
+                polyline: id,
+                quadrant: SnapQuadrant::Top,
+            },
+        ),
+        (
+            point(8, 1),
+            SnapTarget::EllipseQuadrant {
+                polyline: id,
+                quadrant: SnapQuadrant::Right,
+            },
+        ),
+        (
+            point(1, 10),
+            SnapTarget::EllipseQuadrant {
+                polyline: id,
+                quadrant: SnapQuadrant::Bottom,
+            },
+        ),
+        (
+            point(-5, 1),
+            SnapTarget::EllipseQuadrant {
+                polyline: id,
+                quadrant: SnapQuadrant::Left,
+            },
+        ),
+    ] {
+        q.position = position;
+        assert_eq!(
+            drawing.snap_candidates(&q).unwrap(),
+            vec![SnapCandidate {
+                target,
+                position,
+                distance_squared_um: 0
+            }]
+        );
+    }
+    q.position = point(1, 1);
+    q.settings.tolerance_um = 30;
+    q.excluded.insert(ObjectRef::Polyline(id));
+    assert!(drawing.snap_candidates(&q).unwrap().is_empty());
+    q.excluded.clear();
+    q.settings.centres = false;
+    q.settings.quadrants = false;
+    assert!(drawing.snap_candidates(&q).unwrap().is_empty());
+}
+
+#[test]
+fn centre_snap_recognises_a_rectangle_without_treating_open_paths_as_rectangles() {
+    let mut drawing = setup();
+    let outline = DrawingRectangle::from_corners(point(-10, -10), point(20, 20))
+        .unwrap()
+        .outline();
+    line(&mut drawing, 1, outline.to_vec());
+    line(&mut drawing, 2, outline[..4].to_vec());
+    let mut q = query(point(5, 5), 0);
+    q.settings.grid = None;
+    let candidates = drawing.snap_candidates(&q).unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(
+        candidates[0].target,
+        SnapTarget::ArtworkCentre(PolylineId::new(1).unwrap())
+    );
+}
+
+#[test]
+fn intersection_capture_requires_finite_perpendicular_segments_in_scope() {
+    let mut drawing = setup();
+    line(&mut drawing, 1, vec![point(20, 5), point(-20, 5)]);
+    line(&mut drawing, 2, vec![point(7, 13), point(7, -15)]);
+    line(&mut drawing, 3, vec![point(8, 7), point(8, 20)]);
+    let mut q = query(point(10, 9), 5);
+    let crossings = |q: &SnapQuery| {
+        drawing
+            .snap_candidates(q)
+            .unwrap()
+            .into_iter()
+            .filter(|c| matches!(c.target, SnapTarget::Intersection { .. }))
+            .map(|c| c.position)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(crossings(&q), [point(7, 5)]);
+    q.settings.tolerance_um = 4;
+    assert!(crossings(&q).is_empty());
+    q.position = point(7, 5);
+    q.excluded
+        .insert(ObjectRef::Polyline(PolylineId::new(1).unwrap()));
+    assert!(crossings(&q).is_empty());
+    q.excluded.clear();
+    q.settings.intersections = false;
+    assert!(crossings(&q).is_empty());
+}
+
+#[test]
+fn finite_oblique_segments_capture_fractional_crossings_at_large_origins() {
+    use SnapPrimitive::Segment;
+    let x = i64::MAX - 100;
+    let a = Segment(point(x, 0), point(x + 5, 5));
+    let b = Segment(point(x, 5), point(x + 5, 0));
+    assert_eq!(a.intersections(b), [point(x + 3, 3)]);
+    assert_eq!(b.intersections(a), a.intersections(b));
+    assert!(
+        a.intersections(Segment(point(x + 2, 2), point(x + 4, 4)))
+            .is_empty()
+    );
+    assert!(
+        a.intersections(Segment(point(x, 4), point(x + 1, 3)))
+            .is_empty()
+    );
+}
+
+#[test]
+fn finite_lines_hit_clip_and_touch_curves() {
+    use SnapPrimitive::{Ellipse, Segment};
+    let e = Ellipse(point(5000, 5000), point(-5000, -5000));
+    let secant = Segment(point(-6000, -8000), point(6000, 8000));
+    assert_eq!(
+        secant.intersections(e),
+        [point(-3000, -4000), point(3000, 4000)]
+    );
+    assert_eq!(
+        e.intersections(Segment(point(0, 0), point(6000, 8000))),
+        [point(3000, 4000)]
+    );
+    assert_eq!(
+        e.intersections(Segment(point(-1000, 7000), point(7000, 1000))),
+        [point(3000, 4000)]
+    );
+    assert!(
+        e.intersections(Segment(point(-1000, 7001), point(7000, 1001)))
+            .is_empty()
+    );
+}
+
+#[test]
+fn ellipse_pairs_report_all_distinct_crossings_and_tangencies() {
+    use SnapPrimitive::Ellipse;
+    let oval = Ellipse(point(-5000, -2500), point(5000, 2500));
+    let tall = Ellipse(point(-2500, -5000), point(2500, 5000));
+    assert_eq!(
+        oval.intersections(tall),
+        [
+            point(-2236, -2236),
+            point(-2236, 2236),
+            point(2236, -2236),
+            point(2236, 2236)
+        ]
+    );
+    assert_eq!(tall.intersections(oval), oval.intersections(tall));
+    assert!(oval.intersections(oval).is_empty());
+    let circle = |x: i64, y: i64, r: i64| Ellipse(point(x - r, y - r), point(x + r, y + r));
+    assert_eq!(
+        circle(0, 0, 5000).intersections(circle(6000, 0, 5000)),
+        [point(3000, -4000), point(3000, 4000)]
+    );
+    assert_eq!(
+        circle(0, 0, 5000).intersections(circle(6000, 8000, 5000)),
+        [point(3000, 4000)]
+    );
+    assert!(
+        circle(0, 0, 5000)
+            .intersections(circle(6001, 8000, 5000))
+            .is_empty()
+    );
+    assert_eq!(
+        circle(0, 0, 5000).intersections(circle(0, 4000, 1000)),
+        [point(0, 5000)]
+    );
+}
+
+#[test]
+fn construction_relations_use_the_accepted_start_finite_edges_and_cursor_tolerance() {
+    use LineRelation::{Nearest, Perpendicular, Tangent};
+    use SnapPrimitive::{Ellipse, Segment};
+    let target = |mode, start, cursor, radius, shape| {
+        let mut query = LineCapture::new(mode, start, cursor, radius);
+        query.consider(shape);
+        query.position()
+    };
+    let edge = Segment(point(0, 0), point(100, 100));
+    assert_eq!(
+        target(Perpendicular, point(20, 0), point(12, 10), 2, edge),
+        Some(point(10, 10))
+    );
+    assert_eq!(
+        target(Perpendicular, point(20, 0), point(13, 10), 2, edge),
+        None
+    );
+    assert_eq!(
+        target(Perpendicular, point(-10, 0), point(0, 0), 10, edge),
+        None
+    );
+    assert_eq!(
+        target(Nearest, point(20, 0), point(38, 42), 3, edge),
+        Some(point(40, 40))
+    );
+    assert_eq!(
+        target(Nearest, point(20, 0), point(102, 102), 3, edge),
+        Some(point(100, 100))
+    );
+    let oval = Ellipse(point(-5000, -2500), point(5000, 2500));
+    for y in [-2000, 2000] {
+        // x/rx = 3/5, y/ry = ±4/5, tangent intercept x = rx/(3/5).
+        assert_eq!(
+            target(Tangent, point(8333, 0), point(3001, y), 3, oval),
+            Some(point(3000, y))
+        );
+    }
+    assert_eq!(target(Tangent, point(0, 0), point(5000, 0), 5, oval), None);
+    // Outward normal at (3000,2000) has direction (3,8).
+    assert_eq!(
+        target(Perpendicular, point(3300, 2800), point(3001, 2000), 3, oval),
+        Some(point(3000, 2000))
+    );
+    assert_eq!(
+        target(Nearest, point(0, 0), point(3003, 2008), 10, oval),
+        Some(point(3000, 2000))
     );
 }

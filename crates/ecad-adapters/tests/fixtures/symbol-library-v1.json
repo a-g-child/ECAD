@@ -1,0 +1,49 @@
+{
+  "kind": "ecad-symbol-library",
+  "schema_version": 1,
+  "categories": [],
+  "revisions": [
+    {
+      "number": 1,
+      "body": {
+        "reference": {
+          "definition": "00000000000000000000000000000001",
+          "revision": "00000000000000000000000000000001"
+        },
+        "name": "One pin",
+        "strokes_um": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              10000,
+              0
+            ]
+          ]
+        ],
+        "pins": [
+          {
+            "id": "00000000000000000000000000000001",
+            "label": "1",
+            "position_um": [
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "definitions": [
+    {
+      "id": "00000000000000000000000000000001",
+      "category": null,
+      "description": "",
+      "tags": [],
+      "removed": false,
+      "recommended": "00000000000000000000000000000001"
+    }
+  ]
+}

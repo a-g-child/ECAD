@@ -21,6 +21,7 @@ impl Movement {
     ) -> Result<Self, BridgeError> {
         let drawing = session.project().drawing();
         let position = match reference {
+            ObjectRef::Symbol(id) => session.project().symbol_representation(id).map(|r| r.origin),
             ObjectRef::Anchor(id) => drawing.terminal_anchor(id).map(|a| a.position),
             ObjectRef::Picture(id) => drawing.picture(id).map(|a| a.position),
             ObjectRef::Label(id) => drawing.label(id).map(|a| a.position),
@@ -65,11 +66,12 @@ impl Movement {
         suppressed: bool,
         candidate: Option<usize>,
         tolerance_um: u32,
+        grid: crate::GridInput,
     ) -> Result<Response, BridgeError> {
         if identity != self.session {
             return Err(BridgeError::new("move", "Movement was replaced"));
         }
-        self.preview = None;
+        let previous = self.preview.take();
         self.serial = self
             .serial
             .checked_add(1)
@@ -92,6 +94,7 @@ impl Movement {
             x: parse(x)?,
             y: parse(y)?,
         };
+        let grid = grid.resolve()?;
         let placement = if exact {
             MovePlacement::Exact(position)
         } else {
@@ -102,10 +105,10 @@ impl Movement {
                     terminals: true,
                     endpoints: true,
                     midpoints: true,
-                    grid: Some(DrawingGrid {
-                        origin: DrawingPoint { x: 0, y: 0 },
-                        spacing: DrawingLength::new(5000).expect("constant"),
-                    }),
+                    centres: true,
+                    quadrants: true,
+                    intersections: true,
+                    grid,
                 },
                 choice: if suppressed {
                     SnapChoice::Suppressed
@@ -114,15 +117,17 @@ impl Movement {
                 },
             }
         };
-        self.preview = Some(
+        let preview = if let Some(previous) = previous {
+            previous.revise(session, placement)
+        } else {
             preview_move(
                 session,
                 self.context.selection.iter().copied(),
                 self.reference,
                 placement,
             )
-            .map_err(|e| BridgeError::new("move", e))?,
-        );
+        };
+        self.preview = Some(preview.map_err(|e| BridgeError::new("move", e))?);
         self.response()
     }
     fn token(&self) -> String {
@@ -150,19 +155,9 @@ impl Movement {
         let chosen = preview
             .chosen()
             .and_then(|c| preview.candidates().iter().position(|v| v == c));
-        let snap = preview.chosen().map(|c| {
-            match c.target {
-                SnapTarget::Terminal(_) => "Terminal",
-                SnapTarget::RouteEndpoint { .. } | SnapTarget::PolylineEndpoint { .. } => {
-                    "Endpoint"
-                }
-                SnapTarget::RouteMidpoint { .. } | SnapTarget::PolylineMidpoint { .. } => {
-                    "Midpoint"
-                }
-                SnapTarget::Grid => "Grid",
-            }
-            .to_string()
-        });
+        let snap = preview
+            .chosen()
+            .map(|c| crate::placement::snap_label(c.target).to_string());
         Ok(Response {
             movement: Some(MoveRow {
                 session: self.session.clone(),
@@ -173,6 +168,9 @@ impl Movement {
                 candidates: preview.candidates().len(),
                 chosen,
                 snap,
+                snap_sources: preview
+                    .chosen()
+                    .map_or_else(Vec::new, |c| crate::placement::snap_sources(c.target)),
             }),
             ..Response::default()
         })

@@ -22,6 +22,12 @@ pub(crate) struct BundledProjectData {
     pub(crate) ports: Vec<crate::schema_structure::PortData>,
     pub(crate) conductors: Vec<crate::schema::ConductorData>,
     pub(crate) cables: Vec<crate::schema_structure::CableData>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::terminal_bridge_data::deserialize_bridges"
+    )]
+    pub(crate) terminal_bridges: Option<Vec<crate::terminal_bridge_data::TerminalBridgeData>>,
     pub(crate) definitions: Vec<crate::schema_definition::DefinitionData>,
     pub(crate) instances: Vec<crate::schema_reuse::InstanceData>,
     pub(crate) local_origins: Vec<crate::schema_reuse::InstanceData>,
@@ -43,6 +49,7 @@ impl From<&Project> for BundledProjectData {
             ports: b.ports,
             conductors: b.conductors,
             cables: b.cables,
+            terminal_bridges: b.terminal_bridges,
             definitions: b.definitions,
             instances: b.instances,
             local_origins: b.local_origins,
@@ -72,6 +79,7 @@ impl TryFrom<BundledProjectData> for Project {
             ports: b.ports,
             conductors: b.conductors,
             cables: b.cables,
+            terminal_bridges: b.terminal_bridges,
             definitions: b.definitions,
             instances: b.instances,
             local_origins: b.local_origins,

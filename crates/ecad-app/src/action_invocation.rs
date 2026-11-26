@@ -36,6 +36,63 @@ pub enum InvocationSource {
 /// Concrete parameters; missing placement data becomes a request, not inferred geometry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ActionParameters {
+    /// Confirm a previously reviewed ownership transition for the exact captured selection.
+    ConfirmOwnership,
+    /// Exact representation/sheet chosen for the captured original source.
+    DrawingDestination(crate::DrawingDestination),
+    /// Closed profile/label proposal at its originating revision.
+    ConnectionLabel(Box<crate::ConnectionLabelPreview>),
+    /// Closed manufacturer selection at its original revision.
+    ManufacturerPart(Box<crate::DevicePartPreview>),
+    /// Closed cable part selection at its original revision.
+    CablePart(Box<crate::CablePartPreview>),
+    /// Closed electrical subsystem adoption at its original revision.
+    SubsystemAdoption(Box<crate::SubsystemAdoptionPreview>),
+    /// Closed hierarchy authoring proposal at its original revision.
+    Hierarchy(Box<crate::HierarchyPreview>),
+    /// Closed perpendicular route-segment proposal at the original document revision.
+    RouteSegment(Box<crate::RouteSegmentPreview>),
+    /// Closed electrical section cut with exact all-view consequences.
+    RouteCut(Box<crate::RouteCutPreview>),
+    /// Closed electrical end and all-view route resolution.
+    Termination(Box<crate::TerminationPreview>),
+    /// Closed cable grouping and explicitly approved source-cable transfers.
+    Cable(Box<crate::CablePreview>),
+    /// Closed project wire-numbering proposal, bound to its original selected conductors.
+    WireNumbering(Box<crate::WireNumberingPreview>),
+    /// Closed classified-device creation proposal at its original revision.
+    Junction(Box<crate::JunctionPreview>),
+    /// Closed installed bridge edit at its original revision.
+    TerminalBridge(Box<crate::TerminalBridgePreview>),
+    /// Closed exact symbol update proposal at the captured project revision.
+    SymbolAdoption(Box<crate::SymbolAdoptionPreview>),
+    /// Closed complete saved-template import and selected-sheet update.
+    TemplateAdoption(Box<crate::TemplateAdoptionPreview>),
+    /// Closed exact conductor/route proposal, validated against its captured session revision.
+    Connection(Box<crate::ConnectionPreview>),
+    /// Exact validated definition-local symbol edit.
+    SymbolEdit(crate::SymbolDraftCommand),
+    /// Save captured edited content as a separate definition at an explicit destination.
+    SymbolSaveAsNew {
+        /// Nonblank name for the new definition.
+        name: String,
+        /// Owning publication destination.
+        target: crate::SymbolSaveTarget,
+    },
+    /// Complete placement proposal; the body and optional equipment commit together.
+    Symbol {
+        /// Bundled immutable symbol body.
+        body: std::sync::Arc<ecad_domain::SymbolRevision>,
+        /// New equipment only; None preserves existing equipment identity.
+        device: Option<ecad_domain::Device>,
+        /// Complete checked drawing placement.
+        representation: Box<ecad_domain::SymbolRepresentation>,
+    },
+    /// Confirm a reviewed new-project replacement; explicit discard is separate from Save.
+    NewProject {
+        /// Whether the user explicitly permitted discarding current unsaved project edits.
+        discard: bool,
+    },
     /// Insert, replace or remove a picture through captured view/selection and history.
     Picture {
         /// Existing identity for replacement/removal; None creates a fresh placement.
@@ -96,6 +153,8 @@ pub enum ActionParameters {
     },
     /// Complete whole graphical-path data.
     Polyline {
+        /// Interpret the two points as ellipse bounds.
+        ellipse: bool,
         /// Fresh graphical-path identity.
         id: PolylineId,
         /// Ordered explicit document vertices.
@@ -105,6 +164,8 @@ pub enum ActionParameters {
     DrawingSettings(DrawingSettings),
     /// Reviewed portable metadata and future-sheet template defaults; one coherent edit.
     ProjectProperties {
+        /// Exact complete saved revisions to import in the same transaction as the defaults.
+        imports: Vec<std::sync::Arc<ecad_domain::TemplateRevision>>,
         /// Exact literal portable fields.
         metadata: ecad_domain::ProjectMetadata,
         /// Defaults copied into future sheets only.
@@ -140,6 +201,92 @@ pub struct ActionInvocation {
 /// A typed UI interaction request; actual native controls/tools remain host responsibilities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionRequestKind {
+    /// Review a captured electrical section cut before committing its closed proposal.
+    RouteCut,
+    /// Capture a current manufacturer BOM export through the host destination flow.
+    ExportBom(BomExportKind),
+    /// Review the exact selected occurrence and its retained immutable source.
+    Ownership(OwnershipOperation),
+    /// Reveal the exact captured target in the electrical explorer.
+    FindInExplorer,
+    /// Preview visible drawing candidates without committing selection or geometry.
+    SelectOther,
+    /// Open the exact captured drawing representation on its attached sheet.
+    LocateOnDrawing {
+        /// Exact representation chosen for the original captured source.
+        target: ecad_domain::ObjectRef,
+        /// Resolved attached sheet; ambiguous alternatives are never chosen silently.
+        sheet: ecad_domain::SheetId,
+    },
+    /// Ask the host to choose among actual attached appearances of the captured source.
+    ChooseDrawingDestination,
+    /// Open host appearance preferences.
+    AppearanceSettings,
+    /// Open personal named camera views without editing document state.
+    CameraViews,
+    /// Restart the last successfully placed graphical shape in the active workspace.
+    RepeatShape,
+    /// Apply an explicit workspace pane arrangement in the host.
+    WorkspaceLayout(WorkspaceLayout),
+    /// Open workspace ribbon preference controls for the drawing editor.
+    RibbonSettings,
+    /// Open captured live connection-label authoring.
+    ConnectionLabels,
+    /// Request explicit manufacturer part mapping.
+    ManufacturerParts,
+    /// Request explicit cable-part mapping.
+    CableParts,
+    /// Capture one electrical subsystem revision review.
+    SubsystemAdoption,
+    /// Open a captured hierarchy review.
+    Hierarchy,
+    /// Request transient hierarchy return navigation.
+    HierarchyBack,
+    /// Review real installed bridges independently of wire topology.
+    TerminalBridges,
+    /// Export explicit installed bridge memberships.
+    ExportTerminalBridges,
+    /// Request a current physical cable-structure export.
+    ExportCableStructure,
+    /// Review one new junction/splice and real free wire ends.
+    Junction,
+    /// Export explicit classified device and terminal inventory.
+    ExportDeviceInventory,
+    /// Choose a destination for a captured current-value wire-list report.
+    ExportWireList,
+    /// Export an explicitly selected extended wire list including project numbers.
+    ExportNumberedWireList,
+    /// Export an explicitly selected format with project numbering and physical conductor fields.
+    ExportPhysicalWireList,
+    /// Catalogue host operation, outside project undo.
+    SymbolLibrary(crate::SymbolLibraryOperation),
+    /// Operate on generic cable types through the independent host catalogue.
+    CableLibrary(crate::CableLibraryOperation),
+    /// Show or configure the transient host drawing grid.
+    DrawingGrid {
+        /// Open settings rather than toggle visibility.
+        settings: bool,
+    },
+    /// Inspect/select a wire segment and edit its perpendicular coordinate.
+    RouteSegment,
+    /// Review explicit electrical termination changes across all views.
+    Termination,
+    /// Review cable grouping without changing physical terminal attachments.
+    Cables,
+    /// Review numbering of captured real conductor identities.
+    WireNumbering,
+    /// Review a symbol revision update without changing existing placements.
+    SymbolAdoption,
+    /// Review exact saved template revisions and affected sheet assignments.
+    TemplateAdoption,
+    /// Choose real pin endpoints and a whole orthogonal route.
+    ConnectTerminals,
+    /// Open the project-owned symbol definition editor.
+    SymbolEditor,
+    /// Collect exact placement and equipment identity through the host.
+    SymbolPlacement,
+    /// Navigate host editor tabs; session/history ownership remains with each editor.
+    Editor(EditorOperation),
     /// Shared picture browsing and placement controls.
     Picture,
     /// Open the separate template library/editor workspace.
@@ -158,6 +305,13 @@ pub enum ActionRequestKind {
     DrawingDocuments,
     /// Open the sheet and paper manager.
     Sheets,
+    /// Review New project without mutating the current session.
+    NewProject,
+    /// Apply a confirmed replacement after host lifecycle validation.
+    ConfirmNewProject {
+        /// Explicit permission to discard current unsaved project edits.
+        discard: bool,
+    },
     /// Native host should choose and open a project, protecting dirty state.
     OpenProject,
     /// Active drawing surface should fit its viewport without a document edit.
@@ -202,8 +356,18 @@ pub struct ActionRequest {
 }
 /// Observable action outcome; presentation requests are separate from document edits.
 pub enum ActionOutcome {
+    /// Immutable actual-device or cable-assembly inventory observation.
+    Bom(Box<BomReport>),
+    /// Select existing/new targets after a guarded action, without interpreting labels as IDs.
+    Selection(Vec<ecad_domain::ObjectRef>),
     /// Read-only current electrical report; presentation/export does not mutate the document.
     ConnectionReport(Box<ConnectionReport>),
+    /// Revision-bound physical conductor/terminal component, separate from continuity.
+    PhysicalTrace(Box<PhysicalTrace>),
+    /// Captured declared continuity; links, bridges and screens are not extra wires.
+    ContinuityTrace(Box<ContinuityTrace>),
+    /// Read-only valid draft information; invalid model references remain rejected errors.
+    ProjectDiagnostics(Box<ProjectDiagnostics>),
     /// Exact transient geometry for alignment, distribution, rotation, mirroring, or movement.
     LayoutPreview(Box<LayoutPreview>),
     /// Exact transient geometry and ranked snap targets, with no document mutation.

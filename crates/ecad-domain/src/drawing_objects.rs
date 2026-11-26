@@ -35,6 +35,8 @@ pub struct DrawingPolyline {
     pub id: PolylineId,
     /// Existing drawing view.
     pub view: ViewId,
+    /// True for an analytic ellipse represented by two opposite bounding corners.
+    pub ellipse: bool,
     /// Ordered whole-object geometry in document units.
     pub points: Vec<DrawingPoint>,
     /// Stroke style link and explicit per-property intent.
@@ -50,9 +52,10 @@ impl DrawingLabel {
 }
 impl DrawingPolyline {
     pub(crate) fn validate(&self) -> Result<(), DrawingError> {
-        if self.points.len() < 2 || self.points.windows(2).any(|pair| pair[0] == pair[1]) {
+        if self.ellipse && !matches!(self.points.as_slice(), [a,b] if a.x != b.x && a.y != b.y) {
             return Err(DrawingError::InvalidPath);
         }
+        crate::validate_graphic_path(&self.points)?;
         self.appearance.overrides.validate_role(DrawingRole::Stroke)
     }
 }

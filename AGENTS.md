@@ -4,6 +4,7 @@ This repository contains a headless Rust engine and a first bounded Tauri deskto
 
 Read the relevant planning documents before implementation:
 
+- [UI design specification](docs/ui-design-specification.md) for desktop surfaces and visual changes
 - [Product scope](docs/product-scope.md)
 - [Architecture direction](docs/architecture.md)
 - [Coding standards](docs/coding-standards.md)
@@ -47,12 +48,13 @@ Read the relevant planning documents before implementation:
 - Document public Rust APIs with rustdoc, module responsibilities with `//!`, and meaningful errors, invariants, units, and side effects. Keep important examples executable where practical.
 - Prefer private or `pub(crate)` APIs, typed errors/IDs/units, and explicit data flow.
 - Use shared UI controls and layout tokens; do not introduce feature-specific layout behavior that shifts the workspace unexpectedly.
+- Follow [object labels and validation messages](docs/ui-design-specification.md#object-labels-and-validation-messages) for desktop UI. Carry backend IDs in typed targets and request values. Render engineering names and actionable errors in visible and accessible text, including tooltips and disabled reasons.
 - Register user operations centrally for menus, toolbars, keyboard, and command-palette access. Avoid scattered global shortcut listeners, protect text editing/composition, and keep action dispatch separate from committed document commands.
 
 ## Verification and decisions
 
-- Run `cargo xtask full` for the current local formatting, Clippy, unit/integration/regression, doctest, rustdoc, and core dependency checks. `cargo xtask scale` runs the separate bounded release probe. Dependencies must be cached; the runner uses offline/locked Cargo operations.
-- For UI work, run `cargo xtask ui` (requires local Node dependencies and Playwright Chromium) and `cargo xtask desktop` on the available native host. Browser tests use real Rust state on loopback test ports; they are not native interaction automation.
+- During iteration, build the affected code and run focused tests. Use a targeted Cargo test for electrical behavior, or `cargo xtask ui-workflow "test name fragment"` for browser interaction. For a completed UI slice run `cargo xtask ui-smoke` plus the affected neighbouring workflows. List exactly what ran.
+- Before merging a batch or cutting a build, run `cargo xtask full`, `cargo xtask ui` and `cargo xtask desktop` once on the integrated state. Bring the relevant broad checks forward for document persistence, undo/redo, electrical topology, shared input handling or command dispatch. Run browser suites sequentially because they share loopback ports. Browser tests require cached Node dependencies and Chromium and use real Rust state. Native validation is host-specific. Use `cargo xtask scale` separately for scaling work.
 - Add relevant checks with implementation and keep the implementation checklist current.
 - Keep unit, regression, and integration tests runnable locally without GitHub or remote services. Run the appropriate local checks before treating implementation as ready; report unavailable checks explicitly.
 - Substantive bug fixes normally include a regression reproducer. Use temporary local repositories for Git integration tests.

@@ -1,11 +1,21 @@
-import { controlHelp } from './control-help';
+import { dialogFrame } from './shared/controls/dialog-frame';
+import { SheetEntries } from './shared/controls/sheet-entries';
+import { SavedTemplateChooser } from './shared/controls/saved-template-chooser';
+import { controlHelp } from './shared/controls/control-help';
 /** Sheet drafts are local strings; Rust validates and retains the exact reviewed paper edit. */
-import { dimension, readDimension, writeDimension } from './dimensions';
-import type { Context, Reply, SheetRow, SheetPreview, Snapshot } from './types';
-import type { Shell } from './shell';
-import { element } from './ui';
+import { dimension, readDimension, writeDimension } from './shared/controls/dimensions';
+import type {
+  Context,
+  Reply,
+  SheetRow,
+  SheetPreview,
+  Snapshot,
+  SavedTemplateRow,
+} from './bridge/types';
+import type { Shell } from './workspace/shell';
+import { closeButton, element } from './shared/controls/ui';
 import { textEditor } from './text';
-import { send, inputId, errorText } from './transport';
+import { send, inputId, errorText } from './bridge/transport';
 import { renderPaper, paperBox } from './paper';
 export class SheetsDialog {
   private dialog = element('dialog', 'settings-dialog sheet-dialog');
@@ -22,12 +32,21 @@ export class SheetsDialog {
   private snapshot: Snapshot | null = null;
   private row: SheetRow | null = null;
   private owner = element('select', 'property-input');
+  private templateChoices: SavedTemplateRow[] = [];
   private template = element('select', 'property-input');
+  private templateChooser = new SavedTemplateChooser(this.template);
+  private catalogToken: string | null = null;
+  private libraryWarning = element('p', 'settings-note');
   private kindLabel = element('p', 'settings-note');
+  private entries = new SheetEntries();
   private create = false;
   private dirty = false;
   private pending = false;
   private proposal: SheetPreview | null = null;
+  private entryToken: string | null = null;
+  private protectEntries = false;
+  private entryQueue: Promise<void> = Promise.resolve();
+  private entryFailure: unknown = null;
   get active() {
     return this.dialog.open;
   }
@@ -66,6 +85,7 @@ export class SheetsDialog {
     const preview = element('div', 'sheet-draft-preview');
     this.previewSvg.setAttribute('aria-label', 'Draft paper preview');
     preview.append(this.previewSvg);
+    this.body.append(this.entries.root);
     layout.append(this.body, preview);
     const actions = element('div', 'settings-actions');
     for (const name of [
@@ -77,7 +97,7 @@ export class SheetsDialog {
       'Apply sheet',
       'Close',
     ]) {
-      const b = element('button', 'plain', name);
+      const b = name === 'Close' ? closeButton() : element('button', 'plain', name);
       b.type = 'button';
       this.controlsMap.set(name, b);
       actions.append(b);
@@ -93,14 +113,28 @@ export class SheetsDialog {
     this.body.prepend(
       this.kindLabel,
       this.label('Drawing document', this.owner),
-      this.label('Sheet template', this.template),
+      this.label('Sheet template', this.templateChooser.element),
+      this.libraryWarning,
     );
     controlHelp(
       this.template,
       'Select a saved template. Paper and margins come from that layout. Scale is paper/model (1/2 is half size); placement changes do not resize source geometry.',
     );
-    this.form.append(title, this.select, layout, this.message, actions);
+    const management = element('div', 'dialog-toolbar');
+    management.setAttribute('role', 'group');
+    management.setAttribute('aria-label', 'Sheet management');
+    management.append(this.select);
+    for (const name of ['New sheet', 'Move up', 'Move down', 'Remove sheet'])
+      management.append(this.controlsMap.get(name)!);
+    this.form.append(title, management, layout, this.message, actions);
     this.dialog.append(this.form);
+    dialogFrame(
+      this.dialog,
+      'sheet',
+      this.controlsMap.get('Apply sheet')!,
+      this.controlsMap.get('Close')!,
+      this.form,
+    );
     shell.app.append(this.dialog);
     this.message.setAttribute('role', 'alert');
     this.form.addEventListener('submit', (e) => e.preventDefault());
@@ -157,6 +191,7 @@ export class SheetsDialog {
   async open(context: Context, snapshot: Snapshot, id: string, kind?: string) {
     this.context = context;
     this.snapshot = snapshot;
+    this.templateChoices = snapshot.template_choices;
     this.options(
       this.select,
       snapshot.sheets.map((s) => [s.id, `${s.number} · ${s.title}`]),
@@ -169,14 +204,22 @@ export class SheetsDialog {
       this.owner,
       snapshot.drawing_documents.map((d) => [d.id, `${d.number} · ${d.title}`]),
     );
+    // Install the captured destination before exposing the modal; catalogue IO must
+    // never leave a previously edited sheet visible as the current target.
+    const initial = snapshot.sheets.find((s) => s.id === id) ?? snapshot.sheets[0];
+    if (!kind && initial) this.populate(initial, false);
     this.dialog.showModal();
     if (kind) {
       await this.work(() => this.newSheet(kind));
       return;
     }
-    const row = snapshot.sheets.find((s) => s.id === id) ?? snapshot.sheets[0];
-    if (row) this.populate(row, false);
-    else await this.work(() => this.newSheet());
+    await this.work(async () => {
+      const reply = await send({ type: 'saved_templates', context: this.context });
+      this.catalog(reply);
+      const row = snapshot.sheets.find((s) => s.id === id) ?? snapshot.sheets[0];
+      if (row) this.populate(row, false);
+      else await this.newSheet();
+    });
   }
   private async newSheet(kind?: string) {
     const reply = await send({
@@ -184,9 +227,21 @@ export class SheetsDialog {
       context: this.context,
       ...(kind ? { kind } : {}),
     });
+    this.catalog(reply);
     if (reply.sheet_draft) this.populate(reply.sheet_draft, true);
   }
+  private catalog(reply: Reply) {
+    if (!reply.project_templates) throw new Error('Missing saved template choices');
+    this.templateChoices = reply.project_templates.saved;
+    this.catalogToken = reply.project_templates.token;
+    this.libraryWarning.textContent = reply.project_templates.library_error ?? '';
+    this.libraryWarning.hidden = !reply.project_templates.library_error;
+  }
   private populate(row: SheetRow, create: boolean) {
+    this.entryToken = null;
+    this.protectEntries = false;
+    this.entryFailure = null;
+    this.entryQueue = Promise.resolve();
     this.row = row;
     this.inheritedVariant = row.inherited_variant;
     this.view.querySelector('option[data-new-view]')?.remove();
@@ -197,17 +252,7 @@ export class SheetsDialog {
       this.view.append(option);
     }
     this.owner.value = row.document ?? this.snapshot?.drawing_documents[0]?.id ?? '';
-    const choices = this.snapshot!.template_choices.filter(
-      (v) => v.new_assignments || v.key === row.template,
-    );
-    this.options(this.template, [
-      ['', 'Default document template'],
-      ...choices.map((v) => [v.key, v.label] as [string, string]),
-    ]);
-    for (const v of choices)
-      if (!v.new_assignments)
-        this.template.querySelector<HTMLOptionElement>(`option[value="${v.key}"]`)!.disabled = true;
-    this.template.value = row.template ?? '';
+    this.templateChooser.update(this.templateChoices, row.template ?? '', this.inheritedKey());
     this.kindLabel.textContent =
       row.kind === 'cover'
         ? 'Cover sheet'
@@ -224,17 +269,39 @@ export class SheetsDialog {
     }
     this.dirty = false;
     for (const [key, input] of this.fields) writeDimension(input, String(row[key] ?? ''));
+    this.entryFields(row.entries);
     this.view.value = row.view ?? '';
     this.select.value = create ? '' : row.id;
     this.invalidate();
     this.message.textContent = '';
     this.controls();
   }
-  private templatePaper() {
+  private inheritedKey() {
     const key =
-      this.template.value ||
-      this.snapshot?.drawing_documents.find((d) => d.id === this.owner.value)?.default_template;
-    const variant = this.snapshot?.template_choices.find((v) => v.key === key);
+      this.snapshot?.drawing_documents.find((d) => d.id === this.owner.value)?.default_template ??
+      '';
+    return this.inheritedVariant && key.startsWith('saved:')
+      ? [...key.split(':').slice(0, 3), this.inheritedVariant].join(':')
+      : key;
+  }
+  private entryFields(values = this.entries.entries()) {
+    const key = this.template.value || this.inheritedKey();
+    const choice = this.templateChoices.find((r) => r.key === key);
+    this.entries.update(
+      choice?.definition ?? null,
+      choice?.preview?.fields ?? [],
+      values ?? [],
+      () => {
+        this.protectEntries = true;
+        this.edited();
+      },
+    );
+  }
+  private templatePaper() {
+    const key = this.template.value || this.inheritedKey();
+    this.templateChooser.inherit(this.inheritedKey());
+    this.entryFields();
+    const variant = this.templateChoices.find((v) => v.key === key);
     if (variant)
       for (const key of ['width', 'height', 'left', 'right', 'top', 'bottom'] as const)
         writeDimension(this.fields.get(key)!, variant[key]);
@@ -242,6 +309,7 @@ export class SheetsDialog {
   private draft(): SheetRow {
     return {
       ...this.row!,
+      entries: this.entries.entries(),
       ...Object.fromEntries([...this.fields].map(([key, input]) => [key, readDimension(input)])),
       view: this.view.value || null,
       document: this.owner.value,
@@ -254,14 +322,39 @@ export class SheetsDialog {
     this.previewSvg.replaceChildren();
   }
   private edited() {
+    if (this.protectEntries) this.markEntries();
     this.dirty = true;
     this.message.classList.remove('error');
     this.invalidate();
     this.message.textContent = 'Preview the updated sheet before applying.';
     this.controls();
   }
+  private markEntries() {
+    const context = structuredClone(this.context);
+    const sheet = this.row!.id;
+    this.entryQueue = this.entryQueue.then(async () => {
+      try {
+        const reply = await send({ type: 'sheet_entry_pending', context, sheet, input: inputId() });
+        if (!reply.sheet_entry_pending) throw new Error('Missing sheet entry protection');
+        this.entryToken = reply.sheet_entry_pending;
+        this.entryFailure = null;
+      } catch (error) {
+        this.entryFailure = error;
+        this.message.textContent = errorText(error);
+        this.message.classList.add('error');
+      }
+    });
+  }
+  private async entriesReady() {
+    await this.entryQueue;
+    if (this.entryFailure) throw this.entryFailure;
+  }
   private controls() {
     for (const input of [...this.fields.values(), this.view]) input.disabled = this.pending;
+    for (const input of this.entries.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      'input, textarea',
+    ))
+      input.disabled = this.pending;
     this.owner.disabled = this.pending || !this.create;
     this.template.disabled = this.pending;
     this.view.disabled = this.pending || this.row?.kind !== 'schematic';
@@ -281,8 +374,10 @@ export class SheetsDialog {
         (name === 'Move down' && index === (this.snapshot?.sheets.length ?? 0) - 1);
   }
   private async preview() {
+    await this.entriesReady();
     const reply = await send({
       type: 'preview_sheet',
+      template_catalog: this.catalogToken,
       context: this.context,
       sheet: this.draft(),
       create: this.create,
@@ -297,11 +392,17 @@ export class SheetsDialog {
       this.proposal.list,
     );
     this.previewSvg.setAttribute('viewBox', paperBox(this.proposal.sheet, 1.25).join(' '));
-    this.message.textContent = this.proposal.frame.title_block_too_small
-      ? 'Title block cannot fit within the paper margins. The border is retained.'
-      : 'Reviewed paper layout · Apply sheet commits one edit.';
+    const notes = ['Reviewed paper layout · Apply sheet commits one edit.'];
+    if (this.proposal.frame.title_block_too_small)
+      notes.push('Title block cannot fit within the paper margins. The border is retained.');
+    const overflow = this.previewSvg.querySelectorAll('.frame-overflow').length;
+    if (overflow) notes.push(`${overflow} text cell(s) overflow; full values are retained.`);
+    if (this.proposal.list && this.proposal.list.remaining !== '0')
+      notes.push(`${this.proposal.list.remaining} drawing-list entries need more list pages.`);
+    this.message.textContent = notes.join(' ');
   }
   private async commit() {
+    await this.entriesReady();
     if (!this.proposal) return;
     const reply = await send({
       type: 'commit_sheet',
@@ -329,7 +430,8 @@ export class SheetsDialog {
     this.shell.canvas.focus();
   }
   private async close() {
-    await send({ type: 'cancel_sheet' });
+    await this.entriesReady();
+    await send({ type: 'cancel_sheet', entries: this.entryToken });
     this.dialog.close();
     this.shell.canvas.focus();
   }

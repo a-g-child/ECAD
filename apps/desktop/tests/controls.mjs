@@ -1,4 +1,5 @@
 /** Real canvas gestures against the same Rust fixture as the editor workflows. */
+import { openSymbolEditor } from './symbol-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -20,30 +21,34 @@ export function registerControlsTests({
     }, point);
   }
   async function world(p, point) {
-    return p.locator('svg.drawing').evaluate((svg, { x, y }) => {
-      const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
-      return [q.x, q.y];
-    }, point);
+    return p
+      .locator('svg.drawing:visible, #symbol-editor-panel svg.symbol-preview:visible')
+      .evaluate((svg, { x, y }) => {
+        const q = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+        return [q.x, q.y];
+      }, point);
   }
   async function wheel(p, point, fields) {
-    await p.locator('svg.drawing').evaluate(
-      (svg, { point, fields }) => {
-        svg.dispatchEvent(
-          new WheelEvent('wheel', {
-            bubbles: true,
-            cancelable: true,
-            clientX: point.x,
-            clientY: point.y,
-            ...fields,
-          }),
-        );
-      },
-      { point, fields },
-    );
+    await p
+      .locator('svg.drawing:visible, #symbol-editor-panel svg.symbol-preview:visible')
+      .evaluate(
+        (svg, { point, fields }) => {
+          svg.dispatchEvent(
+            new WheelEvent('wheel', {
+              bubbles: true,
+              cancelable: true,
+              clientX: point.x,
+              clientY: point.y,
+              ...fields,
+            }),
+          );
+        },
+        { point, fields },
+      );
   }
   const box = (p) =>
     p
-      .locator('svg.drawing')
+      .locator('svg.drawing:visible, #symbol-editor-panel svg.symbol-preview:visible')
       .getAttribute('viewBox')
       .then((v) => v.split(' ').map(Number));
   const selected = (p) =>
@@ -60,49 +65,58 @@ export function registerControlsTests({
     if (release) await p.mouse.up();
     if (add) await p.keyboard.up('Shift');
   }
-  test('cursor zoom and modifier wheel pans preserve the intended axis across wheel units', async () => {
-    const p = await page();
-    const cursor = await screen(p, [27, -18]);
-    const location = { x: Math.round(cursor.x), y: Math.round(cursor.y) };
-    const before = await world(p, location),
-      initial = await box(p);
-    await p.mouse.move(location.x, location.y);
-    await p.mouse.wheel(0, -240);
-    await until(async () => (await box(p))[2] !== initial[2]);
-    const zoomed = await box(p),
-      after = await world(p, location);
-    assert.ok(zoomed[2] < initial[2]);
-    assert.ok(Math.abs(after[0] - before[0]) < 1e-4 && Math.abs(after[1] - before[1]) < 1e-4);
-    await wheel(p, location, { deltaY: 80, shiftKey: true });
-    const shifted = await box(p);
-    assert.ok(shifted[0] > zoomed[0]);
-    assert.equal(shifted[1], zoomed[1]);
-    assert.equal(shifted[2], zoomed[2]);
-    await wheel(p, location, { deltaY: -80, ctrlKey: true });
-    const controlled = await box(p);
-    assert.equal(controlled[0], shifted[0]);
-    assert.ok(controlled[1] < shifted[1]);
-    assert.equal(controlled[2], shifted[2]);
-    await wheel(p, location, { deltaX: 2, deltaY: 0, shiftKey: true, deltaMode: 1 });
-    const horizontal = await box(p);
-    assert.ok(horizontal[0] > controlled[0]);
-    assert.equal(horizontal[1], controlled[1]);
-    await wheel(p, location, { deltaY: 0 });
-    assert.deepEqual(await box(p), horizontal);
-    await wheel(p, location, { deltaY: 0.1, ctrlKey: true, deltaMode: 2 });
-    assert.ok((await box(p))[1] > horizontal[1]);
-    // Middle-button pan remains available independently of the default marquee tool.
-    await p.mouse.move(location.x, location.y);
-    await p.mouse.down({ button: 'middle' });
-    const previous = await box(p);
-    await p.mouse.move(location.x + 25, location.y + 15);
-    await p.mouse.up({ button: 'middle' });
-    assert.ok((await box(p))[0] < previous[0]);
-    assert.equal((await box(p))[2], previous[2]);
-    assert.doesNotMatch(await p.title(), /^●/);
-    assert.deepEqual(p.errors, []);
-    await p.close();
-  });
+  for (const editor of ['schematic', 'symbol'])
+    test(
+      editor + ' cursor zoom and modifier wheel pans preserve the intended axis across wheel units',
+      async () => {
+        const p = await page();
+        if (editor === 'symbol') await openSymbolEditor(p, { freeGeometry: false });
+        const bounds = await p
+          .locator('svg.drawing:visible, #symbol-editor-panel svg.symbol-preview:visible')
+          .boundingBox();
+        const cursor = { x: bounds.x + bounds.width * 0.55, y: bounds.y + bounds.height * 0.55 };
+        const originalTitle = await p.title();
+        const location = { x: Math.round(cursor.x), y: Math.round(cursor.y) };
+        const before = await world(p, location),
+          initial = await box(p);
+        await p.mouse.move(location.x, location.y);
+        await p.mouse.wheel(0, -240);
+        await until(async () => (await box(p))[2] !== initial[2]);
+        const zoomed = await box(p),
+          after = await world(p, location);
+        assert.ok(zoomed[2] < initial[2]);
+        assert.ok(Math.abs(after[0] - before[0]) < 1e-4 && Math.abs(after[1] - before[1]) < 1e-4);
+        await wheel(p, location, { deltaY: 80, shiftKey: true });
+        const shifted = await box(p);
+        assert.ok(shifted[0] > zoomed[0]);
+        assert.equal(shifted[1], zoomed[1]);
+        assert.equal(shifted[2], zoomed[2]);
+        await wheel(p, location, { deltaY: -80, ctrlKey: true });
+        const controlled = await box(p);
+        assert.equal(controlled[0], shifted[0]);
+        assert.ok(controlled[1] < shifted[1]);
+        assert.equal(controlled[2], shifted[2]);
+        await wheel(p, location, { deltaX: 2, deltaY: 0, shiftKey: true, deltaMode: 1 });
+        const horizontal = await box(p);
+        assert.ok(horizontal[0] > controlled[0]);
+        assert.equal(horizontal[1], controlled[1]);
+        await wheel(p, location, { deltaY: 0 });
+        assert.deepEqual(await box(p), horizontal);
+        await wheel(p, location, { deltaY: 0.1, ctrlKey: true, deltaMode: 2 });
+        assert.ok((await box(p))[1] > horizontal[1]);
+        // Middle-button pan remains available independently of the default marquee tool.
+        await p.mouse.move(location.x, location.y);
+        await p.mouse.down({ button: 'middle' });
+        const previous = await box(p);
+        await p.mouse.move(location.x + 25, location.y + 15);
+        await p.mouse.up({ button: 'middle' });
+        assert.ok((await box(p))[0] < previous[0]);
+        assert.equal((await box(p))[2], previous[2]);
+        assert.equal(await p.title(), originalTitle);
+        assert.deepEqual(p.errors, []);
+        await p.close();
+      },
+    );
   test('directional marquee distinguishes complete geometry from crossings and empty route bounds', async () => {
     const p = await page();
     await marquee(p, [10, 8], [40, 18]);
@@ -226,6 +240,11 @@ export function registerControlsTests({
     await p.mouse.move(start.x, start.y);
     await p.mouse.down();
     await p.mouse.move(end.x, end.y, { steps: 3 });
+    await until(async () => (await p.locator('.move-preview').count()) > 0);
+    assert.equal(
+      await p.getByRole('dialog', { name: 'Move precisely', exact: true }).isVisible(),
+      false,
+    );
     await p.mouse.up();
     await p.waitForFunction(
       () =>
@@ -241,6 +260,19 @@ export function registerControlsTests({
     assert.equal(await ink(), '10,5 30,5 30,20 60,20 60,5');
     await pressAction(p, 'Undo', 'Undo complete');
     await p.unroute('**/bridge');
+    // Precise positioning is an explicit object-menu action, preserving the selected group.
+    await p.mouse.click(start.x, start.y, { button: 'right' });
+    const menu = p.getByRole('dialog', { name: 'Drawing selection actions', exact: true });
+    await menu.getByRole('button', { name: 'Move precisely…', exact: true }).click();
+    const precise = p.getByRole('dialog', { name: 'Move precisely', exact: true });
+    await precise.waitFor();
+    assert.equal(
+      await precise.getByRole('textbox', { name: 'Move X (µm)', exact: true }).isVisible(),
+      true,
+    );
+    await precise.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await precise.waitFor({ state: 'hidden' });
+    assert.equal(await ink(), original);
     await p.route('**/bridge', async (route) => {
       if (route.request().postDataJSON()?.type === 'begin_move') {
         const response = await route.fetch();

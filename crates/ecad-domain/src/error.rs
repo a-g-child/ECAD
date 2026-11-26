@@ -6,6 +6,30 @@ use std::{error::Error, fmt};
 /// A proposed edit violates structural validity. Rejected edits leave state intact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelError {
+    /// Cable part declaration compatibility failure.
+    CablePart(crate::CablePartError),
+    /// Manufacturer declaration, explicit map or declared compatibility failure.
+    Part(crate::PartError),
+    /// Invalid connector profile, real-terminal map or live representation.
+    ConnectionLabel(crate::ConnectionLabelError),
+    /// Invalid sheet-owned hierarchy representation or navigation.
+    HierarchyDrawing(crate::HierarchyDrawingError),
+    /// Invalid pair, screen coverage or explicit bond.
+    CableStructure(crate::CableStructureError),
+    /// Installed bridge membership, identity or scope is invalid.
+    TerminalBridge(crate::TerminalBridgeError),
+    /// A fixed link must contain at least two distinct terminals.
+    InternalLinkTooSmall(crate::InternalLinkId),
+    /// A fixed link lists a terminal more than once.
+    DuplicateLinkTerminal(crate::InternalLinkId, TerminalId),
+    /// A fixed link references a terminal outside its owning device.
+    LinkTerminalOutsideDevice(DeviceId, TerminalId),
+    /// A device-local link identity is already present.
+    DuplicateInternalLink(DeviceId, crate::InternalLinkId),
+    /// A device-local link does not exist.
+    MissingInternalLink(DeviceId, crate::InternalLinkId),
+    /// Symbol bodies, terminal mappings or owned drawing anchors are invalid.
+    Symbol(crate::SymbolError),
     /// Bundled template revision identities or content conflict.
     TemplateLibrary(crate::TemplateLibraryError),
     /// Paper layout, scale or sheet references are invalid.
@@ -16,6 +40,8 @@ pub enum ModelError {
     Drawing(crate::DrawingError),
     /// Typed property applicability, value, or access validation failed.
     Property(crate::PropertyError),
+    /// Invalid physical conductor input or cable-local core mark conflict.
+    ConductorPhysical(crate::ConductorPhysicalError),
     /// Reusable content, mapping, or instance immutability validation failed.
     Reuse(crate::ReuseError),
     /// A required name, designation, or terminal number contains only whitespace.
@@ -73,10 +99,33 @@ pub enum ModelError {
 impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InternalLinkTooSmall(id) => {
+                write!(f, "internal link {id} requires at least two terminals")
+            }
+            Self::DuplicateLinkTerminal(id, t) => {
+                write!(f, "internal link {id} repeats terminal {t}")
+            }
+            Self::LinkTerminalOutsideDevice(d, t) => {
+                write!(f, "terminal {t} is not owned by device {d}")
+            }
+            Self::DuplicateInternalLink(d, id) => {
+                write!(f, "internal link {id} already exists on device {d}")
+            }
+            Self::MissingInternalLink(d, id) => {
+                write!(f, "internal link {id} does not exist on device {d}")
+            }
+            Self::TerminalBridge(error) => error.fmt(f),
+            Self::CableStructure(error) => error.fmt(f),
+            Self::HierarchyDrawing(error) => error.fmt(f),
+            Self::CablePart(error) => error.fmt(f),
+            Self::Part(error) => error.fmt(f),
+            Self::ConnectionLabel(error) => error.fmt(f),
+            Self::Symbol(error) => error.fmt(f),
             Self::TemplateLibrary(error) => error.fmt(f),
             Self::Sheet(error) => error.fmt(f),
             Self::Reuse(error) => error.fmt(f),
             Self::Property(error) => error.fmt(f),
+            Self::ConductorPhysical(error) => error.fmt(f),
             Self::Drawing(error) => error.fmt(f),
             Self::Route(error) => error.fmt(f),
             Self::EmptyLabel => {
@@ -95,7 +144,10 @@ impl fmt::Display for ModelError {
                 write!(f, "disconnect conductors before removing device {id}")
             }
             Self::DeviceReferenced(id) => {
-                write!(f, "device {id} is referenced by an interface or cable")
+                write!(
+                    f,
+                    "device {id} is referenced by an interface, cable or terminal bridge"
+                )
             }
             Self::DuplicateSubsystem(id) => write!(f, "subsystem {id} already exists"),
             Self::MissingSubsystem(id) => write!(f, "subsystem {id} does not exist"),
@@ -134,9 +186,17 @@ impl fmt::Display for ModelError {
 impl Error for ModelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::TerminalBridge(error) => Some(error),
+            Self::CableStructure(error) => Some(error),
+            Self::HierarchyDrawing(error) => Some(error),
+            Self::CablePart(error) => Some(error),
+            Self::Part(error) => Some(error),
+            Self::ConnectionLabel(error) => Some(error),
+            Self::Symbol(error) => Some(error),
             Self::TemplateLibrary(error) => Some(error),
             Self::Reuse(error) => Some(error),
             Self::Property(error) => Some(error),
+            Self::ConductorPhysical(error) => Some(error),
             Self::Drawing(error) => Some(error),
             Self::Route(error) => Some(error),
             _ => None,
@@ -182,5 +242,47 @@ impl From<crate::DrawingDocumentError> for ModelError {
 impl From<crate::TemplateLibraryError> for ModelError {
     fn from(error: crate::TemplateLibraryError) -> Self {
         Self::TemplateLibrary(error)
+    }
+}
+
+impl From<crate::ConductorPhysicalError> for ModelError {
+    fn from(error: crate::ConductorPhysicalError) -> Self {
+        Self::ConductorPhysical(error)
+    }
+}
+
+impl From<crate::TerminalBridgeError> for ModelError {
+    fn from(e: crate::TerminalBridgeError) -> Self {
+        Self::TerminalBridge(e)
+    }
+}
+
+impl From<crate::CableStructureError> for ModelError {
+    fn from(e: crate::CableStructureError) -> Self {
+        Self::CableStructure(e)
+    }
+}
+
+impl From<crate::HierarchyDrawingError> for ModelError {
+    fn from(e: crate::HierarchyDrawingError) -> Self {
+        Self::HierarchyDrawing(e)
+    }
+}
+
+impl From<crate::ConnectionLabelError> for ModelError {
+    fn from(e: crate::ConnectionLabelError) -> Self {
+        Self::ConnectionLabel(e)
+    }
+}
+
+impl From<crate::PartError> for ModelError {
+    fn from(e: crate::PartError) -> Self {
+        Self::Part(e)
+    }
+}
+
+impl From<crate::CablePartError> for ModelError {
+    fn from(e: crate::CablePartError) -> Self {
+        Self::CablePart(e)
     }
 }

@@ -1,0 +1,355 @@
+<div id="ecad-style-proposal" role="group" aria-label="ECAD workbench appearance concepts">
+  <div class="viz-carousel" aria-label="ECAD workbench design alternatives">
+    <section data-variant="Floating tools" aria-label="Workbench with a compact floating tool"></section>
+    <section data-variant="Docked tools" aria-label="Workbench with tools beside the drawing" hidden></section>
+  </div>
+  <template id="ecad-style-window">
+    <div class="ec-window" aria-label="ECAD visual concept">
+      <header class="ec-top">
+        <span class="ec-brand"><i data-lucide="circuit-board" aria-hidden="true"></i>ECAD</span>
+        <span class="ec-menu-label">File</span><span class="ec-menu-label">Edit</span><span class="ec-menu-label">View</span>
+        <button type="button" class="ec-icon-button ec-settings-open" aria-label="Open preferences"><i data-lucide="settings-2" aria-hidden="true"></i><span>Preferences</span></button>
+        <span class="ec-project-name">Conveyor.ecad</span>
+        <span class="ec-concept">Design preview</span>
+      </header>
+      <div class="ec-ribbon">
+        <div class="ec-tabs"><span class="ec-active-tab">Drawing</span><span>Electrical</span><span>Library</span><span>Review</span><span class="ec-search"><i data-lucide="search" aria-hidden="true"></i>Search commands</span></div>
+        <div class="ec-tools">
+          <div class="ec-tool-group"><div class="ec-tool-buttons"><button type="button" class="ec-tool" data-tool="select"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i><span>Select</span></button></div><span class="ec-group-name">Selection</span></div>
+          <div class="ec-tool-group"><div class="ec-tool-buttons"><button type="button" class="ec-tool" data-tool="text"><i data-lucide="type" aria-hidden="true"></i><span>Text</span></button><button type="button" class="ec-tool" data-tool="picture"><i data-lucide="image" aria-hidden="true"></i><span>Picture</span></button></div><span class="ec-group-name">Insert</span></div>
+          <div class="ec-tool-group"><div class="ec-tool-buttons"><button type="button" class="ec-tool" data-tool="line"><i data-lucide="slash" aria-hidden="true"></i><span>Line</span></button><button type="button" class="ec-tool" data-tool="path"><i data-lucide="route" aria-hidden="true"></i><span>Path</span></button></div><span class="ec-group-name">Draw</span></div>
+          <div class="ec-tool-group"><div class="ec-tool-buttons"><button type="button" class="ec-tool ec-current-tool" data-tool="move"><i data-lucide="move" aria-hidden="true"></i><span>Move</span></button><button type="button" class="ec-tool" data-tool="rotate"><i data-lucide="rotate-cw" aria-hidden="true"></i><span>Rotate</span></button></div><button type="button" class="ec-group-name ec-arrange-toggle">Arrange <i data-lucide="chevron-down" aria-hidden="true"></i></button><div class="ec-arrange-menu" hidden><span>Move</span><span>Rotate</span><span>Mirror</span><span>Align</span><span>Distribute</span><small>Pinned commands stay on the ribbon</small></div></div>
+          <div class="ec-tool-group"><div class="ec-tool-buttons"><button type="button" class="ec-tool" data-tool="symbol"><i data-lucide="cpu" aria-hidden="true"></i><span>Symbol</span></button><button type="button" class="ec-tool" data-tool="wire"><i data-lucide="cable" aria-hidden="true"></i><span>Wire</span></button></div><span class="ec-group-name">Electrical</span></div>
+        </div>
+      </div>
+      <div class="ec-body">
+        <aside class="ec-tree" aria-label="Project explorer concept">
+          <header class="ec-pane-title"><span>Project</span><i data-lucide="search" aria-hidden="true"></i></header>
+          <div class="ec-tree-modes"><span class="ec-mode-selected">Sheets</span><span>Electrical</span></div>
+          <details open><summary><i data-lucide="folder-open" aria-hidden="true"></i>Conveyor</summary>
+            <button type="button" class="ec-tree-row ec-tree-selected"><i data-lucide="file-text" aria-hidden="true"></i><span>01 · Wiring diagram</span></button>
+            <button type="button" class="ec-tree-row"><i data-lucide="file-text" aria-hidden="true"></i><span>02 · Terminal plan</span></button>
+          </details>
+          <div class="ec-tree-section">On this sheet</div>
+          <details open><summary><i data-lucide="blocks" aria-hidden="true"></i>Equipment</summary>
+            <button type="button" class="ec-tree-row ec-equipment ec-object-selected"><i data-lucide="cpu" aria-hidden="true"></i><span>-K1 · Controller</span></button>
+            <button type="button" class="ec-tree-row ec-equipment"><i data-lucide="plug" aria-hidden="true"></i><span>-X1 · Connector</span></button>
+            <button type="button" class="ec-tree-row ec-equipment"><i data-lucide="radio-tower" aria-hidden="true"></i><span>-B1 · Sensor</span></button>
+          </details>
+          <details open><summary><i data-lucide="cable" aria-hidden="true"></i>Connections</summary>
+            <div class="ec-tree-row ec-tree-secondary"><i data-lucide="cable" aria-hidden="true"></i><span>-W1 · Sensor cable</span></div>
+            <div class="ec-tree-row ec-tree-secondary"><i data-lucide="waypoints" aria-hidden="true"></i><span>-TB1 · Terminal bridge</span></div>
+          </details>
+        </aside>
+        <main class="ec-canvas">
+          <div class="ec-document-tab"><i data-lucide="file-text" aria-hidden="true"></i>01 · Wiring diagram<span>×</span></div>
+          <div class="ec-paper" aria-label="Illustrative electrical drawing">
+            <div class="ec-paper-heading">CONVEYOR · CONTROL AND SENSORS</div>
+            <svg class="ec-schematic" viewBox="0 0 560 290" role="img" aria-label="Controller terminals connected to a sensor and connector; the controller is selected">
+              <g fill="none" stroke="#54716b" stroke-width="1.5"><path d="M140 105h80v70h80M140 135h60v70h100M360 175h65V85h45"/><rect x="65" y="75" width="75" height="95" rx="3"/><rect x="300" y="155" width="60" height="70" rx="3"/><rect x="470" y="60" width="55" height="55" rx="3"/></g>
+              <g fill="#ffffff" stroke="#54716b"><circle cx="140" cy="105" r="3"/><circle cx="140" cy="135" r="3"/><circle cx="300" cy="175" r="3"/><circle cx="300" cy="205" r="3"/><circle cx="360" cy="175" r="3"/><circle cx="470" cy="85" r="3"/></g>
+              <rect class="ec-selection-mark" x="57" y="67" width="91" height="111" rx="4" fill="none" stroke="#23806a" stroke-width="2" stroke-dasharray="4 3"/>
+            </svg>
+            <div class="ec-drawing-labels"><span>-K1 · Controller</span><span>-X1 · Connector</span><span>-B1 · Sensor</span></div>
+            <div class="ec-title-block"><span>Control wiring</span><span>Sheet 01 / 02</span></div>
+          </div>
+          <section class="ec-tool-panel" aria-label="Compact tool panel concept">
+            <header class="ec-panel-heading"><i data-lucide="move" aria-hidden="true"></i><span>Move selection</span><button type="button" class="ec-icon-button ec-tool-close" aria-label="Close tool preview"><i data-lucide="x" aria-hidden="true"></i></button></header>
+            <div class="ec-tool-fields">
+              <div class="ec-field-row"><span>Selection</span><span class="ec-selection-field"><span class="ec-selection-name">-K1 · Controller</span><i data-lucide="crosshair" aria-hidden="true"></i></span></div>
+              <label class="ec-field-row"><span>Offset X</span><span class="ec-number"><input class="ec-offset-x" type="number" value="20" step="1" aria-label="Preview offset X"><span>mm</span></span></label>
+              <label class="ec-field-row"><span>Offset Y</span><span class="ec-number"><input class="ec-offset-y" type="number" value="0" step="1" aria-label="Preview offset Y"><span>mm</span></span></label>
+              <div class="ec-field-row"><span>Reference</span><div class="ec-segments" role="group" aria-label="Move reference"><button type="button" aria-pressed="true">Origin</button><button type="button" aria-pressed="false">Point</button></div></div>
+              <details class="ec-options"><summary>Options</summary><label><input type="checkbox" checked> Preview geometry</label><p>Electrical connections stay attached.</p></details>
+            </div>
+            <footer class="ec-panel-actions"><button type="button" class="ec-secondary ec-tool-cancel">Cancel</button><button type="button" class="ec-primary ec-tool-apply">Apply</button></footer>
+          </section>
+          <button type="button" class="ec-reopen-tool" hidden>Move selection</button>
+        </main>
+      </div>
+      <footer class="ec-status"><span class="ec-local-status">Preview · 1 object selected</span><span>mm</span><span>Grid on</span></footer>
+      <section class="ec-preferences" aria-label="Preferences concept" hidden>
+        <header class="ec-preferences-header"><span><i data-lucide="settings-2" aria-hidden="true"></i>Preferences</span><label class="ec-preference-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" placeholder="Find a setting" aria-label="Find a preference"></label><button type="button" class="ec-icon-button ec-settings-close" aria-label="Close preferences"><i data-lucide="x" aria-hidden="true"></i></button></header>
+        <div class="ec-preferences-body">
+          <nav class="ec-preferences-nav" aria-label="Preference categories">
+            <button type="button" data-page="appearance" aria-current="page"><i data-lucide="palette" aria-hidden="true"></i>Appearance</button>
+            <button type="button" data-page="layout"><i data-lucide="panels-top-left" aria-hidden="true"></i>Layout</button>
+            <button type="button" data-page="input"><i data-lucide="ruler" aria-hidden="true"></i>Input &amp; units</button>
+          </nav>
+          <div class="ec-preference-content">
+            <p class="ec-preference-empty" role="status" hidden>No settings match.</p>
+            <section data-settings-page="appearance">
+              <h2>Appearance</h2><p class="ec-section-intro">Application preferences · stored on this computer</p>
+              <div class="ec-settings-section"><h3>Colour and density</h3>
+                <div class="ec-settings-row"><span>Theme</span><div class="ec-segments" role="group" aria-label="Theme"><button type="button" data-pref="theme" data-value="system" aria-pressed="true"><i data-lucide="monitor" aria-hidden="true"></i>System</button><button type="button" data-pref="theme" data-value="light" aria-pressed="false"><i data-lucide="sun" aria-hidden="true"></i>Light</button><button type="button" data-pref="theme" data-value="dark" aria-pressed="false"><i data-lucide="moon" aria-hidden="true"></i>Dark</button></div></div>
+                <div class="ec-settings-row"><span>Density</span><div class="ec-segments" role="group" aria-label="Density"><button type="button" data-pref="density" data-value="compact" aria-pressed="true">Compact</button><button type="button" data-pref="density" data-value="comfortable" aria-pressed="false">Comfortable</button></div></div>
+                <div class="ec-setting-note">Readable labels and clear focus in both layouts.</div>
+              </div>
+              <div class="ec-settings-section"><h3>Drawing surface</h3><p class="ec-setting-note">The sheet stays light. Interface appearance is separate from drawing colours.</p></div>
+            </section>
+            <section data-settings-page="layout" hidden>
+              <h2>Layout</h2><p class="ec-section-intro">Choose what stays beside the drawing.</p>
+              <div class="ec-settings-section"><h3>Workspace</h3><div class="ec-layout-choices" role="group" aria-label="Workspace arrangement"><button type="button" data-pref="layout" data-value="drafting" aria-pressed="true"><i data-lucide="panel-left" aria-hidden="true"></i><strong>Drafting</strong><span>Explorer and canvas</span></button><button type="button" data-pref="layout" data-value="inspecting" aria-pressed="false"><i data-lucide="panels-left-bottom" aria-hidden="true"></i><strong>Inspecting</strong><span>Explorer, canvas, properties</span></button></div></div>
+              <p class="ec-setting-note">Your pane choices are remembered. Selecting an object keeps the layout steady.</p>
+            </section>
+            <section data-settings-page="input" hidden>
+              <h2>Input &amp; units</h2><p class="ec-section-intro">Display preferences · exact drawing values stay unchanged</p>
+              <div class="ec-settings-section"><h3>Displayed lengths</h3><div class="ec-settings-row"><span>Units</span><div class="ec-segments" role="group" aria-label="Displayed units"><button type="button" data-pref="units" data-value="mm" aria-pressed="true">mm</button><button type="button" data-pref="units" data-value="in" aria-pressed="false">in</button><button type="button" data-pref="units" data-value="µm" aria-pressed="false">µm</button></div></div></div>
+              <div class="ec-settings-section"><h3>Grid presentation</h3><div class="ec-settings-row"><span>Grid</span><div class="ec-segments" role="group" aria-label="Grid presentation"><button type="button" data-pref="grid" data-value="dots" aria-pressed="true">Dots</button><button type="button" data-pref="grid" data-value="lines" aria-pressed="false">Lines</button></div></div><label class="ec-check-row"><input class="ec-grid-visible" type="checkbox" checked> Show the grid while editing</label></div>
+            </section>
+          </div>
+        </div>
+        <footer class="ec-preferences-footer"><span>Concept settings</span><button type="button" class="ec-primary ec-settings-close">Done</button></footer>
+      </section>
+    </div>
+  </template>
+</div>
+<style>
+  #ecad-style-proposal .ec-window { --ec-bg:light-dark(#e9edef,#1d2227);--ec-panel:light-dark(#f7f8f9,#252b31);--ec-raised:light-dark(#fff,#2c333b);--ec-input:light-dark(#fff,#20262c);--ec-line:light-dark(#cfd7dd,#424b55);--ec-text:light-dark(#263442,#e8edf1);--ec-muted:light-dark(#5d6c79,#acb7c0);--ec-accent:#248470;--ec-soft:light-dark(#deeee8,#253e38);--ec-canvas:light-dark(#dce3e8,#191f24);--ec-radius:7px;--ec-row:28px;--ec-icon:23px;color-scheme:light dark;background:var(--ec-bg);color:var(--ec-text);font:13px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;border:1px solid var(--ec-line);border-radius:var(--ec-radius);overflow:hidden;position:relative;min-height:710px; }
+  #ecad-style-proposal [data-variant] { min-height:760px; }
+  #ecad-style-proposal .ec-window { display:flex;flex-direction:column; }
+  #ecad-style-proposal .ec-window * { box-sizing:border-box; }
+  #ecad-style-proposal .ec-window [hidden] { display:none!important; }
+  #ecad-style-proposal .ec-window button,#ecad-style-proposal .ec-window input { font:inherit;color:inherit; }
+  #ecad-style-proposal .ec-window button { cursor:inherit; }
+  #ecad-style-proposal .ec-window button:focus-visible,#ecad-style-proposal .ec-window input:focus-visible,#ecad-style-proposal .ec-window summary:focus-visible { outline:2px solid var(--ec-accent);outline-offset:2px; }
+  #ecad-style-proposal .ec-window svg.lucide { width:17px;height:17px;flex-shrink:0;stroke-width:1.7; }
+  #ecad-style-proposal .ec-top { min-height:34px;display:flex;align-items:center;gap:17px;padding:3px 12px;background:var(--ec-panel);border-bottom:1px solid var(--ec-line); }
+  #ecad-style-proposal .ec-brand { font-weight:600;letter-spacing:.8px;display:flex;align-items:center;gap:7px; }
+  #ecad-style-proposal .ec-brand svg { color:var(--ec-accent); }
+  #ecad-style-proposal .ec-project-name { margin-left:auto;color:var(--ec-muted);font-size:12px; }
+  #ecad-style-proposal .ec-concept { font-size:11px;color:var(--ec-muted); }
+  #ecad-style-proposal .ec-icon-button { display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;padding:4px;border-radius:4px;min-width:26px;min-height:26px; }
+  #ecad-style-proposal .ec-settings-open { gap:6px;font-size:12px; }
+  #ecad-style-proposal .ec-window button:hover { background:var(--ec-soft); }
+  #ecad-style-proposal .ec-tabs { display:flex;align-items:center;gap:22px;padding:4px 14px 0;background:var(--ec-panel);font-size:12px;flex-wrap:wrap; }
+  #ecad-style-proposal .ec-tabs>span { padding-bottom:4px; }
+  #ecad-style-proposal .ec-active-tab { border-bottom:2px solid var(--ec-accent);font-weight:600; }
+  #ecad-style-proposal .ec-search { margin-left:auto;display:flex;align-items:center;gap:5px;color:var(--ec-muted); }
+  #ecad-style-proposal .ec-tools { display:flex;gap:0;flex-wrap:wrap;background:var(--ec-panel);border-bottom:1px solid var(--ec-line);padding:2px 8px; }
+  #ecad-style-proposal .ec-tool-group { display:flex;flex-direction:column;border-right:1px solid var(--ec-line);padding:0 9px;position:relative; }
+  #ecad-style-proposal .ec-tool-group:last-child { border-right:0; }
+  #ecad-style-proposal .ec-tool-buttons { display:flex;gap:4px; }
+  #ecad-style-proposal .ec-tool { display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid transparent;background:transparent;border-radius:5px;min-width:54px;padding:2px 6px;font-size:12px!important;line-height:14px; }
+  #ecad-style-proposal .ec-tool svg.lucide { width:var(--ec-icon);height:var(--ec-icon); }
+  #ecad-style-proposal .ec-current-tool { background:var(--ec-soft);border-color:var(--ec-accent); }
+  #ecad-style-proposal .ec-group-name { border:0;background:transparent;text-align:center;font-size:11px!important;line-height:13px;color:var(--ec-muted)!important;margin-top:2px;display:flex;gap:3px;align-items:center;justify-content:center;padding:0; }
+  #ecad-style-proposal .ec-group-name svg.lucide { width:12px;height:12px; }
+  #ecad-style-proposal .ec-arrange-menu { position:absolute;left:4px;top:100%;z-index:3;display:grid;gap:4px;min-width:170px;padding:12px;background:var(--ec-raised);border:1px solid var(--ec-line);border-radius:var(--ec-radius);box-shadow:0 6px 18px #0002; }
+  #ecad-style-proposal .ec-arrange-menu small { color:var(--ec-muted);font-size:11px;max-width:160px; }
+  #ecad-style-proposal .ec-body { display:grid;grid-template-columns:192px minmax(0,1fr);min-height:510px;flex:1; }
+  #ecad-style-proposal .ec-tree { border-right:1px solid var(--ec-line);background:var(--ec-panel);padding-bottom:16px;min-width:0; }
+  #ecad-style-proposal .ec-pane-title { display:flex;align-items:center;justify-content:space-between;padding:10px 12px;font-weight:600;border-bottom:1px solid var(--ec-line); }
+  #ecad-style-proposal .ec-tree-modes { display:flex;gap:12px;padding:8px 12px;color:var(--ec-muted);font-size:12px; }
+  #ecad-style-proposal .ec-mode-selected { color:var(--ec-text);font-weight:600; }
+  #ecad-style-proposal .ec-tree details { padding:0 7px; }
+  #ecad-style-proposal .ec-tree summary { display:flex;align-items:center;gap:6px;min-height:var(--ec-row);list-style:none; }
+  #ecad-style-proposal .ec-tree summary::before { content:'›';color:var(--ec-muted); }
+  #ecad-style-proposal .ec-tree details[open]>summary::before { content:'⌄'; }
+  #ecad-style-proposal .ec-tree-row { display:flex;align-items:center;gap:7px;width:100%;min-width:0;min-height:var(--ec-row);padding:3px 7px 3px 19px;border:0;background:transparent;border-radius:4px;font-size:12px!important;text-align:left; }
+  #ecad-style-proposal .ec-tree-row>span { overflow-wrap:anywhere;min-width:0; }
+  #ecad-style-proposal .ec-tree-selected { background:var(--ec-soft); }
+  #ecad-style-proposal .ec-object-selected { box-shadow:inset 3px 0 var(--ec-accent);background:var(--ec-soft); }
+  #ecad-style-proposal .ec-tree-section { padding:16px 12px 6px;color:var(--ec-muted);font-size:11px; }
+  #ecad-style-proposal .ec-tree-secondary { color:var(--ec-muted); }
+  #ecad-style-proposal .ec-canvas { background:var(--ec-canvas);position:relative;min-width:0;min-height:510px;padding-bottom:20px; }
+  #ecad-style-proposal .ec-document-tab { display:flex;align-items:center;gap:7px;height:34px;padding:7px 14px;background:var(--ec-raised);border-bottom:1px solid var(--ec-line);font-size:12px; }
+  #ecad-style-proposal .ec-document-tab span { margin-left:auto;color:var(--ec-muted); }
+  #ecad-style-proposal .ec-paper { margin:44px 20px 0;min-height:370px;background:#fff;color:#263f38;border:1px solid #b5c3c0;padding:15px 12px 8px;position:relative; }
+  #ecad-style-proposal .ec-paper-heading { font-size:11px;letter-spacing:.5px; }
+  #ecad-style-proposal .ec-schematic { width:100%;height:240px;display:block; }
+  #ecad-style-proposal .ec-drawing-labels { display:flex;justify-content:space-around;gap:7px;flex-wrap:wrap;font-size:11px; }
+  #ecad-style-proposal .ec-title-block { display:flex;justify-content:space-between;gap:8px;border-top:1px solid #b5c3c0;margin-top:25px;padding-top:6px;font-size:11px; }
+  #ecad-style-proposal .ec-tool-panel { position:absolute;top:66px;right:16px;width:280px;background:var(--ec-panel);border:1px solid var(--ec-line);border-radius:var(--ec-radius);box-shadow:0 8px 26px #0003;z-index:2; }
+  #ecad-style-proposal .ec-panel-heading { display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 12px;border-bottom:1px solid var(--ec-line);font-weight:600; }
+  #ecad-style-proposal .ec-panel-heading .ec-icon-button { margin-left:auto; }
+  #ecad-style-proposal .ec-tool-fields { padding:14px 12px;display:grid;gap:var(--ec-field-gap,8px); }
+  #ecad-style-proposal .ec-field-row { display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:8px;min-height:var(--ec-control,32px); }
+  #ecad-style-proposal .ec-field-row>span:first-child { color:var(--ec-muted);font-size:12px; }
+  #ecad-style-proposal .ec-number { display:flex;align-items:center;gap:6px;border:1px solid var(--ec-line);background:var(--ec-input);border-radius:5px;padding:0 8px;min-height:var(--ec-control,32px); }
+  #ecad-style-proposal .ec-number input { width:100%;min-width:0;border:0;background:transparent;padding:5px 0; }
+  #ecad-style-proposal .ec-number>span { font-size:12px;color:var(--ec-muted); }
+  #ecad-style-proposal .ec-selection-field { display:flex;align-items:center;justify-content:space-between;gap:5px;border:1px solid var(--ec-accent);border-radius:5px;background:var(--ec-soft);padding:6px;font-size:12px; }
+  #ecad-style-proposal .ec-options { border-top:1px solid var(--ec-line);padding-top:8px; }
+  #ecad-style-proposal .ec-options summary { color:var(--ec-muted);font-size:12px; }
+  #ecad-style-proposal .ec-options label { display:flex;align-items:center;gap:6px;margin-top:10px; }
+  #ecad-style-proposal .ec-options p { font-size:12px;color:var(--ec-muted);margin:6px 0 0; }
+  #ecad-style-proposal .ec-panel-actions { display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid var(--ec-line); }
+  #ecad-style-proposal .ec-secondary,#ecad-style-proposal .ec-primary,#ecad-style-proposal .ec-reopen-tool { padding:6px 14px;border-radius:5px;min-height:32px;border:1px solid var(--ec-line);background:var(--ec-raised); }
+  #ecad-style-proposal .ec-primary { background:var(--ec-accent);color:#fff;border-color:var(--ec-accent);font-weight:600; }
+  #ecad-style-proposal .ec-primary:hover { background:var(--ec-accent)!important;filter:brightness(1.08); }
+  #ecad-style-proposal .ec-reopen-tool { position:absolute;right:16px;top:52px; }
+  #ecad-style-proposal .ec-status { display:flex;gap:18px;align-items:center;padding:6px 12px;font-size:11px;color:var(--ec-muted);border-top:1px solid var(--ec-line);background:var(--ec-panel); }
+  #ecad-style-proposal .ec-local-status { margin-right:auto; }
+  #ecad-style-proposal .ec-docked .ec-canvas { display:grid;grid-template-columns:minmax(0,1fr) 280px;grid-template-rows:34px 1fr;align-items:start;padding-bottom:0; }
+  #ecad-style-proposal .ec-docked .ec-document-tab { grid-column:1/3; }
+  #ecad-style-proposal .ec-docked .ec-paper { margin:24px 16px;min-height:370px; }
+  #ecad-style-proposal .ec-docked .ec-tool-panel { position:relative;top:auto;right:auto;grid-column:2;grid-row:2;width:100%;min-height:476px;align-self:stretch;border-radius:0;border-top:0;border-right:0;border-bottom:0;box-shadow:none; }
+  #ecad-style-proposal .ec-preferences { position:absolute;z-index:5;top:85px;left:18px;right:18px;background:var(--ec-panel);border:1px solid var(--ec-line);border-radius:var(--ec-radius);box-shadow:0 16px 50px #0004; }
+  #ecad-style-proposal .ec-preferences-header { min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--ec-line);font-weight:600; }
+  #ecad-style-proposal .ec-preferences-header>span { display:flex;align-items:center;gap:8px; }
+  #ecad-style-proposal .ec-preference-search { display:flex;align-items:center;gap:7px;margin-left:auto;padding:5px 8px;border:1px solid var(--ec-line);border-radius:5px;background:var(--ec-input);width:210px;max-width:100%; }
+  #ecad-style-proposal .ec-preference-search input { min-width:0;width:100%;background:transparent;border:0;font-size:12px; }
+  #ecad-style-proposal .ec-preference-empty { color:var(--ec-muted);font-size:13px; }
+  #ecad-style-proposal .ec-selection-mark { stroke:var(--ec-accent); }
+  #ecad-style-proposal .ec-preferences-body { display:grid;grid-template-columns:164px minmax(0,1fr);min-height:350px; }
+  #ecad-style-proposal .ec-preferences-nav { display:flex;flex-direction:column;gap:4px;padding:12px 8px;background:var(--ec-input);border-right:1px solid var(--ec-line); }
+  #ecad-style-proposal .ec-preferences-nav button { display:flex;align-items:center;gap:8px;border:0;background:transparent;border-radius:5px;padding:8px;font-size:12px!important;text-align:left; }
+  #ecad-style-proposal .ec-preferences-nav [aria-current='page'] { background:var(--ec-soft);font-weight:600; }
+  #ecad-style-proposal .ec-preference-content { padding:20px;min-width:0; }
+  #ecad-style-proposal .ec-preference-content h2 { font-size:19px;line-height:1.3;margin:0 0 5px;font-weight:600; }
+  #ecad-style-proposal .ec-section-intro { font-size:12px;color:var(--ec-muted);margin:0; }
+  #ecad-style-proposal .ec-settings-section { margin-top:23px; }
+  #ecad-style-proposal .ec-settings-section h3 { font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--ec-muted);font-weight:500;margin:0 0 12px;padding-bottom:7px;border-bottom:1px solid var(--ec-line); }
+  #ecad-style-proposal .ec-settings-row { display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:12px;margin:12px 0; }
+  #ecad-style-proposal .ec-setting-note { font-size:12px;color:var(--ec-muted);margin:10px 0 0; }
+  #ecad-style-proposal .ec-segments { display:flex;border:1px solid var(--ec-line);border-radius:5px;overflow:hidden;max-width:100%;width:fit-content; }
+  #ecad-style-proposal .ec-segments button { border:0;border-right:1px solid var(--ec-line);background:var(--ec-input);min-height:var(--ec-control,32px);padding:5px 10px;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;font-size:12px!important; }
+  #ecad-style-proposal .ec-segments button:last-child { border-right:0; }
+  #ecad-style-proposal .ec-segments [aria-pressed='true'] { background:var(--ec-soft);box-shadow:inset 0 -2px var(--ec-accent);font-weight:600; }
+  #ecad-style-proposal .ec-check-row { display:flex;align-items:center;gap:8px;margin-top:14px; }
+  #ecad-style-proposal .ec-window input[type='checkbox'] { accent-color:var(--ec-accent); }
+  #ecad-style-proposal .ec-layout-choices { display:grid;grid-template-columns:1fr 1fr;gap:10px; }
+  #ecad-style-proposal .ec-layout-choices button { display:flex;flex-direction:column;align-items:flex-start;gap:7px;background:var(--ec-input);border:1px solid var(--ec-line);border-radius:5px;padding:12px;text-align:left; }
+  #ecad-style-proposal .ec-layout-choices strong { font-size:13px; }
+  #ecad-style-proposal .ec-layout-choices span { font-size:12px;color:var(--ec-muted); }
+  #ecad-style-proposal .ec-layout-choices [aria-pressed='true'] { border-color:var(--ec-accent);background:var(--ec-soft); }
+  #ecad-style-proposal .ec-preferences-footer { display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--ec-line);padding:10px 14px; }
+  #ecad-style-proposal .ec-preferences-footer>span { font-size:11px;color:var(--ec-muted); }
+  @media(max-width:800px) {
+    #ecad-style-proposal .ec-body { grid-template-columns:160px minmax(0,1fr); }
+    #ecad-style-proposal .ec-docked .ec-canvas { display:flex;flex-direction:column; }
+    #ecad-style-proposal .ec-docked .ec-document-tab { width:100%; }
+    #ecad-style-proposal .ec-docked .ec-paper { align-self:stretch; }
+    #ecad-style-proposal .ec-docked .ec-tool-panel { min-height:0;border:1px solid var(--ec-line);width:calc(100% - 32px);margin:0 16px 16px;border-radius:var(--ec-radius); }
+    #ecad-style-proposal [data-variant] { min-height:1050px; }
+    #ecad-style-proposal .ec-preferences-body { grid-template-columns:135px minmax(0,1fr); }
+    #ecad-style-proposal .ec-settings-row { grid-template-columns:1fr;gap:7px; }
+  }
+  @media(max-width:520px) {
+    #ecad-style-proposal .ec-top { flex-wrap:wrap;gap:10px; }
+    #ecad-style-proposal .ec-project-name { margin-left:0; }
+    #ecad-style-proposal .ec-tabs { gap:14px; }
+    #ecad-style-proposal .ec-search { margin-left:0; }
+    #ecad-style-proposal .ec-body { display:flex;flex-direction:column; }
+    #ecad-style-proposal .ec-tree { border-right:0;border-bottom:1px solid var(--ec-line); }
+    #ecad-style-proposal .ec-canvas { min-height:760px; }
+    #ecad-style-proposal .ec-tool-panel { position:relative;top:auto;right:auto;width:calc(100% - 24px);margin:16px 12px; }
+    #ecad-style-proposal .ec-paper { margin:18px 12px;min-height:270px; }
+    #ecad-style-proposal .ec-schematic { height:170px; }
+    #ecad-style-proposal .ec-preferences { top:110px;left:7px;right:7px; }
+    #ecad-style-proposal .ec-preferences-header { flex-wrap:wrap;gap:8px; }
+    #ecad-style-proposal .ec-preference-search { order:3;width:100%; }
+    #ecad-style-proposal .ec-preferences-header>.ec-icon-button { margin-left:auto; }
+    #ecad-style-proposal .ec-preferences-body { display:flex;flex-direction:column;min-height:560px; }
+    #ecad-style-proposal .ec-preferences-nav { flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--ec-line);padding:8px; }
+    #ecad-style-proposal .ec-preference-content { padding:15px; }
+    #ecad-style-proposal .ec-segments { flex-wrap:wrap; }
+    #ecad-style-proposal .ec-segments button { white-space:normal; }
+    #ecad-style-proposal .ec-layout-choices { grid-template-columns:1fr; }
+    #ecad-style-proposal [data-variant] { min-height:1460px; }
+  }
+  @media(pointer:coarse) {
+    #ecad-style-proposal .ec-window button,#ecad-style-proposal .ec-window summary { min-height:44px; }
+    #ecad-style-proposal .ec-window input { min-height:36px;font-size:16px; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('ecad-style-proposal');
+  const template = document.getElementById('ecad-style-window');
+  const defaults = { theme:'system', density:'compact', layout:'drafting', units:'mm', grid:'dots', gridVisible:true, page:'appearance', settings:false, accent:'#248470', iconSize:23, offsetX:20, offsetY:0 };
+  let state = { ...defaults };
+  const windows = [];
+  const restore = (value) => {
+    const saved = value?.modelContent?.ecadVisualStyle ?? value?.ecadVisualStyle;
+    if (!saved || typeof saved !== 'object') return;
+    for (const [key, values] of Object.entries({ theme:['system','light','dark'],density:['compact','comfortable'],layout:['drafting','inspecting'],units:['mm','in','µm'],grid:['dots','lines'],page:['appearance','layout','input'] }))
+      if (values.includes(saved[key])) state[key] = saved[key];
+    if (typeof saved.settings === 'boolean') state.settings = saved.settings;
+    if (typeof saved.gridVisible === 'boolean') state.gridVisible = saved.gridVisible;
+    if (typeof saved.accent === 'string' && /^#[0-9a-f]{6}$/i.test(saved.accent)) state.accent = saved.accent;
+    if (Number.isFinite(saved.iconSize) && saved.iconSize>=20 && saved.iconSize<=26) state.iconSize=saved.iconSize;
+    for(const key of ['offsetX','offsetY'])if(Number.isFinite(saved[key]) && Math.abs(saved[key])<1e6)state[key]=saved[key];
+  };
+  restore(window.openai?.widgetState);
+  function save() {
+    if (window.openai?.setWidgetState) window.openai.setWidgetState({ modelContent:{ecadVisualStyle:state},privateContent:null }).catch(() => {});
+  }
+  function render() {
+    for (const view of windows) {
+      view.style.colorScheme = state.theme === 'system' ? 'light dark' : state.theme;
+      view.style.setProperty('--ec-row',state.density === 'compact' ? '28px' : '34px');
+      view.style.setProperty('--ec-control',state.density === 'compact' ? '32px' : '36px');
+      view.style.setProperty('--ec-field-gap',state.density === 'compact' ? '8px' : '10px');
+      view.style.setProperty('--ec-accent',state.accent);
+      view.style.setProperty('--ec-icon',`${state.iconSize}px`);
+      view.querySelector('.ec-preferences').hidden = !state.settings;
+      const query=view.querySelector('.ec-preference-search input').value.trim().toLowerCase();
+      let matchCount=0;
+      for (const page of view.querySelectorAll('[data-settings-page]')) {
+        page.hidden=query ? !page.textContent.toLowerCase().includes(query) : page.dataset.settingsPage !== state.page;
+        if(!page.hidden) matchCount++;
+      }
+      view.querySelector('.ec-preference-empty').hidden=matchCount!==0;
+      for (const button of view.querySelectorAll('[data-page]')) {
+        if (button.dataset.page === state.page) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
+      }
+      for (const button of view.querySelectorAll('[data-pref]')) button.setAttribute('aria-pressed',String(state[button.dataset.pref] === button.dataset.value));
+      view.querySelector('.ec-status>span:nth-child(2)').textContent = state.units;
+      const unitFactor=state.units==='in'?25.4:state.units==='µm'?.001:1;
+      for(const [key,selector] of [['offsetX','.ec-offset-x'],['offsetY','.ec-offset-y']]){
+        const input=view.querySelector(selector);
+        if(input!==document.activeElement)input.value=Number((state[key]/unitFactor).toFixed(4));
+      }
+      for(const label of view.querySelectorAll('.ec-number>span'))label.textContent=state.units;
+      view.querySelector('.ec-grid-visible').checked=state.gridVisible;
+      const canvas=view.querySelector('.ec-canvas');
+      canvas.style.backgroundImage=!state.gridVisible?'none':state.grid==='dots'?'radial-gradient(color-mix(in srgb,var(--ec-muted) 25%,transparent) 1px,transparent 1px)':'linear-gradient(color-mix(in srgb,var(--ec-muted) 12%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ec-muted) 12%,transparent) 1px,transparent 1px)';
+      canvas.style.backgroundSize='18px 18px';
+    }
+  }
+  for (const [index, stage] of [...root.querySelectorAll('[data-variant]')].entries()) {
+    stage.append(template.content.cloneNode(true));
+    const view = stage.querySelector('.ec-window');
+    view.classList.toggle('ec-docked',index === 1);
+    windows.push(view);
+    for (const button of view.querySelectorAll('.ec-settings-open')) button.onclick = () => { state.settings=true;render();save(); };
+    for (const button of view.querySelectorAll('.ec-settings-close')) button.onclick = () => { state.settings=false;render();save(); };
+    for (const button of view.querySelectorAll('[data-page]')) button.onclick = () => {view.querySelector('.ec-preference-search input').value='';state.page=button.dataset.page;render();save();};
+    for (const button of view.querySelectorAll('[data-pref]')) button.onclick = () => {state[button.dataset.pref]=button.dataset.value;render();save();};
+    view.querySelector('.ec-preference-search input').oninput=render;
+    view.querySelector('.ec-grid-visible').onchange=(event)=>{state.gridVisible=event.target.checked;render();save();};
+    for(const [key,selector] of [['offsetX','.ec-offset-x'],['offsetY','.ec-offset-y']])view.querySelector(selector).oninput=(event)=>{
+      const value=Number(event.target.value);if(Number.isFinite(value)){state[key]=value*(state.units==='in'?25.4:state.units==='µm'?.001:1);render();}
+    };
+    for (const button of view.querySelectorAll('.ec-equipment')) button.onclick = () => {
+      for (const peer of view.querySelectorAll('.ec-equipment')) peer.classList.toggle('ec-object-selected',peer === button);
+      view.querySelector('.ec-selection-name').textContent=button.textContent.trim();
+      view.querySelector('.ec-tool-panel').hidden=false;view.querySelector('.ec-reopen-tool').hidden=true;
+    };
+    const closeTool = () => {view.querySelector('.ec-tool-panel').hidden=true;view.querySelector('.ec-reopen-tool').hidden=false;};
+    for (const button of view.querySelectorAll('.ec-tool-close,.ec-tool-cancel')) button.onclick=closeTool;
+    view.querySelector('.ec-reopen-tool').onclick=()=>{view.querySelector('.ec-tool-panel').hidden=false;view.querySelector('.ec-reopen-tool').hidden=true;};
+    view.querySelector('.ec-tool-apply').onclick=()=>{view.querySelector('.ec-local-status').textContent='Preview applied · no project file changed';closeTool();};
+    view.querySelector('.ec-arrange-toggle').onclick=()=>{const menu=view.querySelector('.ec-arrange-menu');menu.hidden=!menu.hidden;};
+    for (const button of view.querySelectorAll('.ec-tool')) button.onclick=()=>{
+      for(const peer of view.querySelectorAll('.ec-tool'))peer.classList.toggle('ec-current-tool',peer===button);
+      const move=button.dataset.tool==='move';
+      view.querySelector('.ec-tool-panel').hidden=!move;view.querySelector('.ec-reopen-tool').hidden=move;
+      view.querySelector('.ec-local-status').textContent=move?'Preview · 1 object selected':`${button.textContent.trim()} · design preview`;
+    };
+    for(const button of view.querySelectorAll('[aria-label="Move reference"] button'))button.onclick=()=>{
+      for(const peer of view.querySelectorAll('[aria-label="Move reference"] button'))peer.setAttribute('aria-pressed',String(peer===button));
+    };
+  }
+  render();
+  window.addEventListener('openai:set_globals',(event)=>{if(event.detail?.globals?.widgetState){restore(event.detail.globals.widgetState);render();}});
+  if(globalThis.Tweak){
+    const tweak=new Tweak({container:root,onChange:()=>{render();save();}});
+    tweak.addColorPicker(state,'accent',{label:'Selection accent',reference:'--ec-accent'});
+    tweak.addSlider(state,'iconSize',{label:'Ribbon icon size',min:20,max:26,unit:'px'});
+  }
+  if(globalThis.lucide) lucide.createIcons();
+})();
+</script>

@@ -1,19 +1,19 @@
-.tree,
-.inspector {
+.editor-tree,
+.editor-inspector {
   overflow: auto;
   min-height: 0;
   min-width: 0;
   scrollbar-gutter: stable;
   flex: 1;
 }
-.tree {
+.editor-tree {
   padding: 5px 0 20px;
 }
 .tree-section {
   height: 31px;
   padding: 14px 10px 0;
-  color: #7a858d;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 10px;
   letter-spacing: 0.8px;
 }
 .tree-branch > summary {
@@ -26,7 +26,7 @@
 }
 .tree-branch > summary:before {
   content: '›';
-  color: #839097;
+  color: var(--muted);
   width: 10px;
   flex-shrink: 0;
 }
@@ -34,7 +34,7 @@
   content: '⌄';
 }
 .tree-item {
-  height: 27px;
+  height: var(--tree-row-height);
   display: flex;
   align-items: center;
   width: 100%;
@@ -47,8 +47,18 @@
   min-width: 0;
 }
 .tree-item.selected {
-  background: #dcebe3;
-  color: #1d6249;
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.tree-item:hover:not(:disabled),
+.page-branch > summary:hover {
+  background: var(--hover);
+}
+.tree-item.selected:hover {
+  background: var(--selection);
+}
+.tree-branch > summary > .tree-item {
+  flex: 1;
 }
 .tree-label {
   white-space: nowrap;
@@ -56,22 +66,14 @@
   text-overflow: ellipsis;
   min-width: 0;
 }
-.object-kind {
-  font-family: ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  width: 16px;
-  height: 16px;
-  border: 1px solid #c4cdd1;
-  border-radius: 2px;
-  text-align: center;
-  line-height: 14px;
+.tree-icon {
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
-  color: #74848b;
+  color: var(--muted);
 }
-.selected .object-kind {
-  border-color: #8bb9a2;
-  color: #28755f;
+.selected .tree-icon {
+  color: var(--selection-text);
 }
 
 .explorer-modes {
@@ -85,14 +87,14 @@
   min-width: 0;
 }
 .explorer-mode[aria-pressed='true'] {
-  background: #dcebe3;
-  color: #1d6249;
+  background: var(--selection);
+  color: var(--selection-text);
 }
 .page-branch > summary {
-  height: 27px;
+  height: var(--tree-row-height);
   cursor: pointer;
-  gap: 5px;
-  font-size: 11px;
+  gap: 8px;
+  font-size: 12px;
 }
 .tree-empty {
   font-size: 11px;
@@ -104,18 +106,19 @@
   position: fixed;
   margin: 0;
   padding: 4px;
-  min-width: 210px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 3px;
-  background: white;
+  border-radius: 8px;
+  background: var(--raised);
 }
 .project-menu::backdrop {
   background: transparent;
 }
 .project-menu .menu-entry {
-  display: block;
+  display: grid;
   width: 100%;
 }
 .project-add > summary {
@@ -125,4 +128,84 @@
 }
 .project-add .menu-entry {
   padding-inline-start: 22px;
+}
+
+.page-item[draggable='true'] {
+  cursor: grab;
+}
+.page-item.sheet-dragging {
+  opacity: 0.5;
+}
+.page-item[data-sheet-drop] {
+  position: relative;
+}
+.page-item[data-sheet-drop]::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--accent, #28755f);
+  pointer-events: none;
+}
+.page-item[data-sheet-drop='before']::after {
+  top: 0;
+}
+.page-item[data-sheet-drop='after']::after {
+  bottom: 0;
+}
+
+/* Catalogue rows retain readable labels; deep hierarchies scroll inside their pane. */
+.library-tree-group {
+  padding-inline-start: var(--tree-indent);
+}
+.library-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--tree-row-height);
+  padding: 0 8px;
+  padding-inline-start: 25px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  min-width: 160px;
+  text-align: left;
+  width: 100%;
+}
+summary.library-tree-item {
+  padding-inline: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+summary.library-tree-item::-webkit-details-marker {
+  display: none;
+}
+summary.library-tree-item::before {
+  content: '›';
+  width: 10px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.library-tree-branch[open] > summary::before {
+  content: '⌄';
+}
+.library-tree-item:hover {
+  background: var(--hover);
+}
+.library-tree-item[aria-selected='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.library-tree-item[aria-selected='true'] .tree-icon {
+  color: var(--selection-text);
+}
+.library-tree-item[data-revision] {
+  min-width: 220px;
+}
+
+.project-menu .command-menu-heading {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

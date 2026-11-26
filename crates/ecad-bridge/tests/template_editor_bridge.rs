@@ -216,3 +216,201 @@ fn caption_and_content_range_styles_validate_atomically_and_undo_as_one_edit() {
     action(&mut b, "document.redo").unwrap();
     assert_eq!(snapshot(&b)["template_editor"]["variants"][0], changed);
 }
+
+#[test]
+fn new_sheet_selects_library_template_without_manual_import_and_commits_one_closed_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("templates.json");
+    let project = dir.path().join("project.json");
+    let mut b = DesktopBridge::demo().unwrap();
+    b.configure_template_store(&library).unwrap();
+    action(&mut b, "library.templates").unwrap();
+    action(&mut b, "template.new").unwrap();
+    let mut values = proposal(&b);
+    values["name"] = "Saved sheet choice".into();
+    apply(&mut b, values).unwrap();
+    action(&mut b, "document.save").unwrap();
+    action(&mut b, "template.close").unwrap();
+    b.save_as(&project).unwrap();
+    let before = snapshot(&b);
+    let ctx = context(&b);
+    let draft = call(
+        &mut b,
+        json!({"type":"new_sheet", "context":ctx, "kind":"schematic"}),
+    );
+    let draft = draft.unwrap();
+    let choice = draft["sheet_templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| {
+            row["label"]
+                .as_str()
+                .unwrap()
+                .starts_with("Saved sheet choice")
+        })
+        .unwrap();
+    assert!(
+        !before["template_choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["key"] == choice["key"])
+    );
+    let mut sheet = draft["sheet_draft"].clone();
+    sheet["template"] = choice["key"].clone();
+    for key in ["width", "height", "left", "right", "top", "bottom"] {
+        sheet[key] = choice[key].clone();
+    }
+    // Invalid proposals and cancellation must not import a library body.
+    let mut invalid = sheet.clone();
+    invalid["width"] = "0".into();
+    let ctx = context(&b);
+    assert!(
+        call(
+            &mut b,
+            json!({"type":"preview_sheet", "context":ctx, "sheet":invalid, "create":true})
+        )
+        .is_err()
+    );
+    let ctx = context(&b);
+    let preview = call(
+        &mut b,
+        json!({"type":"preview_sheet", "context":ctx, "sheet":sheet, "create":true}),
+    )
+    .unwrap();
+    assert_eq!(snapshot(&b)["revision"], before["revision"]);
+    assert_eq!(snapshot(&b)["template_choices"], before["template_choices"]);
+    call(&mut b, json!({"type":"cancel_sheet"})).unwrap();
+    assert_eq!(snapshot(&b)["sheets"], before["sheets"]);
+    let input = snapshot(&b)["next_input"].clone();
+    assert!(
+        call(
+            &mut b,
+            json!({"type":"commit_sheet", "token":preview["sheet_preview"]["token"], "input":input})
+        )
+        .is_err()
+    );
+    let ctx = context(&b);
+    let next = call(
+        &mut b,
+        json!({"type":"new_sheet", "context":ctx, "kind":"schematic"}),
+    )
+    .unwrap();
+    sheet = next["sheet_draft"].clone();
+    sheet["template"] = choice["key"].clone();
+    for key in ["width", "height", "left", "right", "top", "bottom"] {
+        sheet[key] = choice[key].clone();
+    }
+    let ctx = context(&b);
+    let preview = call(
+        &mut b,
+        json!({"type":"preview_sheet", "context":ctx, "sheet":sheet, "create":true}),
+    )
+    .unwrap();
+    // Commit uses the reviewed body even if the source library disappears.
+    std::fs::remove_file(&library).unwrap();
+    let input = snapshot(&b)["next_input"].clone();
+    call(
+        &mut b,
+        json!({"type":"commit_sheet", "token":preview["sheet_preview"]["token"], "input":input}),
+    )
+    .unwrap();
+    let after = snapshot(&b);
+    assert_eq!(
+        after["sheets"].as_array().unwrap().len(),
+        before["sheets"].as_array().unwrap().len() + 1
+    );
+    assert!(
+        after["template_choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["key"] == choice["key"])
+    );
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(snapshot(&b)["sheets"], before["sheets"]);
+    assert_eq!(snapshot(&b)["views"], before["views"]);
+    assert_eq!(snapshot(&b)["template_choices"], before["template_choices"]);
+    action(&mut b, "document.redo").unwrap();
+    action(&mut b, "document.save").unwrap();
+    b.open(&project).unwrap();
+    assert_eq!(snapshot(&b)["sheets"], after["sheets"]);
+    assert_eq!(snapshot(&b)["template_choices"], after["template_choices"]);
+}
+
+#[test]
+fn template_copies_guard_dirty_pending_stale_and_failed_writes_without_changing_sheet_pins() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("templates.json");
+    let mut b = DesktopBridge::demo().unwrap();
+    b.configure_template_store(&library).unwrap();
+    action(&mut b, "library.templates").unwrap();
+    let before = snapshot(&b);
+    let stale = context(&b);
+    action(&mut b, "template.duplicate").unwrap();
+    let copy = snapshot(&b);
+    assert_ne!(
+        copy["template_editor"]["definition"],
+        before["template_editor"]["definition"]
+    );
+    assert_eq!(
+        copy["template_editor"]["variants"],
+        before["template_editor"]["variants"]
+    );
+    assert_eq!(copy["template_editor"]["dirty"], true);
+    assert_eq!(copy["template_editor"]["published"], Value::Null);
+    assert!(!library.exists());
+    assert!(action(&mut b, "template.duplicate").is_err());
+    let input = snapshot(&b)["next_input"].clone();
+    assert!(
+        call(
+            &mut b,
+            json!({"type":"action","action":"template.save_as_new","context":stale,"input":input})
+        )
+        .is_err()
+    );
+    let pending =
+        json!({"type":"template_pending","context":context(&b),"input":snapshot(&b)["next_input"]});
+    call(&mut b, pending).unwrap();
+    assert!(action(&mut b, "template.save_as_new").is_err());
+    action(&mut b, "template.properties.revert").unwrap();
+    let mut edit = proposal(&b);
+    edit["name"] = "Independent template".into();
+    apply(&mut b, edit).unwrap();
+    action(&mut b, "document.save").unwrap();
+    let source = snapshot(&b)["template_editor"].clone();
+    let bytes = std::fs::read(&library).unwrap();
+    let mut edit = proposal(&b);
+    edit["name"] = "Current unsaved content".into();
+    apply(&mut b, edit).unwrap();
+    let draft = snapshot(&b)["template_editor"].clone();
+    std::fs::write(&library, "external replacement").unwrap();
+    assert!(action(&mut b, "template.save_as_new").is_err());
+    assert_eq!(snapshot(&b)["template_editor"], draft);
+    std::fs::write(&library, bytes).unwrap();
+    action(&mut b, "template.library.reload").unwrap();
+    action(&mut b, "template.save_as_new").unwrap();
+    let saved = snapshot(&b);
+    assert_eq!(saved["template_editor"]["dirty"], false);
+    assert_ne!(saved["template_editor"]["definition"], source["definition"]);
+    assert_eq!(saved["template_editor"]["variants"], draft["variants"]);
+    for key in [
+        "revision",
+        "sheets",
+        "sheet_frames",
+        "template_choices",
+        "dirty",
+    ] {
+        assert_eq!(saved[key], before[key], "project {key}");
+    }
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(
+        snapshot(&b)["template_editor"]["variants"],
+        source["variants"]
+    );
+    action(&mut b, "document.redo").unwrap();
+    assert_eq!(snapshot(&b)["template_editor"]["dirty"], false);
+    action(&mut b, "template.close").unwrap();
+    assert!(!b.is_dirty());
+}

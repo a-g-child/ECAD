@@ -45,6 +45,66 @@ pub struct TemplateDocument {
     saved_state: Option<u64>,
 }
 impl TemplateDocument {
+    /// Copy all current variants into an unsaved independent definition with empty history.
+    /// Variant and layout-local identities remain stable within the new definition; semantic
+    /// field bindings and embedded assets are copied exactly. The source is never changed.
+    /// # Errors
+    /// Rejects stale revisions and reuse of the source definition identity.
+    pub fn duplicate(
+        &self,
+        expected: Revision,
+        definition: TemplateDefinitionId,
+    ) -> Result<Self, TemplateEditError> {
+        self.check(expected)?;
+        if definition == self.definition {
+            return Err(TemplateEditError::CopyIdentity);
+        }
+        Ok(Self {
+            revision: Revision::fresh(),
+            definition,
+            variants: self.variants.clone(),
+            published: None,
+            undo: vec![],
+            redo: vec![],
+            state: 0,
+            next_state: 1,
+            saved_state: None,
+        })
+    }
+    /// Publish the current content as a new definition, then continue editing that definition.
+    /// Local identities and exact undo/redo history survive the handoff. Publication is outside
+    /// project undo; existing sheets and the source's immutable revisions remain pinned.
+    /// # Errors
+    /// Stale/reused identities, validation and storage failures retain the complete source
+    /// draft, history and checkpoint. Callers also check project-only definition collisions.
+    pub fn save_as_new<S: VersionedTemplateLibraryStore>(
+        &mut self,
+        expected: Revision,
+        definition: TemplateDefinitionId,
+        new_id: TemplateRevisionId,
+        publisher: &mut TemplatePublisher<S>,
+    ) -> Result<TemplateRevisionRef, TemplateDocumentError<S::Error>> {
+        let revision = self
+            .revision
+            .next()
+            .ok_or(TemplateDocumentError::Edit(TemplateEditError::Exhausted))?;
+        let mut copy = self
+            .duplicate(expected, definition)
+            .map_err(TemplateDocumentError::Edit)?;
+        if publisher
+            .catalog()
+            .revisions()
+            .any(|body| body.reference().definition == definition)
+        {
+            return Err(TemplateDocumentError::Edit(TemplateEditError::CopyIdentity));
+        }
+        let pin = copy.save(copy.revision(), new_id, publisher)?;
+        self.definition = definition;
+        self.published = Some(pin);
+        self.saved_state = Some(self.state);
+        self.revision = revision;
+        Ok(pin)
+    }
     /// Edit a complete saved family without changing it. Opening is clean and performs no IO.
     pub fn open(body: &TemplateRevision) -> Self {
         let variants = body
@@ -299,6 +359,8 @@ pub enum TemplateEditError {
     Exhausted,
     /// Changed content cannot reuse its published revision identity.
     PublishedIdentity,
+    /// A separate definition must use a previously unused identity.
+    CopyIdentity,
     /// Invalid geometry/content.
     Layout(TemplateError),
     /// Invalid complete revision.
@@ -314,6 +376,7 @@ impl fmt::Display for TemplateEditError {
             Self::PublishedIdentity => {
                 f.write_str("Changed templates require a new saved revision")
             }
+            Self::CopyIdentity => f.write_str("A template copy requires a new definition identity"),
             Self::Layout(e) => e.fmt(f),
             Self::Catalog(e) => e.fmt(f),
         }

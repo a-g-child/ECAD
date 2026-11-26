@@ -1,237 +1,464 @@
-# First desktop editor slice
+# Desktop prototype: setup and usage
 
-Status: a working Tauri 2 desktop prototype backed by the real Rust document engine. Native macOS/aarch64 build and launch are verified. Chromium workflows test the same bridge and actual temporary project files. Linux/Windows execution, comprehensive native interaction automation, packaging, and large-document rendering validation remain pending.
-
-The headless multi-project session owner and logical drawing-document ownership are implemented, but this desktop still opens one project at a time. [The implementation task list](workspace-and-sheet-implementation.md) tracks host/bridge/explorer integration and its rework dependencies.
-
-Target architecture has since been corrected to Project → Documents → Sheets, with editing directly on template-backed drawing sheets. The desktop now edits project drawings directly on template-backed sheets, with a separate clipped numeric layout review. Definition editors will be separate workspaces. See [decision 0030](decisions/0030-sheet-first-project-documents.md).
+A Tauri 2 desktop editor backed by the real Rust document engine. The available native host is macOS/aarch64. Chromium tests use the same bridge with temporary real project files; Windows/Linux runtime and release packaging remain unverified. See the [current checklist](implementation-checklist.md) for capability/evidence and [roadmap](roadmap.md) for remaining integration.
 
 ## Start the app
 
-Install the repository's Rust toolchain/components, Node 22.12+, and the appropriate [Tauri system prerequisites](https://v2.tauri.app/start/prerequisites/). Node 25.9.0 was used for the current macOS validation. The frontend and native host each have committed lockfiles.
+Install Rust 1.97+ with rustfmt/Clippy, Node 22.12+, and the host’s [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The core, frontend and separate native host have lockfiles.
 
 ```sh
+cargo fetch --locked
 cd apps/desktop
 npm ci
 cargo fetch --locked --manifest-path src-tauri/Cargo.toml
 npm run desktop
 ```
 
-These first dependency-cache setup steps can use the network. Once the required packages are cached, `npm ci --offline` and the offline Cargo checks can run locally. `npm run desktop` starts Vite on loopback port 1420 and the Tauri window. Rust source changes restart the native host; frontend changes reload the webview. Do not rely on a development restart to retain unsaved in-memory work.
+Initial dependency setup can require network access. Cached `npm ci --offline` and Cargo’s offline/locked checks can run locally. Development starts Vite on loopback port 1420; frontend changes reload the webview and native changes restart the host. Unsaved in-memory work has no restart recovery.
 
-To build an embedded-asset debug binary without an installer:
+Build an embedded-asset debug app without an installer:
 
 ```sh
+cd apps/desktop
 npm run desktop:build -- --debug
 ```
 
-It is written under `src-tauri/target/debug/` and runs without a Vite server. This is a native binary build, not an installed/notarized release package. The Tauri host is a separate Cargo project so normal core checks do not require webview libraries.
+## Projects and sheets
 
-## Working behavior
+Startup opens an editable conveyor demonstration. File → New reviews the current session, offering save/discard/cancel as applicable, then creates a fresh unsaved project with one empty template-backed schematic sheet. Resolve a retained template draft through its own lifecycle before replacement. Save to an explicit new destination; general native lifecycle flows retain bounded guards and are not a complete recovery system.
 
-- The initial conveyor demonstration is real domain/drawing data, not a static frontend mock. Its pristine state can be replaced or closed; after editing, save protection applies. Save first chooses a new project destination. Existing unobserved files are protected by the document controller.
-- Native open/save choosers load validated projects and preserve the original document on failures. Opening another project, closing, or quitting is blocked while changes need saving. Save-as currently refuses unobserved existing destinations, even if a platform chooser offers overwrite. A complete save/discard/cancel workflow remains future work.
-- Pages is the default explorer, showing the current project, logical documents and ordered sheets. A sole untouched Drawings package is elided; custom/empty groups remain visible. Use Electrical for the functional/component hierarchy and drawing representations. Header buttons, View menu and command search share registered mode actions. Mode changes retain drawing selection and separate expansion state. Page clicks activate the existing sheet; page right-click opens that sheet's settings. Unfinished tools/actions prevent retargeting. Right-click the project root for Properties and Add new schematic, cover or drawing-list sheets. Properties include three future-sheet template defaults; Apply updates metadata/defaults in one undo operation. Creation reviews a chosen owner, number, title, template and paper, then opens the new page. Schematics create an independent view; cover/list roles have no placed schematic. Document-management controls and multiple project roots remain planned.
-- The workspace has fixed explorer/inspector widths, a fixed toolbar/status area, and internal pane scrolling. Errors and long values do not insert layout rows or widen the canvas container. The minimum native window is 960 × 640. Docking, splitter resizing, and saved workspace layouts are not implemented.
-- File, Drawing and Library ribbons group the tools in a fixed 96-pixel area, with Drawing selected initially. Quick-access Open/Save/Undo/Redo remain visible. Switch tabs with the pointer or ArrowLeft/Right/Home/End without moving the canvas, clearing selection or cancelling a draft. File and drawing commands use their existing registry paths. Library/Git management controls are visibly planned and disabled; interactive wire placement remains disabled until its tool is integrated.
-- SVG renders committed paths, terminal placements, and literal annotations. Drag empty canvas left-to-right to enclose complete objects, or right-to-left to select touched objects. Shift adds marquee results; Escape cancels. Shift-scroll pans horizontally; Ctrl-scroll pans vertically (also on Mac); middle-button drag also pans. Unmodified scroll zooms about the cursor; F fits the active sheet, including blank pages. Select in the drawing or explorer. Shift selects a mixed group. Right-click a drawing object exposes the complete inspector, retaining an existing group; right-click the sheet background opens sheet settings.
-- Select terminal anchors, annotations or graphical paths and press M (also in Edit/toolbar/palette) to move a group. Choose the reference origin in the reserved placement strip. Pointer previews come from Rust and include connected routes; terminal/endpoint/midpoint/5 mm grid snaps use a ten-pixel tolerance. Tab cycles targets; hold Alt to suppress. X/Y accept exact integer micrometres and bypass snapping. Apply/Enter or a canvas click commits the acknowledged proposal as one undo operation. Escape/Cancel leaves history unchanged. Invalid proposals disable Apply. Move routes through their anchors; electrical objects have no implicit drawing origin.
-- Drag an anchor, annotation or graphical path to move it directly; dragging an already selected object retains the group and the grabbed offset. Release waits for the final Rust preview and commits one undo step. Escape or pointer/focus loss cancels an unfinished drag. Routes move through anchors.
-- Press R to preview rotation, or choose Rotate/Mirror from Edit, toolbar or command search. Rotation supports clockwise/anticlockwise quarter turns and 180°; mirror uses a vertical/horizontal axis through the visible pivot. Pivot X/Y start at the first selected origin and accept exact integer micrometres. The pivot marker and full route preview update without edits. Apply/Enter or a canvas click commits one undo step; Escape cancels. Text stays upright. Rotate/mirror connected routes through their anchors. These controls share the reserved tool strip without shifting panes.
-- Choose Align or Distribute in Drawing, Edit or command search for selected annotation, graphical path or terminal origins in one view. Align X/Y origins to an exact integer micrometre coordinate; distribute three or more origins evenly along X/Y while retaining the extrema. Connected routes follow their anchors. Review the Rust preview, then Apply/Enter or click the canvas; Escape cancels. Invalid geometry disables Apply but keeps the tool editable. Applying an already-matching arrangement leaves history, redo and the saved checkpoint unchanged. These commands arrange origins; visual-edge alignment and equal edge gaps remain planned.
-- Press T (or Edit/toolbar/command search) to create an annotation in the active view. Enter literal text, then position it with the pointer or exact X/Y micrometres. Pointer placement offers the same snap/cycle/Alt-suppression controls as movement while the canvas owns input. Apply/Ctrl+Enter/Cmd+Enter or a canvas click creates one undoable object using the real text creation preset; Escape cancels. The new object becomes selected for Properties. All text editors support line breaks directly: Enter inserts a newline and Ctrl/Cmd+Enter applies. Text properties also have Apply buttons. Annotations/captions render blank lines and indentation, while selection/Fit use the full text block. Live electrical labels remain future work.
-- Press P (or Edit/toolbar/command search) to draw a retained graphical path. Click to accept vertices, or use exact X/Y and Add/Enter in a coordinate field. Tab cycles snaps and Alt suppresses them. Backspace/Back removes the last draft vertex. Accepted segments are continuous; the dashed next leg is tentative. Enter on the canvas or Finish commits only accepted vertices as one undo step; Escape cancels the draft. The resulting path is selected for Properties/move/rotate/mirror. This tool uses the graphical stroke creation preset and adds no electrical connections.
-- File → Information, File → Project properties… and command search open the same project-information editor. Company name/address, contact engineer, project title/product/client/contract and project issue are literal multiline values carried inside the project. Stable keys identify future sheet variables. Apply is one undoable edit; Cancel and unchanged Apply preserve document history. The editor scrolls its fields internally with fixed Apply/Cancel controls at 960 × 640. Personal/company profiles are managed separately under File → Profiles. The bundled frame resolves eight live fields; custom table/template editing and placeholder placement remain planned. See [sheets and templates](sheets-and-templates.md).
-- File → Profiles (also its menu and command search) manages reusable company/contact defaults. Save a named profile outside project history, select fields and Preview import to review old/new project values. Apply import makes one undoable copy, retaining other project fields; empty profile values clear entries only when selected. Close/Escape cancels the proposal. Saving a profile never dirties the project or clears redo. Reload profiles refreshes external changes and discards the profile draft. Files are kept in the native per-user app configuration directory; browser tests use isolated temporary storage. Profile schema v1 remains separate from project persistence. Profile deletion, logos and automatic default selection remain planned.
-- Drawing → Sheets (also Edit/menu/search) selects saved template variants and edits literal drawing number/title, optional source view, exact scale terms and paper/source origins. Paper/margin values are read-only projections of the saved variant. Preview/Apply uses a retained revision-bound proposal; Move up/down and Remove sheet are separate undoable commands. Reorder keeps drawing numbers unchanged; removing a sheet retains its source view. Sheet display selects the editable template-backed page. Source-unit tools work directly on it through the inverse placement transform; editing outside paper stays visible for recovery. The numeric review alone is clipped to paper. Sheet cameras persist during the open session; placement/paper changes refit, while metadata changes retain the viewport. Shared views display a warning and edits appear on all placements. With no sheets, use the empty-state Sheets action to review and attach a retained view; cancelling does not dirty the project. One placement per sheet is supported; custom templates, output sets, multiple placements and print/PDF remain planned. See [paper-sheet scope](sheets-and-templates.md).
-- Drawing Defaults opens from Drawing, Edit, command search, or Primary+K then S. Edit the project font, positive integer micrometre text height/stroke width, and #rrggbb output colour. Apply changes all four fallbacks in one undoable command. Inherited properties update; object/view/named-style overrides, creation presets and electrical data retain their exact intent. Cancel makes no changes; unchanged Apply preserves redo. Invalid input keeps the dialog open with its draft and a reserved error area. Font requests support multiline text storage, with system-dependent font availability. Creation preset and named-style editors remain planned.
-- The inspector uses all applicable core property metadata, including read-only structural fields, mixed values, origins, and applicable/unsupported counts. Text, positive lengths, colours, and eligible coordinate fields have editors. Ctrl/Cmd+Enter or Apply commits text; other editors use Enter. Escape reverts the local input. Editors retain fixed heights with internal scrolling. Complex structural/reference/vertex editors remain pending. Lengths and coordinates are edited in exact integer micrometres, distinct from physical wire attributes.
-- Undo/redo, save, Properties, fit, command search, and connection reports use the shared registry/router/dispatcher. Open is a host request through that registry. Primary+O/S/Z, Primary+Shift+Z/P, E, and F are available where applicable. Native text fields and IME composition own their input. Mac uses Command; Windows/Linux profiles use Control. Tools not shipped by this UI are disabled in command search.
-- The connection pane derives actual wire endpoints and cable membership from the electrical report. It does not create devices or infer connections from crossing graphics. If the document changes while the pane is open, stale rows are replaced by a refresh prompt without resizing the pane.
+The desktop hosts **one project at a time**. Open/Save/Save as use native choosers with observed-version guards. File conflicts and unobserved existing destinations are protected; failed operations preserve session/history. Saving does not commit Git history.
 
-An untouched loaded project is clean. Actual edits change its core history/checkpoint, and undo/redo can return to a saved state. A report or selection change does not dirty the document. Exact IDs, revisions, and editor values cross the bridge as strings; only scene display coordinates use floating-point millimetres.
+The default explorer shows project documents and ordered sheets; Electrical switches to model structure. Add sheet can choose a saved library template directly, importing the exact body and creating sheet/view in one transaction. Schematic, cover and generated drawing-list sheets are supported. Sheet drag/drop changes order within its owning document; document creation/transfer is not a complete visible workflow.
 
-Logical document metadata and ordered sheet IDs are exposed by the bridge, but package creation/rename/transfer controls are not yet in the desktop. The current flat sheet manager preserves owners on property edits/removal undo and rejects cross-document flattened moves. Each package has an exact saved default; sheet review and drawing display resolve its bundled geometry and live fields. Migrated starter layouts preserve the original eight fields. Cell overflow is clipped/marked with full-value tooltips, and insufficient paper shows a diagnostic. The editable sheet canvas and explicit per-view attachment are implemented. Custom templates and bulk wrapping remain subsequent slices. New schematic creation now creates its own independent source view.
+Drawing is edited directly on the paper sheet. Source coordinates, paper placement and electrical identities remain separate. Shared views remain shared. Drawing-list links open real sheet targets; capacity diagnostics require explicit additional list pages. PDF links/export are future work.
+
+## Tabs, properties and input
+
+One fixed-height bottom pill strip holds open sheets, one retained template draft and several retained symbol drafts. Tabs restore camera/selection; sheet tabs share project history, while drafts have independent histories. Closing a sheet tab preserves the project. Dirty editor drafts use explicit save/discard/cancel protection. Multiple template drafts, multiple desktop projects, split groups and durable workspace restoration are not implemented.
+
+Shared panes have stable bounds and collapse controls. Contextual inspectors use Content/Appearance/Geometry/Object sections as applicable; table cells retain specialized Layout controls. Field completion captures targets/revisions and commits valid changes atomically on supported completion/selection paths. Invalid fields retain their context/error. Apply/Revert remains for explicitly staged operations. Text controls protect typing, multiline input and IME; Ctrl/Cmd+Enter completes multiline text where supported.
+
+Menus, ribbon, context menus and command search share registered availability and dispatch. Shortcuts use the [action model](keyboard-actions.md); an unavailable host interaction can remain disabled in command search. Modifier panning, cursor-centred zoom, directional/additive marquee selection, snapped group dragging, exact origin arrangement and orthogonal transforms are available. Native hardware input still needs physical testing.
+
+## Draw and connect
+
+Drawing offers text, pictures, line/rectangle/path tools, device symbol placement and another representation of an existing device. Generic device placement creates real terminals; explicit complete mappings connect local symbol pins to them. Multiple representations do not duplicate equipment.
+
+Use **Wire** to start anywhere and accept intermediate bends. Real connectors are optional; Enter or double-click finishes floating. Nearby valid connectors snap and pulse green. Finishing creates one conductor and route atomically; existing matching conductors receive an explicit review rather than a silent duplicate choice. Escape cancels transient work. Use **W** or Edit → **Route existing conductor** to choose an exact conductor first, then its real endpoint placements and bends. This creates geometry only; it selects an already-routed conductor’s existing route without editing history. Free-end/self-loop routing and missing endpoint placements are shown as unavailable.
+
+Click a wire once for its whole path, then click it again to isolate the section under the pointer. Further clicks change the section; Escape returns to the whole path. Edit wire path opens on the chosen section. Delete/Backspace cuts that section directly, leaving surviving pieces in place with floating ends. The result reports cable/numbering/other-view consequences; one Undo restores the original wire.
+
+Drag a horizontal/vertical wire segment perpendicular to itself to offset it. Terminal endpoints remain attached, with elbows inserted as needed; dragging the new end segments can add further elbows. Actual segment/waypoint edits now remove redundant straight-leg waypoints; no-op edits retain exact geometry. Numeric Edit wire path remains available. Its chooser marks the original selected section on canvas. Collapse section directly applies a validated shorter connected replacement with fixed endpoints as one exact undo step; required sections reject without edits. Text fields retain local Delete/Backspace. Direct diagonal editing remains follow-up work. Selecting one orthogonal route exposes interior vertex handles; dragging them adds local elbows while keeping neighboring vertices and endpoints fixed. Edit wire path also offers exact vertex X/Y coordinates. Edit → Review wire endpoints explicitly reconnects/disconnects one actual conductor end, requiring a disposition for every route across all views. Reconnect uses an existing target anchor or removes that view’s route; disconnect can retain exact geometry as a free end. Preview/Apply is one exact undo step. Geometry dragging never rewires a conductor.
+
+File → Cables and cores (also Edit/command search) creates or edits cable designations, ordered device/subsystem overview endpoints and existing-conductor membership. Explicitly approve each transfer from another cable; source cables remain, including empty groups. The comparison automatically reviews all affected cable bodies, and Apply is one exact undo operation. Removing a grouping retains its physical conductors and all drawing geometry. New spare cores adds 0–128 real, both-ends-free conductors per Apply. Preview shows stable accepted identities; repeated previews/count changes create no document objects, cancellation creates nothing, and Undo/Redo restores exact membership/IDs. Reopening starts at zero new additions. Manufacturer/engineering fields remain future work. See [ADR 0095](decisions/0095-reviewed-spare-core-creation.md). See [ADR 0094](decisions/0094-reviewed-cable-core-assignment.md).
+
+Drawing Delete removes supported representations/routes/artwork without deleting electrical equipment or conductors. Connected owned anchors are guarded. Reports derive from real electrical identities, not visible graphics. Reports → **Project diagnostics** lists valid unconnected-terminal/free-end drafts, with guarded sheet-location links and electrical inspection for unplaced objects. It requires refresh after edits. The connection table refreshes after edits; Reports → Export wire list CSV (also in the report header and command search) opens a native CSV save chooser; browser hosts download the file. A project change while choosing requires a fresh export. Cancel/failure does not save or change the project/history. Terminal/cable export controls remain headless.
+
+## Shared grid
+
+The bottom-right Grid toggle controls the active editor’s visual grid. Long-press or right-click opens settings; the symbol ribbon also exposes Grid…. Sheet, template and symbol contexts reuse the same implementation and retain independent workspace preferences.
+
+In the symbol explorer, **Schematic pin grid** overlays the sheet’s wiring pitch as faint crosses centred on the symbol insertion origin. A dashed ring marks each off-grid pin contact. Select one to see the coordinates of its nearest intersection. The guide assumes the symbol origin will be placed on a sheet grid intersection. Enable **Snap pins to schematic grid** to snap individual pin placements and drags to that pitch. Alt bypasses snapping. Artwork and identifier labels use the symbol grid.
+
+Spacing and snapping relate to the same document-space grid. Defaults are 5 mm with snapping on for sheets and 1 mm with snapping on for symbols; template snapping defaults off. Existing saved preferences take precedence. Hold Alt to bypass pointer snapping; exact numeric input bypasses snapping. Grid coincidence never creates an electrical connection.
+
+## Template library and editor
+
+Library → Drawing templates opens the independent template editor with its contextual ribbon, navigator and inspector. New/Open, Save revision, Reload library, Close/Discard and explicit Add saved revision to project are distinct operations. One family draft is retained at a time; variants are edited within it.
+
+The editor supports paper presets/orientation/margins, structured tables, single/range cell selection, split/merge, per-row subdivisions, boundary/move/resize handles and row/column insertion. Text/captions share base font/alignment attributes; literal/variable editing is shared with free template text. Lines/rectangles/paths, appearance controls and portable PNG/JPEG/SVG artwork/cell pictures are available. Cells choose text or picture; legacy mixed cells are retained until explicitly resolved. Table Layout changes structure; numeric Resize remains separately available.
+
+Save publishes a complete immutable revision to `drawing-templates.json` in native application configuration storage. It does not assign or update project sheets. Explicit project import bundles the exact revision and is undoable; Add sheet can import directly. New-sheet creation, existing-sheet settings and Project properties defaults share saved library/project choices with exact revision/source, paper orientation and expandable layout previews. Reading choices never opens an authoring draft or imports content. Library-only bodies import atomically with Apply; cancellation and Preview retain history. Unavailable/conflicting libraries show a warning while bundled choices remain usable. Duplicate opens a clean family as an unsaved independent copy; rename it in the inspector before saving. Save as new publishes current content under a fresh definition, switches only after success and preserves exact undo/redo history. Both leave existing sheet pins intact. The explorer shows expandable exact publication identity and distinguishes same-name saved choices. Edit → Review template revision (also Drawing → More… and command search) lists exact project pins and owner documents. Choose a saved revision and sheets, resolve missing variants explicitly, then preview current/proposed live layouts and drawing-list coverage before Apply. Changed inherited sheets become explicit pins; unselected sheets and defaults stay pinned. Undo restores exact inheritance and imported bodies. Select document defaults to include every inheritor while retaining inheritance. Explicit overrides remain pinned unless checked. Template paper properties author stable text/integer/boolean Sheet fields; shared variable pickers bind them. Sheets and paper edits explicit values over template defaults and shows missing required/retained entries. Revision review maps source identities, literals or target defaults; required/typed values validate before Apply. Unmatched values survive adoption and undo. See [ADR 0091](decisions/0091-document-defaults-and-sheet-entry-values.md). Sheet paper/margins resolve from saved variants; source placement stays editable. Existing project bodies reopen offline.
+
+Reusable title blocks, richer field types/cross-definition mapping, general content-region/anchor authoring and explicit sample-data preview remain future work. Paper presets do not establish standards-compliant borders. See the [template contract](template-editor-plan.md).
+
+## Symbol library and editor
+
+Library → **Symbols** opens/focuses one modeless detached library window. Browser hosts use an in-app fallback. Search filters the category→definition→revision tree and the shared list/thumbnail results. Inspect exact revisions, manage categories/metadata, duplicate, recommend, remove/restore, or choose Edit/Place. Removal hides future choices while retaining published bodies and existing project pins.
+
+Edit opens/activates a draft in the **main workspace**. Several symbol drafts retain independent selection, camera and history. New starts blank; unfinished drafts have navigable publication diagnostics. Use shared artwork/pin tools to select, move, reshape, duplicate, arrange or delete existing content. Save revision, Save as new symbol and Discard have separate meanings.
+
+Pins have stable identities, variable counts, facing/leads and circle/square/triangle/pill markers. Move identifier text by dragging it or editing relative X/Y offsets. Shared grid snapping applies; marker/label edits do not move electrical terminals. Definition labels are local; placed labels resolve real terminal numbers.
+
+Drawing → Symbol places new equipment; Existing places a representation of selected existing equipment. Right-click a placed symbol body → Edit symbol opens its exact referenced body. Library browsing alone never changes the active editor or places content.
+
+Drawing → **More… → Review symbol revision** reviews selected same-definition occurrences on the active sheet. Compare artwork/pins, map surviving/new pin identities to real terminals and review route effects before Apply. Count mismatches are blocked. Adoption is one exact project transaction; other occurrences remain pinned and projects reopen without the library. Project-wide usage/adoption, multipart/subset mappings and terminal topology edits remain extensions.
 
 ## Local verification
 
-Install the pinned browser test runtime once:
+Install the locked browser runtime once:
 
 ```sh
 cd apps/desktop
 npm exec -- playwright install chromium
 ```
 
-Then from the repository root:
+During UI development use `cargo xtask ui-workflow "test name fragment"` for the current edit and `cargo xtask ui-smoke` for the slice. At batch integration run `cargo xtask full`, `cargo xtask ui` and `cargo xtask desktop`. Their exact coverage and last recorded results are in the [testing strategy](testing-strategy.md#local-check-profiles) and [checklist](implementation-checklist.md#recorded-verification).
 
-```sh
-cargo xtask full
-cargo xtask ui
-cargo xtask desktop
-```
+Browser workflows run the Rust harness on loopback 3838 and Vite on 1421 with temporary approved files; they do not mock the model or contact remote services. Both ports must be available and local loopback binding permitted; a restrictive execution sandbox can deny binding even with cached dependencies. The [testing strategy](testing-strategy.md#local-check-profiles) describes the bounded cold-host startup allowance. The harness accepts bounded requests from known local origins and is not a production HTTP service or arbitrary-file API. Native desktop uses IPC. Screenshots/probes go to ignored `target/ui/`.
 
-`full` includes the headless bridge contracts and remains independent of Node/Tauri. `ui` checks bridge tests, Prettier, TypeScript/build, and forty-two browser workflows. It starts an isolated Rust harness on port 3838 and Vite on 1421, operating on a temporary approved project. It does not mock the electrical model and does not contact GitHub. Screenshots are written to ignored `target/ui/`. The harness is an example/test program, not a production HTTP service; it binds loopback, accepts bounded JSON requests only from the known local frontend origins, and exposes no arbitrary file-open endpoint. Native desktop uses IPC instead.
+For the actual native library smoke, build the debug app above, then run `npm run test:native-library` from `apps/desktop`. This exercises the real Tauri/WKWebView through DOM automation. It does not establish physical pointer/IME/accessibility, complete native chooser behavior or Windows/Linux acceptance. The desktop gate separately checks native file-drop interception is disabled so internal HTML sheet/tab drops can reach the frontend; that configuration check is not an OS drag test.
 
-`desktop` checks frontend formatting/build and native Rust formatting/Clippy with the separate locked host manifest. It needs the platform's webview development dependencies. A native launch smoke test separately confirmed that the macOS webview invokes the Rust controller; browser tests do not prove native dialog, accessibility, font, or keyboard behavior.
+## Prototype boundaries
 
-The browser workflows also cover cursor-centred zoom, modifier pan axes, directional/additive marquee selection, painted path/cap bounds, preserved drag offsets/groups, delayed final preview release, and gesture cancellation. Native hardware trackpad/mouse behavior remains unverified. The workflows cover actual property edit/save/undo/redo, mixed applicability, protected typing, right-click selection, pan/zoom/fit, long and markup-like values, error/focus retention, window resizing, report values, and external-save conflicts. The Rust bridge tests cover stale/foreign contexts, malformed input, exact large numeric values and IDs, full union inspection, guarded lifecycle failures, shared input replay/resynchronization, closed move proposal invalidation/cancellation, exact preview/commit/history agreement, and shortcut timing across frontend reloads.
+Scene projection is currently complete rather than virtualized. No large-document/native-latency, font/PDF parity, release packaging or cross-platform runtime guarantee is asserted. UI camera, selection, preferences and preview tokens are outside project files. Unsaved drafts/history have no crash recovery. Broader recovery, hierarchy/parts/pinouts/Git and production output remain in the [roadmap](roadmap.md).
 
-## Boundaries and next steps
+Project diagnostics groups both-free conductors into one spare/unfinished row, keeps both A/B ends in its counts, identifies empty cable groups and shows actual cable membership. Review wire endpoints opens the captured conductor; a single free end is preferred. Review cable opens the exact current grouping, including empty groups and unplaced cores. These links validate the original report revision and require Refresh after edits, equal-content undo/redo or project reopening. See [ADR 0096](decisions/0096-actionable-cable-and-spare-diagnostics.md).
 
-This is a bounded interaction prototype. Wire/symbol placement, sub-element selection, font measurement/export parity, library/default editors, full native menu integration, pane layout preferences, and coherent cable overview/detailed sheet navigation remain planned. SVG terminal captions are derived view feedback; they are not persisted live connection-label templates. The SVG scene is currently a complete projection and has no virtualization or large-view capacity claim. A different renderer/framework can replace it behind the bridge as measured workloads justify.
+Select a real conductor in the Electrical explorer to edit its optional **Wire number** in Properties. Enter or Tab completes the captured edit; Escape reverts pending input. Clear the input to remove a number. Values preserve case and leading zeroes, and duplicates anywhere in the project reject without changing history. Pinned conductors permit this project parameter while keeping source-derived wiring locked. Save/reopen and undo/redo retain exact numbers. Reports → **Export wire list CSV with wire numbers** selects the extended CSV; the original export retains its headers. Continuous automatic numbering remains future work ([ADR 0098](decisions/0098-manual-project-wire-numbers.md)).
 
-Project schema v9 adds logical drawing-document metadata and membership over v8 paper sheets; v2–v8 load with a deterministic Drawings package and preserve existing source records, upgrading only on explicit save. User selection, viewport, pane state, bridge input IDs, and transient messages are not written to project files. See [decision 0017](decisions/0017-first-desktop-slice.md), [move proposal lifecycle](decisions/0018-desktop-move-proposals.md), [pointer controls](decisions/0019-cad-pointer-controls.md), [orthogonal transforms](decisions/0020-desktop-orthogonal-transforms.md), [annotation placement](decisions/0021-desktop-annotation-placement.md), [unified multiline text](decisions/0022-unified-multiline-text.md), [retained graphical path placement](decisions/0023-retained-graphical-path-placement.md), and [fixed ribbons](decisions/0024-fixed-tool-ribbons.md).
+A selected real conductor also exposes **Core mark**, three ordered **Physical colour** descriptions and **Nominal area (mm²)**. Leave trailing colour inputs blank; clearing all three removes the description. Area accepts exact positive decimals with up to six fractional digits and canonicalizes display without rounding. Pinned source attributes remain read-only until Make local or explicit revision adoption. Core marks are unique within a cable, and transfer Preview rejects destination collisions without changing the project. Reports → **Export wire list CSV with physical fields** explicitly adds these values; existing formats remain available ([ADR 0099](decisions/0099-physical-conductor-fields-and-core-marks.md)).
 
-Drawing-list pages contain generated number/title links to stable sheet identities. Natural number sorting puts 2 before 10. Additional physical list pages consume subsequent rows; if capacity is insufficient, the heading/badge reports remaining drawings. Add another list page explicitly. Links work by pointer across the full row and by Enter, with normal sheet-switch guards. PDF export and PDF link annotations remain future work; the current implementation supplies their stable targets.
+Select real conductors in the Electrical explorer (Shift selects several), then use Edit → **Number wires…** or command search. The review retains those targets in conductor-ID order. Fill mode preserves existing numbers; **Replace existing numbers** explicitly includes them. Enter literal prefix/suffix and positive start/step with 1–20 minimum digits. The complete old/new list updates automatically; Apply commits one undo operation, waiting for the latest validation if needed. Collisions anywhere in the project reject without skipping numbers. Cancel creates no history, and later edits never renumber wires automatically. See [ADR 0100](decisions/0100-reviewed-batch-wire-numbering.md).
 
-Project body storage was introduced in v12 ([decision 0039](decisions/0039-project-template-bundles-and-legacy-capture.md)); saved-reference assignment follows in v13 as described below.
+## Junction and splice creation
 
-Saved-template assignment now uses schema v13 in the desktop. Legacy projects migrate in memory before the clean checkpoint, preserving exact layouts and inherited paper variants; source files change only on explicit Save. Sheet creation/settings and Project Properties select saved project-bundled variants. Paper/margin values are read-only, and inline paper presets/orientation authoring has been removed. Source placement and scale remain editable through Preview/Apply. Tiny legacy sheets retain their diagnostic frame and can be edited/recovered, while new assignments require an eligible saved revision. The first independent Libraries editor is now available, as described below. See [decision 0040](decisions/0040-saved-template-assignments-and-inherited-variants.md). The browser suite now contains 42 workflows.
+Use **Edit → Create junction or splice…** to choose Junction or Physical splice, designation, terminal number and project/subsystem scope. Choose only the free wire ends that should meet at the new real terminal. Zero ends creates an unconnected draft. Pinned wires and cable cores show why they are unavailable.
 
+The complete creation validates automatically as fields change. If a chosen wire has drawing routes, explicitly approve removal of every listed route, including hidden views; the first workflow creates no symbol or anchors. Place an appropriate one-pin symbol and redraw separately. No crossing, route point or label establishes connectivity. Apply commits one undo step; Undo restores exact free ends and removed geometry. Cancel and invalid/stale reviews preserve history. Text/IME input remains local to the dialog.
 
-Libraries → Drawing templates opens a separate template editor with its own Template ribbon, placeholder preview and properties. New/Open/Save revision, independent Undo/Redo, Reload library, explicit Add saved revision to project, Close and Discard are available. Select/right-click a title-block cell to edit its multiline caption and literal/variable runs. Apply commits one validated proposal; Revert restores applied values. Paper/margins/content bounds use exact integer micrometres. Numeric table geometry tools are described below; drag-based table authoring and verified ISO/ANSI presets remain planned.
+The Electrical explorer distinguishes Junction/Splice labels. **Reports → Export device inventory CSV** captures actual device classification and terminal identities in a separate versioned format; the original wire exports remain available. Project v24/body v6/library v4 preserve classifications offline. Existing-device reclassification, automatic junction placement, mid-wire splices and cable construction artwork remain extensions. See [ADR 0103](decisions/0103-reviewed-junction-and-splice-creation.md).
 
-Template saves publish to `drawing-templates.json` in the native app configuration directory. Project import is explicit and undoable, leaving existing sheet/default pins unchanged. Unsaved drafts and pending fields participate in close/quit guards; close or discard the editor before opening/saving-as a project. Unapplied fields are transient and have no crash recovery. Browser tests use a temporary library beside the test project (`ECAD_UI_TEMPLATES` can override it). See [decision 0041](decisions/0041-independent-template-editor.md) for boundaries and remaining work.
 
+Use **Edit → Terminal bridges…** to create, replace or remove an installed bridge among at least two real terminals in one immediate scope. Choose the installed bridge and scope, check membership, then Apply; the membership comparison updates automatically. Remove bridge executes directly. Source-owned bridges are read-only until Make local or adoption; private pinned terminals are unavailable. Editing membership automatically invalidates and replaces its comparison. Cancel preserves history; each applied change is one exact undo. This adds continuity without changing wire ends or drawing geometry. **Reports → Export terminal bridges CSV** saves explicit member identities through the revision-checked chooser/download flow. Project v25/body v7/library v5 retain bridges offline. Bridge artwork and interface-crossing placement remain future work. See [ADR 0104](decisions/0104-installed-terminal-bridges.md).
 
-The Template ribbon now includes Resize, Split, Merge and Boundary tools with captured numeric review dialogs. They operate on retained table partitions, support unequal subdivisions and spans, preserve exact undo/redo and reject geometry outside the paper margins. Merge shows current cells and an explicit content policy; Combine retains captions and unresolved variables in reading order. The properties editor can add/remove text/variable runs in new blank cells. Cancel retains draft geometry and redo; pending table fields are protected by native dirty guards. Table insertion/removal, drag handles, verified ISO/ANSI profiles and automatic revision adoption remain future work. See [decision 0042](decisions/0042-structured-template-table-edits.md).
+Use **Edit → Cables and cores… → Pairs, screens and bonds** on an existing cable to add/remove unordered pairs, explicit screen coverage and screen-port bonds. A screen's A/B port follows the corresponding cable overview end; terminal choices use real endpoint ownership/exposure. The exact before/after construction comparison updates automatically; **Apply cable changes** waits for its latest validation and commits one undo operation. Grouping and construction drafts are separate until Apply/Cancel; create/apply a new cable first. Invalid references remain visible and require explicit resolution. Removing a screen retains its bonds until you explicitly remove them; grouping removal requires clearing construction first. Source-owned cable bodies require Make local or adoption. **Reports → Export cable structure CSV** includes pairs, coverage, both screen ports and bonds with revision checks. No wires, end attachments or drawing geometry are created/rewritten by structure edits. See [ADR 0105](decisions/0105-cable-pairs-screens-and-bonds.md).
 
+Use **Edit → Hierarchy overview and detail…** to create a local subsystem, move a local device to a functional scope, expose/remove an existing terminal interface, or configure a schematic sheet's hierarchy layout. Configure a detail sheet's functional scope first. On its parent overview, add immediate device/subsystem placements with exact X/Y micrometres, select existing cable overviews and explicit detail destinations, or place same-terminal interface continuations. Preview shows exact before/after positions and links; Apply is one coherent undo operation. Resolve incoming links before changing a destination focus, and remove representations before deleting their physical targets. Invalid previews retain field values; edited previews and IME input cannot apply stale proposals.
 
-For direct title-block editing, drag across cell interiors to select a range; merged cells are selected in full. Merge opens with the range preselected. Selected tables show a move grip, draggable cell/outer edges, and contextual plus buttons for rows and columns. The plus buttons keep the bottom/right edge fixed; cells spanning an insertion boundary extend and other intervals receive blank editable cells. Palette actions also expose numeric row/column insertion. Drags use validated previews and commit one undo operation on release; Escape cancels, including in-flight previews. Invalid geometry leaves the original table unchanged. See [decision 0043](decisions/0043-direct-template-table-interaction.md).
+Click a linked subsystem block or continuation marker to follow its exact destination. **Edit → Return from hierarchy detail** returns along the transient trail with the existing per-sheet camera/selection behavior. Click a cable overview to inspect its actual core A/B assignments and pair/screen/bond counts, choose an explicit real core placement, or open the existing cable/construction or endpoint review. No wire/core is invented by an overview. Numeric hierarchy placements are separate from generic drawing move/style tools and real terminal anchors; pointer placement/bend handles remain extensions. Layouts/links persist in project v27; the return trail is session-local. See [ADR 0106](decisions/0106-hierarchy-overview-detail-integration.md).
 
+## Live connection labels and profiles
 
-Template properties now includes General margin (µm), which sets all four sides together and shows Mixed for individual overrides. Editing it checks the visible Fit layout inside margins option: out-of-interior tables move only as needed, their cell sizes stay unchanged, and the content region is intersected with the new border. Impossible fits retain the fields for correction; Undo restores the full layout. Table movement and outer-edge resizing snap within eight screen pixels of the margin border, with green preview guides. Hold Alt to bypass; numeric dialogs remain exact. These are placement snaps, not persistent attachments. See [decision 0044](decisions/0044-template-margin-controls-and-snapping.md).
+**Edit → Connection labels and profiles…** opens captured authoring for real connector devices, immutable local profiles/copies, explicit contact-to-terminal maps and sheet-owned live labels. Start with a generic seven-contact arrangement or create/edit numeric contact geometry and explicit alternate faces. Create a real device separately when needed; placing a label does not create terminals or wires. After applying a new profile/device, reopen the review to use it.
 
-### Template artwork
+Choose a device/profile and map each contact explicitly, or leave it unmapped. Choose face, table or combined composition, exact origin, quarter-turn rotation and face scale. Shared font, colour, named-style and dimension controls edit drawing appearance; Default resets an override. Changing device/profile clears draft maps. Click, keyboard-activate or right-click a canvas label to edit its whole representation. Real wire/terminal edits use the existing electrical inspector and termination review and update live label rows automatically.
 
-In the template editor choose **Artwork** on the Template ribbon (also available in command search). Add text, a line/polyline, rectangle or ellipse, edit paper coordinates and appearance, then **Apply properties**. Expand an artwork item for its fields, or select it in the preview/explorer. Add literal or variable runs using the same controls as table cells. Text is multiline; overflowing text is clipped with a marker and full-value tooltip. Templates show variable placeholders; assigned project sheets resolve their own values.
+**Import Pinout Generator document v1** accepts pasted JSON with explicit schematic µm per source unit. Preview displays converted geometry, all diagnostics and unapplied assignment/colour/presentation data. Apply imports only the profile geometry. Source files and electrical assignments remain intact. Undo restores exact project intent; reload recovers the last submitted preview draft and requires a fresh preview before Apply.
 
-Artwork changes share template Undo/Redo, Revert fields and Save revision. Artwork may sit in margins and stays fixed when table margin fitting runs. Vector authoring supports exact coordinates/local point lists and the pointer tools below. Imported logos/images are not implemented yet.
+Tables wrap and expand to keep every contact and attached ordered end visible. A label beyond the sheet or overlapping title-block/template fields gets a warning; resolve it by moving it, adjusting text size or using another sheet. The fitted preview shows the complete composition. This is not print/PDF pagination. Shared profile publication, custom label templates, file chooser import and generic pointer/bulk-inspector integration remain extensions. See [ADR 0108](decisions/0108-desktop-connection-label-authoring.md).
 
-### Pointer artwork tools
+## Manufacturer part mapping
 
-The Template ribbon's **Draw** group places text boxes, lines, rectangles and ellipses: choose a tool, then drag between two paper positions. Reverse drags are supported, including horizontal/vertical lines. Text starts as `Text`; edit multiline text or add variables through its properties. Drag an existing object to move it whole, or right-click to open its properties. **Escape** cancels; each changed gesture is one undo step. Click-only movement preserves redo.
+Edit → Manufacturer part mapping… opens a captured real-device review. Create an immutable local device/connector declaration or choose an existing bundled revision, enter independent requirements, and explicitly map every physical contact to a real terminal or Spare. Preview shows before/after selection and compatibility findings; accepted unknowns remain Unverified. Existing sources are read-only, and pinned devices require Make local before changes. Unassigning retains requirements. Current device BOM observations include unassigned devices; desktop BOM file export remains an extension. Cable parts and bundled subsystem adoption have their own reviews below.
 
-Placement previews are checked by Rust and commit the final release coordinate. Out-of-paper or collapsed geometry is rejected. Artwork pointer coordinates are currently unsnapped. Images, multi-click polyline drawing and pointer resize/vertex handles remain future work; numeric geometry/local-point editing remains available.
+Drafts survive webview reload within the running host, including unfinished exact numeric text, and revalidate automatically. Other project edits and native lifecycle/chooser operations protect the retained review. Composition retains text input and suppresses action shortcuts; Ctrl/Cmd+Enter applies outside composition, waiting for current validation. See the [part contract](manufacturer-parts.md) for scope and [ADR 0110](decisions/0110-captured-manufacturer-part-mapping.md).
 
-### Contextual template selection
+## Cable part mapping
 
-The inspector now follows the active cell range or artwork object; blank-paper clicks and canvas Escape clear selection and return to paper properties. Artwork selection clears table handles. Table interiors receive hits ahead of background artwork. The explorer and right-click use the same selected target. Contextual fields complete on Enter, Tab/blur or choice changes; multiline fields use Ctrl/Cmd+Enter and retain plain Enter for newlines. Pointer selection changes finish valid fields on the original target first. Invalid input remains visible for correction; Escape reverts pending fields. Apply/Revert remain fallback controls, and numeric artwork management still uses explicit Apply. A pointer that finishes an edit selects its destination without starting a drag. The existing Artwork management action is retained for numeric insertion while the simplified Insert workflow is implemented. See the [integration roadmap](contextual-editor-integration.md) for the staged replacement.
+Edit → Cable part mapping… captures actual cables/cores and offline part revisions. Create an immutable local source or choose a saved body, enter independent real-core role/voltage/current requirements, and explicitly map every source core to an actual conductor, including spare cores. Actual area/ends/construction are read-only; declared source area, pairs and screen layers are separate. Preview exposes all modeled mismatches/unknowns; acknowledgement keeps unknowns Unverified. Unassign preserves requirements, while Clear part selection and requirements permits later regrouping. Existing sources are read-only, and pinned cables require Make local.
 
+Exact unfinished fields survive webview reload within the running host and revalidate automatically. Native lifecycle/chooser guards protect the retained review; text stays enabled during composition while structural/action controls are suppressed. User changes enter one normal command batch with exact undo and offline v30 storage. See the [cable review contract](manufacturer-parts.md#desktop-cable-part-review). Reusable instantiation/adoption is available headlessly, with captured desktop review for bundled revisions below; catalogue distribution, purchasing lengths and desktop BOM file export remain extensions.
 
-### Contextual Split/Merge and paper presets
+## Subsystem revision review
 
-Select a cell or vertically aligned contiguous stack, then choose **Split**; only row/column counts are required. All selected cells split in one undo step. **Merge** is available only for a rectangular cell selection; the top-left identity survives. Content handling appears only when more than one selected cell contains captions or text. The final Apply confirms the merge. No table/cell identifiers or survivor selectors are needed. Ribbon and palette eligibility comes from Rust and dispatch checks the same captured target.
+Edit → **Review subsystem revision…** (also command search/remappable action) compares one real pinned occurrence with an explicitly chosen bundled revision from its lineage. Review source electrical/part changes, real maps, compatibility and wire-number effects before Apply. Local variants remain read-only. Interface conflicts show their source differences and block Apply until resolved outside the review. Exact undo/save/reopen and retained submitted choices through live webview reload are supported. No catalogue import/publication/placement, automatic latest revision, local merge or multi-occurrence desktop adoption is supplied. See the [adoption contract](manufacturer-parts.md#desktop-subsystem-adoption).
 
-Paper properties show **Paper family**, **Paper size**, **Orientation** and **General margin**. Presets cover ISO A0–A5 and US Letter/Legal/Tabloid/ANSI C–E. **Advanced paper settings** retains exact custom dimensions, individual margins, content bounds and fit behavior. Preset/orientation edits never scale cells or artwork; invalid fits remain editable. Custom values survive save/reopen. These are dimension presets, not verified standard margin profiles. See [decision 0047](decisions/0047-contextual-table-actions-and-paper-presets.md).
+## Drawing Arrange pins
 
+Use the chevron at the right of the ribbon tabs or **View → Toggle command ribbon** to switch between full commands and tabs only. Selecting a tab opens its commands. With keyboard focus on a tab, use the arrows to browse and Enter to expand. This layout preference follows the desktop across editors and reloads. **Preferences → Layout** previews the setting, and **Reset workspace layout** restores the expanded ribbon.
 
-### Click placement and shared previews
+Drawing → **Arrange ▾** opens the complete Move/Rotate/Mirror/Align/Distribute list. Pin/unpin controls work independently of the selected objects and keep the dropdown open. Arrow buttons order pins; Reset Arrange pins restores Move, Rotate and Mirror. The group keeps its existing width, showing up to four pins; further saved pins remain in the dropdown. View → **Customize drawing ribbon…** and command search open the same controls.
 
-Template **Line**, **Rectangle** and **Ellipse** tools accept a start click and a finish click, with a visible anchor and hovering preview. Press-drag-release placement still works. Escape cancels; the final point controls the result even while an older preview is loading. Invalid final geometry creates no object. Whole-artwork movement uses dragging; text creation now follows the inline workflow below.
+**Electrical** groups working device placement, wiring/endpoints, junctions/bridges, cables/cores, hierarchy and device/cable part mapping. Devices ▾ also contains connection labels; Wiring ▾ contains routing, path editing and numbering. **Review** groups diagnostics/connections, six existing CSV formats and explicit symbol/template/bundled-subsystem revision reviews. Each group supports saved pins, ordering and independent reset through its footer dropdown. Cables opens the existing core/spare/construction review. Device inventory CSV remains distinct from future manufacturer BOM export. The last sheet ribbon choice returns after visiting a template or symbol editor. See [ADR 0116](decisions/0116-electrical-and-review-ribbons.md).
 
-Template gestures and schematic annotations now share preview scheduling. A schematic text finish click or Ctrl/Cmd+Enter waits for the latest text/position preview; invalid final values remain editable. Tool cancellation suppresses delayed replies from the old frontend session. Each successful placement remains one undo operation. Inline template text creation is described below; shared appearance controls remain planned. See [decision 0048](decisions/0048-shared-preview-queue-and-click-placement.md).
+Pins are local workspace preferences, outside project history and file storage. Reload restores them. Unknown saved references are retained with a notice; malformed/future saved settings stay unchanged until explicit reset. Storage failures keep session choices and explain that they could not be saved. Opening a command menu or changing pins preserves pending fields; an actual command keeps its normal validation/completion policy. See [ADR 0115](decisions/0115-drawing-arrange-ribbon-pins.md).
 
+View → **Drafting layout** opens the explorer and collapses Properties; **Inspecting layout** opens both panes. Both are available through command search. Header/rail toggles and explicit Properties navigation also remember their resulting pane choice across reloads, shared by drawing/template/symbol editors. Selection alone does not change the layout. View → **Reset workspace layout** restores Inspecting and replaces invalid saved preferences. The View menu reports retained unsupported preferences or session-only storage failures. Sheet field drafts survive layout changes; pending definition fields and composition retain their guards. See [ADR 0117](decisions/0117-remembered-workspace-layouts.md).
 
-### Inline template text creation
+Library now shows its working symbol and drawing-template tools, with a pointer to Electrical → Parts for project mapping. Planned catalogue placeholders have been removed from this ribbon; broader catalogue and publication flows remain pending.
 
-Choose **Draw template text**, then click the starting point. A canvas-local editor opens with one multiline **Text and variables** field. Use **Insert variable** or right-click the field to choose a grouped variable and insert it at the caret. **Place text** or Ctrl/Cmd+Enter creates the complete object once; Enter inserts newlines, and Escape/**Cancel text** leaves no object or undo entry. Invalid text remains editable. The existing IME protections apply.
+Command search accepts names, action IDs, descriptions, registry keywords and ribbon/menu locations. Multiple words may match across those fields; exact names/IDs rank first. Each result shows its description, shortcut, location and unavailable reason. Down/Up browse available results; Enter runs the first result only when available. Escape dismisses search, and typing/composition keeps normal input ownership. Filtering preserves the original captured targets and revision. See [ADR 0118](decisions/0118-command-discovery.md).
 
-Click placement establishes the text anchor. The floating editor stays inside the canvas at smaller window sizes. Text appearance and anchor remain available in the contextual inspector after placement. Free text grows with its contents, font and explicit line breaks; it does not wrap or clip to a stored box. Its selectable area includes blank lines. Table-cell clipping remains unchanged. Library previews show placeholders; sheet values resolve only in their project context. See [decision 0049](decisions/0049-inline-template-text-placement.md).
+The duplicate File ribbon has been removed. Use the **File menu** for New/Open/Save, project properties, new sheets and company/contact profiles; Quick access retains Open/Save/Undo/Redo. **Search commands** is visible at the right of the application header with its effective shortcut, replacing the permanent scroll instructions. Drawing defaults/sheets remain in Drawing More/Edit; cables and reports remain in Electrical/Review. See [ADR 0119](decisions/0119-file-menu-and-search-access.md).
 
+View → **Preferences…** (also in command search) now previews System/Light/Dark and Compact/Comfortable through visible radio rows. Cancel/Escape restores the applied appearance; Apply saves and keeps the dialog open; OK applies and closes. Appearance is now one page in the searchable Preferences window. Layout previews Drafting/Inspecting/custom pane visibility through the shared shell; Measurement units stages mm/in/µm until Apply and rejects invalid unfinished lengths before other owners advance. Reset affects only the selected page and is staged until Apply/OK. Preferences stay outside project history and drawing colours. Invalid saved data is retained until explicit reset/apply; failed writes keep session choices and explain the failure. Other windows receive committed appearance through storage events without replacing an open local preview. The existing grid dialog uses the same compact styling and native **Dots / Lines** choice row, with its exact spacing/validation and independent visibility/snapping checkboxes. See [ADR 0120](decisions/0120-appearance-foundations-and-segmented-choices.md).
 
-### Template paths
+The first compact-workbench presentation rollout uses distinct drawing primitive/picture icons, 20 px ribbon glyphs and readable 11 px captions while retaining the 96 px ribbon and saved pin positions. Electrical and page explorers use semantic SVG icons, consistent hierarchy alignment and 28/32 px Compact/Comfortable rows. Imported long names retain ellipsis and full hover titles; object selection and sheet navigation retain separate identities. Template and symbol definition trees now share compact icon/label rows and visible selection. Full literal names remain available in titles. Catalogue categories, definitions and revisions use the same row-height tokens; deep paths scroll inside the sidebar and revision rows reserve readable recommendation text.
 
-Choose **Path** in the Template ribbon (also **Draw template path** in command search). Click each vertex, use **Backspace** to revise, then **Enter** to create the whole path in one undo step. The hovering segment is only a guide. Click the initial point again to close an outline. **Escape** cancels without changing the template or redo history; invalid geometry stays in the draft for correction.
+Shared pane headers retain their 35 px track with readable titles and SVG collapse controls. Main menus and project/symbol context menus show semantic icons and effective shortcuts. Main menus scroll within small windows: Down/Up browse enabled entries, Home/End reach their ends, Left/Right switch menus, and Escape closes and returns focus. Outside pointer/focus departure also dismisses menus. These local navigation keys preserve pending text and document history; native buttons and the existing action dispatcher run commands. See [ADR 0123](decisions/0123-shared-headers-and-bounded-menus.md).
 
-Paths keep their ordered vertices through numeric properties, whole-object movement, undo/redo and library save/reopen. The limit is 4096 vertices. These are graphical paper-space paths; schematic snapping, orthogonal constraints and electrical connections are not implied. See [decision 0050](decisions/0050-template-multi-point-paths.md).
+Preferences categories support Up/Down and Home/End; Primary+F focuses search and Enter reveals a matching field. Escape clears a nonempty search before cancelling. Apply advances changed owners only; Cancel restores the latest applied appearance/layout, including newer cross-window commits. Existing immediate pane and unit controls retain their behavior. Units reload from the saved key; live unit changes across already-open windows remain separate from appearance/layout synchronization. See [ADR 0124](decisions/0124-navigable-workspace-preferences.md).
 
+Open/Save as now show waiting/cancelled status, and native project/CSV pickers are parented to the workspace window. Main menus retain pointer targets through an empty native focus transition; outside focus arrival, outside pointer presses and Escape still dismiss them. Restart the desktop host after rebuilding native changes.
 
-### Shared appearance choices
+Ten engineering review dialogs now share a compact header, scrollable evidence area, visible validation band and fixed Cancel/Preview/Apply footer. Mapping/comparison dialogs keep extra width for complete evidence; unchanged proposal/approval guards still control Apply. Project properties, company/contact profiles, drawing defaults and sheets/paper now use the same framing while retaining native form ownership, exact units and their existing draft/review guards. Profile library and sheet management actions sit beside their selectors; preview/apply/close stay in the footer. Symbol placement, Save as new symbol and symbol/template revision adoption also share the frame, including complete comparison/mapping evidence and native Enter-to-pointer placement. Preview captions retain readable paper ink in dark mode. Remaining specialised catalogue and creation dialogs are separate migrations. See [ADR 0127](decisions/0127-symbol-and-template-review-presentation.md). See [ADR 0125](decisions/0125-native-menu-reliability-and-review-dialogs.md) and [ADR 0126](decisions/0126-shared-form-dialog-presentation.md).
 
-Template artwork properties, schematic drawing properties and Drawing defaults share generic font-family choices and native visual colour pickers. Click the colour swatch to choose visually; the exact field below remains available for #rrggbb colours. Custom font requests are also retained. **Custom** retains the existing value; it does not reset inheritance. Font requests support multiple lines. Font availability and metrics depend on the host system.
+After an embedded debug build, `npm run test:native-dialog` runs the isolated Tauri/WKWebView lifecycle smoke with temporary project/configuration files and scripted chooser outcomes. It exercises repeated cancellation, failure, successful open and Preferences activation. It does not operate the actual Finder panel; normal app sessions and release builds always use the OS chooser.
 
-Template choices use contextual completion, schematic choices apply through the existing property command, and defaults wait for **Apply defaults**. Mixed schematic properties retain their applicable-subset behavior; undo restores inherited versus explicit values. Moving from a template's exact field to its preset selector keeps the field editable without an early blur commit. See [decision 0051](decisions/0051-shared-appearance-controls.md).
+The ribbon, project browser and inspector now use floating-style inset cards with rounded corners, themed shadows and shared gaps. Sheet, template and symbol editors retain the same shell and collapse controls. These are anchored surfaces; freely movable panels remain future work. See [ADR 0128](decisions/0128-floating-workbench-surfaces.md).
 
-Template cell Merge defaults to the first (top-left, reading-order) cell’s caption and contents, including an empty first cell. Combining all contents remains an explicit choice when other cells contain data. Selection drag direction does not change the survivor; Undo restores all original cells and contents.
 
+## Interface palettes
 
-### Collapsible explorer and properties panes
-
-Use the arrow in either pane header to collapse it; use the labelled **Explorer** or **Properties** edge tab to reopen it. View → **Toggle explorer pane** / **Toggle properties pane** and the command palette use the same actions. The two panes collapse independently, freeing space for the drawing. Buttons work with keyboard focus and Enter/Space.
-
-Visibility is shared across project and template views for the current app session. Collapsing preserves mounted controls, selection, scroll and uncommitted schematic fields; it does not edit files or history. Explicit Properties and explorer-mode commands reveal their panes. Finish/cancel active tools and apply/revert pending template fields before toggling. Restart persistence, dragging pane widths and docking are not included. See [decision 0052](decisions/0052-collapsible-workspace-panes.md).
-
-Colour pickers stage native `input` events and send accepted `change` values through the existing property workflow. Mixed or invalid exact values show a labelled unset swatch without assigning a fallback colour to the document. Template picker controls retain native keyboard/focus ownership; default colours remain staged until Apply defaults. Native chooser appearance varies by webview/OS. Browser tests cover DOM event integration, not automation of the OS chooser.
-
-
-### Inline text variables
-
-Template cell contents, free text properties and new canvas text share one **Text and variables** editor. Write ordinary multiline text, put the cursor where the variable belongs, then use **Insert variable** or right-click the field. Expand a category and choose its field; it appears inline as `{{project.title}}`. A selected text range is replaced. Escape/Cancel closes only the picker and restores your selection.
-
-The textarea retains local text undo/redo; field completion and drawing placement keep their existing commit rules. Templates still save typed variables separately from literal text. To display literal `{{` characters use `\{{`; literal backslashes display escaped as `\\`. An unknown complete variable is rejected until corrected or escaped. See [decision 0053](decisions/0053-inline-template-variable-editing.md).
-
-### Table fonts and measurement units
-
-Select one cell to use separate compact **Caption formatting** and **Content formatting** palettes. Drag a cell range or choose **Table N · select all cells** in the explorer for one shared **Text formatting** palette. Font, height, bold/italic, colour and alignment inherit template defaults unless overridden. **Default…** lets you choose which property should use its default; **All formatting** restores defaults for every formatting property. Font style and alignment dropdowns also offer **Default**, including for mixed selections. Multi-cell selections show **Mixed** values across captions and contents. Each changed property applies to both text types throughout the selection; other properties remain intact. Text editing is shown only for a single cell. Template paper properties contain the corresponding defaults.
-
-Dimensions now default to **mm**. Choose **Measurement units** in template paper properties or Drawing defaults for decimal inches or µm. This user preference saves immediately, even if you cancel project-default edits. Explicit entries such as `0.125 in` or `2.5 mm` are accepted. Values finer than 0.001 mm are rejected; unchanged rounded inch displays retain their exact original geometry. Fractional inches and mils are not yet supported.
-
-### Shared font controls
-
-Table caption/content, template text artwork, schematic text properties and drawing-default fonts use the same `FontPalette` and font-family list. The UI-only `FontProperties` contract exposes supported fields; each editor supplies its own adapter and retains validation, commit timing and undo ownership. Table text exposes its richer style/alignment fields; artwork and schematic fonts expose only supported fields. Custom and multiline family values remain editable. Default is available only for properties with a parent/default source. Drawing-wide colour and stroke retain their separate applicability to non-text objects.
-
-Schematic font/height changes use a strict `edit_appearance` bridge request: string values assign explicit overrides and null removes overrides. A revision-guarded application batch preserves exact property state through undo and rejects invalid batches atomically. No persistence schema change is required.
-
-### Table layout and contextual columns
-
-**Template → Tables → Layout** sets a row count and a separate column count for every row, keeping the table's outer size and position. The row selector offers 1–64 rows (and retains larger imported counts). Existing cells keep their content and formatting by row/column position; added cells are blank. Reducing counts asks you to acknowledge removal of surplus cells and their contents. Changed rows use equal column widths; changing row count uses equal heights. Spanning cells become ordinary row cells when counts change. Unchanged counts preserve the exact existing layout. Apply is one undo step; Cancel preserves history.
-
-The selected-cell **+ column** control now fits the inserted column within the existing width, so wide/repeated insertions do not fail simply because the table is near a margin. It inserts across the table using existing span rules. **+ row** still grows upward with its bottom edge fixed. Pointer resizing remains available, and **Resize title-block table** in command search retains exact numeric bounds. This supersedes the earlier ribbon Resize/growing contextual-column description. See [decision 0057](decisions/0057-row-specific-table-layout.md).
-
-
-## Portable pictures
-
-Drawing → Picture opens the shared browsing/placement dialog for a schematic.
-Template → Picture inserts artwork, or fills the selected single table cell.
-Choose a PNG, JPEG or supported static SVG, review its dimensions and fit, then Apply. The properties
-panel offers the same Browse and fit controls; free placements also expose exact
-position and dimensions in the selected display units. Drag existing artwork or
-schematic pictures to move them. Cell pictures follow the cell when resized;
-picture cells replace caption/content text. Use **Use text instead** to return to text; undo restores the previous content. Remove picture and undo
-use the owning editor's history.
-
-A copy of the original image is embedded in the saved project or template revision.
-Moving/deleting the source file does not affect the drawing; published templates
-and bundled project copies carry their own bytes. Repeated images share one asset
-entry per owning body. Supported fits are whole-image, fill-and-crop, and stretch.
-First import sets an aspect-preserving initial size; replacing an image keeps its
-placement box. Limits are 4 MiB/4,194,304 pixels per image, and 64 distinct assets/
-16 MiB compressed per drawing document or template variant. Existing older mixed text/picture cells remain unchanged until **Keep picture only** or **Use text instead** is chosen. SVG remains vector content; scripts, animation, foreign/embedded content and external resources are rejected. Clipboard/drop, rotation, opacity and locking remain follow-ups. Browser checks exercise
-real Rust state and reopening without the source; they do not establish native
-file-picker or rendering parity on Windows/Linux.
-
-
-Text cells now have a **Cell text layout** section for caption position, separator,
-horizontal justification (left/centre/right) and vertical justification
-(top/middle/bottom). Choose **Above content** or **Inline with content**. Inline
-flow retains both font styles; separators such as `: ` and ` - ` are used exactly
-as entered. Empty separators are allowed; **Default separator** restores the
-template/factory value. Default choices inherit per property. Range/table selection
-applies changes to text cells; template paper properties expose the corresponding
-defaults. Picture cells omit these controls. Changes use existing contextual
-completion and exact undo/redo. Saved templates and resolved project sheets carry
-the layout. No automatic wrapping or font shrinking is performed.
-
-
-Cell inspectors group their applicable properties into collapsible **Text**,
-**Layout** and **Style** sections. Picture cells show **Picture** controls instead;
-text cells use the ribbon's **Picture** action when converting to an image. Sections
-start expanded and retain their open/closed state through edits and cell selection
-within the template editor. The text editors use compact initial heights with
-scrolling for longer values. Inspector scroll position survives edits to the same
-selection, while selection changes start at the top. Group expansion is workspace
-state and creates no document/history change. Template text defaults use the same
-Layout/Style grouping.
-
-Static explanatory guidance in property controls and related dialogs is supplied through native hover tips, with accessible control descriptions. Labels, read-only values, selected-object counts, validation messages and content-loss acknowledgements stay visible. Shared text/variable, picture, formatting and table controls use the same help attachment convention.
+View → Preferences → Appearance offers Verdant, Harbour, Kiln, Cobalt, Tangerine, Teal and Tomato palettes, each
+with Light/Dark/System mode and independent density. Cobalt, Tangerine, Teal and Tomato pair saturated highlights with neutral grey
+panels and structural surfaces. Selected controls use the paired selection ink;
+in dark mode this is dark text and icons against the vivid fill. Palette changes preview
+live; Apply keeps the dialog open, OK applies/closes, and Cancel restores the
+latest applied choice. Reset appearance remains staged until applied. Sheet,
+template and symbol pills use distinct blue, violet and amber identification
+cues. Document ink and paper keep their authored colours. See the
+[theme guide](interface-themes.md) for extension and compatibility details.
+
+
+## Canvas workspace and tool panels
+
+The canvas extends behind the ribbon, side panels and bottom editor pills.
+Collapse a pane to reveal more drawing space; Fit places the sheet or definition
+inside the currently unobscured area. Exposed gaps now belong to the canvas.
+
+Drawing → Text opens a floating **Place text** panel with focused multiline
+content, X/Y and Apply/Cancel. Enter adds a line; Ctrl/Cmd+Enter applies. The
+panel is non-modal, so pointer placement remains available outside it. Existing
+move/arrange/path/wire controls use the same floating presentation. The idle
+movement strip is gone. Template inline text remains close to its chosen anchor
+and is bounded between the overlays. Panels remain anchored; free dragging and
+detached tool windows are not implemented. See
+[ADR 0130](decisions/0130-full-canvas-and-floating-tool-panels.md).
+
+
+## Electrical explorer actions
+
+In Electrical explorer, right-click an object or focus it and press Shift+F10
+(or the Context Menu key). The popup selects that object alone and offers its
+applicable existing actions: Properties; device part mapping/connection labels;
+cable cores/parts; conductor endpoints/numbering; route or symbol editing.
+Unavailable entries retain their tooltip reasons. Up/Down and Home/End navigate;
+Escape dismisses and returns focus to the row. Existing captured reviews retain
+all preview/apply/undo rules. Finish or revert unfinished property fields before
+opening the popup. Canvas equivalents and mixed-selection menus remain later
+work in the [workflow tasklist](ui-integration-plan.md#integrated-workflow-tasklist--2026-11-21).
+
+
+## Linked object navigation
+
+Right-click a sheet drawing object for its applicable registered actions,
+including drawing-only Move/Rotate/Mirror/Delete and electrical reviews where
+supported. A symbol's Remove representation preserves the real equipment.
+Shift+F10 or the Context Menu key opens the same menu for one selected canvas
+object. Escape returns to the originating canvas or explorer row.
+
+**Find in explorer** opens Electrical mode, reveals the exact object through
+collapsed ancestors and focuses its row without panning the drawing. **Locate
+on drawing** opens and centres an exact drawing representation on its attached
+sheet. Both commands are also in View and command search. Locate uses a captured
+matching sheet or a unique attached sheet for exact drawing targets. Otherwise,
+it offers a sheet choice. Devices, terminals, conductors and cables open a compact
+list of their actual attached appearances, labelled by sheet, view and object type.
+Full identities are in tooltips and accessible names. Arrow keys browse; activation
+opens and centres the chosen representation. Current-view rows preview without
+panning; other-view rows wait for a choice. Escape/Cancel preserves the source
+selection and camera and returns focus to its explorer row. Changed sources,
+revisions and pending edits cannot silently retarget the choice. Objects without
+an attached representation explain why Locate is unavailable. Mixed-selection
+context actions remain later work. See [ADR 0134](decisions/0134-physical-object-drawing-destinations.md).
+
+
+Hover an electrical explorer object to highlight its actual representations in
+this drawing view, or hover a representation to highlight its related source
+rows. This temporary emphasis leaves selection and the camera alone and clears
+when leaving, moving the camera or starting another interaction.
+
+For overlapping objects, right-click the overlap and choose **Select other…**.
+For keyboard use, select one visible drawing object and focus the canvas for
+Shift+F10 / Context Menu, or use View/command search. View/search prefer that selected object; without
+one they use a fresh canvas pointer location. The compact list shows names and
+kinds; hover or focus a row to preview that exact object. Arrow keys navigate,
+activation selects one object and Escape/Cancel keeps the current selection.
+Full IDs are available through tooltips and accessible names.
+
+Keyboard picking finds a verified visible sample on the selected object's actual
+rendering, preferring a point with more overlaps. It does not pan or claim to find
+every crossing along a large path. Bring an offscreen/covered object into view,
+or use the pointer for another specific part. Old cursor locations expire when
+the document, sheet, view, camera or canvas viewport changes. Changing the selected
+keyboard anchor invalidates the picker too. Pending fields and active tools must
+be finished first. See [ADR 0135](decisions/0135-keyboard-overlap-starting-points.md).
+
+
+In Select other, **Add to selection (N)** keeps the group captured before the
+object menu opened and adds the chosen candidate. Shift-click or Shift+Enter
+also adds. Choosing an already selected object keeps it selected; ordinary
+activation replaces the selection. The picker validates the captured context
+against the core before accepting it and leaves unfinished fields alone.
+
+Right-click a selected member to keep a group selected. Canvas group menus offer
+whole-group Properties, applicable layout operations and drawing-only deletion;
+electrical explorer groups offer Properties. Unsupported commands explain why,
+and single-object electrical reviews are omitted for groups. Shift+F10 / Context
+Menu on the canvas also opens group actions. For group overlap picking, point at
+the intended overlap first; no member is guessed as the keyboard anchor. Clicking
+outside the group retains ordinary single-object menu preselection. Add in the
+picker restores the original group plus your choice; Cancel keeps that menu
+preselection. See [ADR 0136](decisions/0136-additive-picking-and-selection-menus.md).
+
+
+Text and symbol placement panels now show the content/position stage, next-step
+instructions and preview errors beside the retained fields. Apply and Cancel stay
+in a footer outside the scrolling content, so enlarging the text field does not
+hide the actions. Exact position can be collapsed; it starts expanded and keeps
+the current tool owner's disclosure state. Apply explains whether validation or
+placement is still in progress. Preview errors retain input, and the stage does
+not repeat on every pointer movement. Existing newline, Ctrl/Cmd+Enter, numeric
+Enter, Escape, snapping and closed-token behavior remain. Later guidance
+slices are described below. See [ADR 0137](decisions/0137-text-and-symbol-tool-guidance.md).
+
+
+Path drawing now shows accepted-point stages and keeps Add, Back, Finish and Cancel
+outside the scrolling controls. Exact position can be collapsed with native
+Enter/Space; Tab moves through its controls and Escape still cancels the tool.
+Coordinate Enter adds a vertex, canvas Enter finishes the accepted path and
+Backspace removes the last accepted point. Invalid preview input stays in place
+with a local error until corrected or cancelled.
+
+Line and rectangle drawing now show a start/finish panel with Cancel. Click the
+start and finish points, or drag and release, as before; there is no extra Finish
+confirmation. A cancelled/replaced shape cannot receive an old queued endpoint
+or be cleared by its predecessor's delayed reply. Movement/layout guidance is
+delivered below, followed by wire/route guidance. See [ADR 0138](decisions/0138-path-and-shape-tool-guidance.md).
+
+
+Move, Rotate, Mirror, Align origins and Distribute origins now use the same shared
+on-canvas guidance and fixed Apply/Cancel footer. Move shows reference and exact
+absolute destination; rotation/mirror keep an explicit pivot. Alignment exposes
+one exact coordinate and distribution explains its retained outermost origins
+without showing irrelevant coordinates. An unchanged layout offers Apply to close
+without a document edit. Preview errors stay in the panel and retain exact input;
+composition/repeated Enter/Escape are protected. Exact coordinate disclosures start
+expanded and remain native controls. Ordinary drags hide these controls; explicit Move precisely/M retains them. Drag release still drains the final movement
+preview, with the existing closed-token commit and exact undo. Wire/route guidance
+is delivered below; panel repositioning remains later work. See
+[ADR 0139](decisions/0139-movement-and-layout-tool-guidance.md).
+
+
+Wire uses a compact on-canvas toolbar for direct floating drafting, with explicit existing/new
+connection choice when real pins already have matching conductors. Flip bend, Back, Finish and Cancel
+stay outside the scrolling body. W first asks for a real conductor and selects its
+existing route without an edit when present. Missing choice explains the disabled
+Finish rather than creating another conductor automatically. Unambiguous valid
+pin clicks still finish as before; no extra confirmation is introduced.
+
+Edit wire path now has local errors, a fixed Collapse section/Apply/Cancel footer and native Exact
+geometry disclosure. Segment fields show their perpendicular X or Y coordinate;
+interior vertices show both X/Y while attached pins stay fixed. Numeric composition
+and repeated keys are protected. Choosing a different segment/vertex waits for its
+acknowledgement before Apply becomes available. Valid previews clear corrected
+status-bar errors without repeating messages for every pointer update. Dragging hides the numeric panel and retains final
+preview draining and exact undo. Cancellation/replacement cannot receive old error,
+initialization or commit callbacks. Panel repositioning and physical native
+interaction remain separate. See
+[ADR 0140](decisions/0140-wire-and-route-tool-guidance.md).
+
+
+Command search now includes **Commands / Design objects** modes. Design objects
+searches the current project's devices/designations, exact wire numbers, cables
+and sheets, grouped with hierarchy/document context and stable identities. Physical
+results **Reveal in Electrical explorer** without changing selection/camera; select
+or use the focused row's existing context menu for inspection/drawing navigation.
+Sheet results open their exact captured destination, including previously closed
+sheets. Browsing and cancelling never edit the project. Pending fields and changed
+project/context disable navigation with an explanation; return to a drawing sheet
+before navigating from a definition editor. More than 100 matches asks for a refined
+query. Exact IDs remain in tooltips/accessibility labels.
+
+Commands remains the default on reopening. An empty command query promotes up to
+eight **Recently chosen · this session** commands with their current availability
+and shortcuts. These IDs are transient presentation rather than saved project data
+or successful-edit history. See
+[ADR 0141](decisions/0141-current-project-design-search.md).
+
+Physical connection tracing (UI4.1a) is available in Reports, command search,
+Review → Inspect's dropdown and single-terminal/wire/anchor/route context menus.
+The shared report panel follows actual attachments, lists every attached sheet
+appearance and permits inspection of unplaced members. It excludes bridges,
+internal links and screen bonds. **Reports → Trace continuity** follows those
+declared relations in a separate mode, showing physical objects and explicit
+relationship participants independently. Screen coverage does not join cores.
+Edits invalidate links. Refresh trace retains the original physical seed;
+unfinished properties must be finished or reverted before navigation.
+See [ADR 0142](decisions/0142-physical-connection-tracing.md).
+
+Continuity tracing also appears in Review Inspect, command search and single
+wire/terminal context menus. Relationship links inspect actual terminals/cables
+and locate terminal anchors; no relation artwork is inferred. Refresh retains the
+original seed and physical/continuity mode. See
+[ADR 0143](decisions/0143-declared-continuity-tracing.md).
+
+Schematic text/symbol placement provides **Place another** in the floating tool;
+the symbol chooser also supports it for exact placement. It places the current
+preview then prepares a fresh one. Apply remains one-shot, and Escape drops only
+the next preview. Connection labels provide the same choice for new labels only,
+retaining explicit equipment/profile/maps and requiring another Preview. See
+[ADR 0144](decisions/0144-explicit-repeated-sheet-placement.md).
+
+The bottom editor strip now provides **Back through hierarchy** and a compact
+trail of actual visited sheets after following detail, continuation or core links.
+Choose an earlier breadcrumb to return through those visits. Closed sheet tabs
+reopen explicitly. This is a session history, not inferred subsystem parentage;
+manual sheet switching does not invent a return path.
+
+**Views** beside the editor pills, **View → Named views…**, or command search opens
+personal saved cameras. Name and save the current camera, restore a saved view,
+rename it or delete it. Sheets, template variants and symbol definitions each have
+their own views. Views persist on this device for the same project/file; Save as
+uses a separate scope and untitled projects keep session scopes. Changing paper,
+view mapping or scale retains incompatible entries as **layout changed** until
+the original layout returns or the entry is explicitly replaced. Pending fields,
+tools and composition protect navigation. Unsupported preferences are preserved
+until explicit reset. No camera operation edits the document or its history. See
+[ADR 0145](decisions/0145-visited-hierarchy-trails-and-named-camera-views.md).
+
+Inspector fields now label **Drawing representation**, **Electrical object** or
+**Electrical occurrence parameter** scope. A selected reusable subsystem root
+shows its pinned source or historical local ancestry; a symbol representation
+shows its immutable symbol revision and real device identity. Pinned restrictions
+identify the owning occurrence and exact source. Definition editors explain draft
+scope, and Drawing defaults distinguishes inherited existing appearance from
+creation presets for new objects.
+
+Select one pinned subsystem root in Electrical explorer, then use **Make local** in its inspector, context menu, Edit menu or command search. The command unlocks only that captured occurrence immediately, retaining historical ancestry and all equipment, terminal, wiring and drawing identities. **Forget ancestry** separately removes provenance while retaining the bundled source. Both edits support exact Undo without another confirmation. Pending fields, stale revisions and invalid selections still reject. Neither publishes nor adopts a source revision. See ADRs 0146 and [0153](decisions/0153-direct-undoable-edits-and-explicit-precision.md).
+
+**Reports → Device bill of materials / Cable bill of materials**, command search
+and the Review ribbon now open actual-occurrence BOMs. Expand **Quantities by exact
+part revision** for manufacturer/order-code quantities. Occurrence rows retain
+generic unassigned equipment, declared-data status and expandable mapping/findings;
+cable rows retain empty assemblies and free-ended cores. Counts exclude drawing
+copies and unused reusable bodies. Cable quantities mean assemblies, not lengths.
+
+**Inspect** targets the captured real occurrence. Pending fields disable report
+navigation/exports; edits mark the report stale until **Refresh BOM**. Explicit
+device BOM, cable BOM and cable core mapping CSV actions use the existing guarded
+native chooser or browser download flow. Current-value exports reject changed or
+reopened reports, replaced clients and reused tokens. The older device-inventory
+CSV remains separate. No BOM action edits the project or part selection. See
+[ADR 0147](decisions/0147-actual-occurrence-bom-views-and-current-exports.md).
+
+## Floating wire drafting
+
+Drawing → **Wire** starts directly on the canvas with a compact toolbar. Click an empty position or a real terminal, click bends, then **Enter** or double-click to finish at a floating end. Clicking a real pin finishes its explicit connection. Both ends may be floating while laying out a design. **Backspace** removes accepted bends; **Escape** cancels the draft.
+
+Hover over a free endpoint and drag its grip to resume that same wire. Release places the first new bend; keep routing with ordinary clicks without holding the button. Finish or cancel with the same keys. Identity, physical values, cable membership, numbering and the original path are preserved; undo restores the exact prior wire. For a conductor represented in several views, attaching its free electrical end still uses **Review wire endpoints** so all views are resolved explicitly. Floating ends remain unresolved until connected or a future explicit no-connect directive is added. See [ADR 0151](decisions/0151-floating-wire-drafting-and-continuation.md).
+
+## Joining wires
+
+While drawing or continuing a wire, hover another floating end for a cyan merge target, or a wire section for a violet T-junction target. Available targets pulse; green still identifies real pins. Click the highlighted target to connect directly after validation. Undo reverses the entire connection; Escape cancels an unfinished route. Hover never connects. Two floating ends become one wire without a dot. A T branch creates one real junction dot; later connections reuse it.
+
+Red targets explain conflicts. Compatible end joins retain an allocated cable core and its mappings. Mid-span allocated-core taps need a cable/splice assembly policy; merging two allocated cores, conflicting wire numbers/physical fields, pinned changes and unreviewed other views are blocked. Whole-operation undo restores the exact prior wires and geometry. See ADR 0152.
+
+
+### Direct edits and explicit precision
+
+Object and wire-segment dragging no longer opens a transient coordinate panel. Release commits the latest valid preview; invalid release or Escape cancels. Right-click an object/selected group → **Move precisely…** opens the retained coordinate tool explicitly; M and existing Move commands also remain available. Delete on a selected wire section applies its validated cut directly. Table layout Apply includes surplus-cell removal without a checkbox. Ownership edits and clicked wire joins likewise need no additional confirmation. Exact undo, model validation and stale-context protection remain. Consequences are reported after successful edits. See [ADR 0153](decisions/0153-direct-undoable-edits-and-explicit-precision.md) for the remaining input forms and automatic-preview candidates.
+
+
+### Automatic comparison and one Apply
+
+Numbering, junction/splice creation, terminal bridges, cable grouping/spares/construction, device/cable part mapping, subsystem adoption and template adoption now compare automatically as fields change. There is no separate Preview button. Apply may be clicked during validation: fields lock, the current proposal drains, and only a valid latest token commits. Errors retain the form and raw input. Ctrl/Cmd+Enter in part/subsystem forms applies directly. Necessary mappings, transfer/route choices and acceptance of unverified declarations remain explicit. Valid retained drafts revalidate after reload; invalid drafts stay editable. Remove bridge and Collapse section execute directly as undoable commands. Symbol adoption already used automatic comparison. External publication/save/export/lifecycle choices retain their separate boundaries. See [ADR 0154](decisions/0154-automatic-form-previews-and-single-apply.md).
+
+### Cable type library
+
+Open **Library → Cables** or **Edit → Cable library…** to open a separate, modeless desktop window. Move it next to the drawing or onto another display to read schematic notes while entering a cable type. Its bounds are remembered independently of the symbol library. Create cable from type opens the project cable form in the drawing window. The browser harness uses the in-app catalogue. Browse categories on the left, sort the central list by name, core count, category or revision, and edit the selected cable in the right-hand inspector. Create nested user categories, tags, named custom properties, optional maker/part/datasheet descriptions and up to four embedded PNG/JPEG photos. Save publishes an immutable name/core-count body; Remove/Restore preserves history. Core count is initially 1–128. Search includes tags, category paths and custom labels/values. Revert releases unfinished input; failed/conflicting writes preserve it. Native storage is application configuration `cables.json`; browser tests use an isolated local file.
+
+**Create cable from type…** copies the selected revision's name/count into Cables and cores. Choose real overview endpoints and Apply to create a cable with actual free-ended spare conductors in one undoable edit. Library publication remains separate from project Undo. This handoff does not pin the project to the type or copy informational properties/photos into checked electrical/manufacturer fields. Use **Edit construction…** on the library type for hierarchical layers, groups and core properties. **Core cross-section** edits individual real project cores. See [cable library](cable-library.md) and [ADR 0155](decisions/0155-generic-cable-library-and-core-count-presets.md).

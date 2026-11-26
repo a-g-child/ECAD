@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 import { insertVariable } from './template-variable-helpers.mjs';
 /** Inline typed text stays transient until one closed creation commit. */
 import { test } from 'node:test';
@@ -18,7 +19,7 @@ export function registerTemplateInlineText({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
     };
     const start = async (x = 30, y = 40) => {
       await command('Draw template text');

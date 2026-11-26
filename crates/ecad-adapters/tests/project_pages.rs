@@ -5,6 +5,7 @@ use ecad_domain::*;
 use serde_json::{Value, json};
 fn sheet(n: u128, number: &str, kind: SheetKind) -> DrawingSheet {
     DrawingSheet {
+        entries: Default::default(),
         inherited_variant: None,
         id: SheetId::new(n).unwrap(),
         kind,
@@ -47,6 +48,7 @@ fn project_properties_are_one_exact_undo_and_defaults_do_not_restyle_existing_sh
         ..DrawingTemplateDefaults::default()
     };
     let parameters = ActionParameters::ProjectProperties {
+        imports: vec![],
         metadata: ProjectMetadata::new(
             [(MetadataField::CompanyName, "Portable\nCompany".into())].into(),
         ),

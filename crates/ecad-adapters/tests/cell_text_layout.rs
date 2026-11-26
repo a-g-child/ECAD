@@ -67,6 +67,7 @@ fn block_layout_resolves_per_property_roundtrips_and_restores_exact_defaults_and
     project
         .insert_sheet(
             DrawingSheet {
+                entries: Default::default(),
                 id: sheet,
                 kind: SheetKind::Cover,
                 template: Some(SheetTemplate::Saved(saved.reference())),

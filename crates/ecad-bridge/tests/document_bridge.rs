@@ -241,7 +241,7 @@ fn compound_font_edits_and_defaults_are_atomic_and_restore_exact_properties() {
     let before = snapshot(&bridge);
     for changes in [
         json!({"font_family":"Arial","text_height":"0"}),
-        json!({"drawing_colour":null}),
+        json!({"text_horizontal":"diagonal"}),
     ] {
         assert!(
             request(

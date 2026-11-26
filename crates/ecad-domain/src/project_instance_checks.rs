@@ -22,7 +22,17 @@ impl Project {
             InstanceLimits::default(),
         )?;
         let mismatch = || ModelError::from(ReuseError::InstanceMismatch(binding.root()));
-        if plan.binding.root() != binding.root()
+        if binding
+            .ids()
+            .devices
+            .values()
+            .any(|id| self.device_part_state(*id) != plan.parts.device_states.get(id))
+            || binding
+                .ids()
+                .cables
+                .values()
+                .any(|id| self.cable_part_state(*id) != plan.parts.cable_states.get(id))
+            || plan.binding.root() != binding.root()
             || plan
                 .subsystems
                 .iter()
@@ -34,6 +44,10 @@ impl Project {
                 .iter()
                 .any(|c| self.conductor(c.id()) != Some(c))
             || plan.cables.iter().any(|c| self.cable(c.id()) != Some(c))
+            || plan
+                .terminal_bridges
+                .iter()
+                .any(|b| self.terminal_bridge(b.id()) != Some(b))
         {
             return Err(mismatch());
         }
@@ -76,9 +90,28 @@ impl Project {
                 }
             }
         }
+        for bridge in self.terminal_bridges.values() {
+            if owned.contains(&OwnedObject::TerminalBridge(bridge.id())) {
+                continue;
+            }
+            for terminal in bridge.terminals() {
+                if owned.contains(&OwnedObject::Terminal(terminal))
+                    && !self.exposes_terminal(binding.root(), terminal)
+                {
+                    return Err(ReuseError::UnexposedInstanceTerminal(binding.root()).into());
+                }
+            }
+        }
         for cable in self.cables.values() {
             if owned.contains(&OwnedObject::Cable(cable.id())) {
                 continue;
+            }
+            for bond in cable.structure().bonds() {
+                if owned.contains(&OwnedObject::Terminal(bond.terminal()))
+                    && !self.exposes_terminal(binding.root(), bond.terminal())
+                {
+                    return Err(ReuseError::UnexposedInstanceTerminal(binding.root()).into());
+                }
             }
             for end in [End::A, End::B] {
                 let hidden = match cable.endpoint(end) {
@@ -154,6 +187,16 @@ impl Project {
                 && owner != Some(&root)
             {
                 return Err(ReuseError::ReadOnlyInstance(root).into());
+            }
+        }
+        for bond in cable.structure().bonds() {
+            if let Some(root) = self
+                .instance_owners
+                .get(&OwnedObject::Terminal(bond.terminal()))
+                && owner != Some(root)
+                && !self.exposes_terminal(*root, bond.terminal())
+            {
+                return Err(ReuseError::UnexposedInstanceTerminal(*root).into());
             }
         }
         for core in cable.conductors() {

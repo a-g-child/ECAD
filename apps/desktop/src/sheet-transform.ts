@@ -1,5 +1,5 @@
 /** Display-only inverse placement. Commands and numeric fields retain exact source micrometres. */
-import type { SheetRow } from './types';
+import type { SheetRow } from './bridge/types';
 export function sheetTransform(sheet: SheetRow) {
   const mm = (v: string) => Number(v) / 1000;
   const placed = !!sheet.view;

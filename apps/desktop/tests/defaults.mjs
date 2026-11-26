@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Real default inheritance, persistence, modal input ownership and saved history. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,10 +7,10 @@ import { resolve } from 'node:path';
 const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
 export function registerDefaultsTests({ page, button, until, bounds, root, project, pressAction }) {
   const dialog = (p) => p.getByRole('dialog', { name: 'Drawing defaults', exact: true });
-  const field = (p, name) => dialog(p).getByRole('textbox', { name, exact: true });
+  const field = (p, name) => dialog(p).getByLabel(name, { exact: true });
   const apply = (p) => dialog(p).getByRole('button', { name: 'Apply defaults', exact: true });
   async function open(p) {
-    await button(p, 'Drawing defaults and styles').click();
+    await clickCommand(p, 'Drawing defaults and styles');
     await dialog(p).waitFor();
   }
   async function ready(p) {
@@ -17,6 +18,8 @@ export function registerDefaultsTests({ page, button, until, bounds, root, proje
   }
   test('drawing defaults validate atomically, retain overrides and panes, and save with one-step history', async () => {
     const p = await page();
+    // Compare the host's canonical save order on both sides of the edit.
+    await pressAction(p, 'Save project', 'Project saved');
     const original = JSON.parse(await readFile(project(), 'utf8'));
     const before = await bounds(p);
     await open(p);

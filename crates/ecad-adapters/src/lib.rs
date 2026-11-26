@@ -1,9 +1,17 @@
 //! Replaceable project IO, separate from the editing model and session.
 //!
-//! The adapter saves a complete experimental v12 project in one JSON file.
+//! The adapter saves one complete project in an experimental JSON file, using
+//! the earliest compatible envelope.
 //! Domain structs are not serialized directly. See [`JsonFile`] for save guarantees
 //! and [`encode_project`] for deterministic text suitable for Git.
 
+mod conductor_physical_data;
+mod device_csv;
+mod device_kind_data;
+mod internal_link_csv;
+mod internal_link_data;
+pub use device_csv::{encode_current_device_inventory_csv, encode_device_inventory_csv};
+pub use internal_link_csv::{encode_current_internal_links_csv, encode_internal_links_csv};
 mod connection_csv;
 mod error;
 mod identities;
@@ -40,7 +48,11 @@ pub use library_file::LibraryFile;
 pub use library_json::{decode_library, encode_library};
 pub use versioned_file::FileVersion;
 
-pub use connection_csv::{ConnectionCsvKind, encode_connection_csv, encode_current_connection_csv};
+pub use connection_csv::{
+    ConnectionCsvKind, encode_connection_csv, encode_current_connection_csv,
+    encode_current_numbered_connection_csv, encode_current_physical_connection_csv,
+    encode_numbered_connection_csv, encode_physical_connection_csv,
+};
 
 pub use profile_file::{ProfileFile, ProfileFileError, ProfileSnapshot};
 
@@ -86,3 +98,58 @@ pub use picture_codec::{
 mod picture_data;
 
 mod drawing_picture_data;
+
+mod text_format_data;
+
+mod symbol_data;
+
+mod symbol_library_error;
+mod symbol_library_file;
+mod symbol_library_json;
+pub use symbol_library_error::SymbolLibraryFileError;
+pub use symbol_library_file::SymbolLibraryFile;
+pub use symbol_library_json::{decode_symbol_library, encode_symbol_library};
+
+mod csv_file;
+pub use csv_file::write_connection_csv;
+
+mod sheet_field_data;
+
+mod terminal_bridge_data;
+
+mod terminal_bridge_csv;
+pub use terminal_bridge_csv::{encode_current_terminal_bridges_csv, encode_terminal_bridges_csv};
+
+mod cable_structure_data;
+
+mod cable_structure_csv;
+pub use cable_structure_csv::{encode_cable_structure_csv, encode_current_cable_structure_csv};
+
+mod connection_label_data;
+mod hierarchy_data;
+mod manufacturer_part_data;
+
+mod connector_import;
+pub use connector_import::{
+    LegacyConnectorImport, LegacyContactAssignment, import_connector_document,
+};
+
+mod part_csv;
+pub use part_csv::{encode_current_device_bom_csv, encode_device_bom_csv};
+
+mod cable_part_data;
+
+mod cable_part_csv;
+pub use cable_part_csv::{
+    encode_cable_bom_csv, encode_cable_part_cores_csv, encode_current_cable_bom_csv,
+    encode_current_cable_part_cores_csv,
+};
+
+mod reusable_part_data;
+
+mod cable_library_error;
+mod cable_library_file;
+mod cable_library_json;
+pub use cable_library_error::CableLibraryFileError;
+pub use cable_library_file::CableLibraryFile;
+pub use cable_library_json::{decode_cable_library, encode_cable_library};

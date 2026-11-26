@@ -1,8 +1,62 @@
 //! Transient-tool transport orchestration, kept inside the document controller's privacy boundary.
 use super::*;
+use crate::path::SheetPrimitive;
 impl DesktopBridge {
     pub(super) fn tool(&mut self, request: Request) -> Result<Response, BridgeError> {
         match request {
+            Request::BeginSymbol {
+                mapping,
+                symbol,
+                context,
+                device,
+                designation,
+                position,
+            } => {
+                let context = self.context(context)?;
+                self.move_serial = self
+                    .move_serial
+                    .checked_add(1)
+                    .ok_or_else(|| BridgeError::new("symbol", "Tool identity exhausted"))?;
+                let body = self.placement_body(symbol.as_deref())?;
+                let tool = crate::symbol_pointer::SymbolPointer::begin(
+                    self.document.session(),
+                    context,
+                    crate::symbol_placement::PlacementValues {
+                        device,
+                        designation,
+                        position,
+                        symbol,
+                        mapping,
+                    },
+                    body,
+                    self.move_serial,
+                )?;
+                let response = tool.response();
+                self.symbol_pointer = Some(tool);
+                Ok(response)
+            }
+            Request::PreviewSymbol { session, placement } => self
+                .symbol_pointer
+                .as_mut()
+                .ok_or_else(|| BridgeError::new("symbol", "No active symbol placement"))?
+                .update(self.document.session(), &session, placement),
+            Request::CommitSymbol { token, input } => {
+                let (context, parameters, action) = self
+                    .symbol_pointer
+                    .as_mut()
+                    .ok_or_else(|| BridgeError::new("symbol", "No active symbol placement"))?
+                    .take(&token)?;
+                let result = self.invoke(ActionInvocation {
+                    input_id: input_id(&input)?,
+                    action,
+                    source: InvocationSource::Toolbar,
+                    repeat: false,
+                    context,
+                    parameters,
+                });
+                self.symbol_pointer = None;
+                result
+            }
             Request::BeginMove { context, reference } => {
                 let context = self.context(context)?;
                 let reference: Target = serde_json::from_value(reference)
@@ -14,6 +68,7 @@ impl DesktopBridge {
                 self.movement = None;
                 self.layout = None;
                 self.annotation = None;
+                self.symbol_pointer = None;
                 self.path_draft = None;
                 let scene = self.snapshot().snapshot.expect("snapshot").scene;
                 let movement = Movement::begin(
@@ -28,6 +83,7 @@ impl DesktopBridge {
                 Ok(reply)
             }
             Request::PreviewMove {
+                grid,
                 session,
                 x,
                 y,
@@ -49,6 +105,7 @@ impl DesktopBridge {
                     suppressed,
                     candidate,
                     tolerance_um,
+                    grid,
                 )
             }
             Request::CommitMove { token, input } => {
@@ -83,6 +140,7 @@ impl DesktopBridge {
                 self.movement = None;
                 self.layout = None;
                 self.annotation = None;
+                self.symbol_pointer = None;
                 self.path_draft = None;
                 let scene = self.snapshot().snapshot.expect("snapshot").scene;
                 let transform = LayoutTool::begin(
@@ -133,6 +191,7 @@ impl DesktopBridge {
                 self.movement = None;
                 self.layout = None;
                 self.annotation = None;
+                self.symbol_pointer = None;
                 self.path_draft = None;
                 let annotation =
                     Annotation::begin(self.document.session(), context, self.move_serial)?;
@@ -162,9 +221,10 @@ impl DesktopBridge {
                     parameters,
                 });
                 self.annotation = None;
+                self.symbol_pointer = None;
                 result
             }
-            Request::BeginPath { context } => {
+            Request::BeginPath { context, primitive } => {
                 let context = self.context(context)?;
                 self.move_serial = self
                     .move_serial
@@ -173,8 +233,24 @@ impl DesktopBridge {
                 self.movement = None;
                 self.layout = None;
                 self.annotation = None;
+                self.symbol_pointer = None;
                 self.path_draft = None;
-                let draft = PathDraft::begin(self.document.session(), context, self.move_serial)?;
+                let mut draft =
+                    PathDraft::begin(self.document.session(), context, self.move_serial)?;
+                draft.primitive = match primitive.as_deref() {
+                    None => None,
+                    Some("polygon") => Some(SheetPrimitive::Polygon(6)),
+                    Some("circle") => Some(SheetPrimitive::Circle),
+                    Some("ellipse") => Some(SheetPrimitive::Ellipse),
+                    Some("line") => Some(SheetPrimitive::Line),
+                    Some("rectangle") => Some(SheetPrimitive::Rectangle),
+                    _ => {
+                        return Err(BridgeError::new(
+                            "primitive",
+                            "Choose a supported sheet primitive",
+                        ));
+                    }
+                };
                 let reply = draft.response();
                 self.path_draft = Some(draft);
                 Ok(reply)

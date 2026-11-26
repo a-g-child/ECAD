@@ -1,19 +1,44 @@
+import { rememberShape, shapeRepeat } from './shared/controls/shape-repeat';
+import {
+  dimensionGridPoint,
+  editorGridPoint,
+  type EditorPointer,
+} from './shared/drawing/grid-pointer';
 /** One-shot pointer artwork tools; authoritative previews and closed commits stay in Rust. */
-import type { Context, Reply, TemplateGraphic, TemplateVariant } from './types';
-import { TemplatePreview } from './template-preview';
+import type { Context, Reply, TemplateGraphic, TemplateVariant } from './bridge/types';
+import { templateGridContext, TemplatePreview } from './template-preview';
 import { TemplatePathPlacement } from './template-path-placement';
 import { TemplateTextPlacement } from './template-text-placement';
 import { TemplateGesture } from './template-gesture';
-import { paperPoint } from './template-table-selection';
-type Point = { x: number; y: number };
-type Kind = 'text' | 'polyline' | 'line' | 'rectangle' | 'ellipse' | 'move';
+import { polygonSidesControl } from './shared/controls/primitive-dimensions';
+import { TwoPointTool } from './shared/tools/two-point-tool';
+import { reshapeTemplate, templateGrips } from './editors/template/template-vector-geometry';
+import type { Grip } from './shared/drawing/rectangle';
+import { vertexSelection } from './shared/drawing/vertex-selection';
+type Point = EditorPointer;
+type Kind = 'text' | 'polyline' | 'line' | 'rectangle' | 'ellipse' | 'circle' | 'polygon' | 'move';
 export class TemplateArtworkInteraction {
   private model: TemplateVariant | null = null;
 
   private tool: { kind: Kind; id: string; original: TemplateGraphic | null } | null = null;
-  private drag: { start: Point; pointer: number | null; screen: Point; second: boolean } | null =
-    null;
+  private drag: { start: Point; pointer: number | null } | null = null;
+  private grip: Grip | number | null = null;
+  paintGrips() {
+    const svg = this.preview.svg;
+    svg.querySelector('[data-template-grips]')?.remove();
+    const id = this.selection();
+    if (!id || (this.active && this.grip === null)) return;
+    const graphic = this.preview.graphic(id);
+    const handles = graphic && templateGrips(svg, graphic);
+    if (handles) {
+      handles.setAttribute('data-template-grips', id);
+      svg.append(handles);
+    }
+  }
   private ending = false;
+  private repeat: ReturnType<typeof shapeRepeat> | null = null;
+  private polygonSides = polygonSidesControl();
+  private shape: TwoPointTool<Point> | null = null;
   private path: TemplatePathPlacement | null = null;
   private textPlacement: TemplateTextPlacement | null = null;
   private gesture: TemplateGesture;
@@ -67,7 +92,7 @@ export class TemplateArtworkInteraction {
       'pointermove',
       (e) => {
         if (this.path && !this.ending) {
-          const p = paperPoint(svg, e);
+          const p = editorGridPoint(svg, e, templateGridContext);
           if (p) this.path.hover(p);
           return;
         }
@@ -77,7 +102,7 @@ export class TemplateArtworkInteraction {
           !this.textPlacement &&
           (this.drag.pointer === null || this.drag.pointer === e.pointerId)
         ) {
-          const p = paperPoint(svg, e);
+          const p = editorGridPoint(svg, e, templateGridContext);
           if (p) this.propose(p);
         }
       },
@@ -118,6 +143,58 @@ export class TemplateArtworkInteraction {
       this.preview.svg.focus();
       return;
     }
+    if (
+      kind === 'line' ||
+      kind === 'rectangle' ||
+      kind === 'circle' ||
+      kind === 'polygon' ||
+      kind === 'ellipse'
+    ) {
+      this.repeat = shapeRepeat('template', () => this.preview.svg.focus());
+      this.preview.svg.after(this.repeat.label);
+      this.shape = new TwoPointTool(this.preview.svg, {
+        polygonSides: kind === 'polygon' ? this.polygonSides : undefined,
+        dimensionShape: kind !== 'ellipse' ? kind : undefined,
+        dimensionPoint:
+          kind !== 'ellipse'
+            ? (p) => dimensionGridPoint(String(p.x), String(p.y), p.grid)
+            : undefined,
+        point: (event) => editorGridPoint(this.preview.svg, event, templateGridContext),
+        begin: () => this.paintAnchor(),
+        preview: (start, end, offsets) =>
+          this.gesture.propose({
+            start: [String(start.x), String(start.y)],
+            end: [String(end.x), String(end.y)],
+            ...(kind === 'polygon' ? { sides: Number(this.polygonSides.value) } : {}),
+            ...(offsets
+              ? {
+                  [kind === 'line' || kind === 'polygon' ? 'line_dimensions' : 'axis_offsets']:
+                    offsets,
+                }
+              : {}),
+            pointer_grid: [
+              ...(start.grid ? [{ field: 'start', capture: start.grid }] : []),
+              ...(end.grid ? [{ field: 'end', capture: end.grid }] : []),
+            ],
+          }),
+        finish: async () => {
+          if (!(await this.gesture.ready())) return false;
+          await this.finish(true);
+          return true;
+        },
+        cancel: () => void this.cancel(),
+        phase: () => {
+          this.preview.svg.dataset.artworkPhase = 'finish';
+          this.status(
+            kind === 'circle'
+              ? 'Click the rim or type radius · Tab for diameter · Enter places'
+              : kind === 'polygon'
+                ? 'Click the first vertex or type radius · Tab for angle · Enter places'
+                : 'Click the finish point · Escape cancels',
+          );
+        },
+      });
+    }
     this.status(
       kind === 'move'
         ? 'Drag the selected artwork · Escape cancels'
@@ -139,6 +216,7 @@ export class TemplateArtworkInteraction {
     this.changed();
   }
   private down(e: PointerEvent) {
+    if (this.shape) return;
     if (
       e.button !== 0 ||
       this.drag?.pointer != null ||
@@ -147,7 +225,7 @@ export class TemplateArtworkInteraction {
       !this.model
     )
       return;
-    const p = paperPoint(this.preview.svg, e);
+    const p = editorGridPoint(this.preview.svg, e, templateGridContext);
     if (!p) return;
     if (this.path) {
       e.preventDefault();
@@ -156,36 +234,41 @@ export class TemplateArtworkInteraction {
       this.path.add(p);
       return;
     }
-    const hit = (e.target as Element).closest<SVGElement>('[data-template-graphic]')?.dataset
-      .templateGraphic;
+    const target = e.target as SVGElement;
+    const handles = target.closest('[data-template-grips]');
+    const hit =
+      handles?.getAttribute('data-template-grips') ??
+      target.closest<SVGElement>('[data-template-graphic]')?.dataset.templateGraphic;
     if (!this.tool) {
       if (!hit || !this.canStart()) return;
       const g = this.model.graphics.find((g) => g.id === hit);
       if (!g) return;
-      this.select(g.id);
+      if (handles) {
+        this.grip = (target.dataset.rectangleGrip as Grip) ?? Number(target.dataset.vertexSource);
+        if (target.dataset.vertexSource !== undefined)
+          vertexSelection(this.preview.svg).selectRow?.(Number(target.dataset.vertexSource));
+      } else this.select(g.id);
       this.arm('move', g.id, g);
     } else if (this.tool.kind === 'move' && hit !== this.tool.id) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (this.drag) {
-      this.drag.pointer = e.pointerId;
-      this.drag.second = true;
-    } else {
-      this.drag = {
-        start: p,
-        pointer: e.pointerId,
-        screen: { x: e.clientX, y: e.clientY },
-        second: false,
-      };
-    }
+    this.drag = { start: p, pointer: e.pointerId };
     this.paintAnchor();
     this.preview.svg.focus();
     this.preview.svg.setPointerCapture(e.pointerId);
-    if (this.tool?.kind === 'move' || this.drag.second) this.propose(p);
+    if (this.tool?.kind === 'move') this.propose(p);
   }
   private propose(p: Point) {
     if (!this.drag || !this.tool) return;
     const a = this.drag.start;
+    if (this.grip !== null && this.tool.original) {
+      if (p.x === a.x && p.y === a.y) {
+        this.gesture.propose({ start: null, end: null });
+        return;
+      }
+      this.gesture.propose({ reshape: reshapeTemplate(this.tool.original, this.grip, a, p) });
+      return;
+    }
     const end = this.tool.original
       ? {
           x: Number(this.tool.original.bounds[0]) + p.x - a.x,
@@ -195,16 +278,16 @@ export class TemplateArtworkInteraction {
     this.gesture.propose({
       start: [String(a.x), String(a.y)],
       end: [String(end.x), String(end.y)],
+      pointer_grid: p.grid ? [{ field: 'end', capture: p.grid }] : [],
     });
   }
   private async up(e: PointerEvent) {
     if (!this.drag || this.drag.pointer !== e.pointerId || this.ending) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const distance = Math.hypot(e.clientX - this.drag.screen.x, e.clientY - this.drag.screen.y);
     if (this.tool?.kind === 'text') {
       const a = this.drag.start;
-      const p = paperPoint(this.preview.svg, e);
+      const p = editorGridPoint(this.preview.svg, e, templateGridContext);
       if (
         !p ||
         !this.model ||
@@ -232,6 +315,7 @@ export class TemplateArtworkInteraction {
             start: [String(a.x), String(a.y)],
             end: [String(b.x), String(b.y)],
             contents,
+            pointer_grid: a.grid ? [{ field: 'start', capture: a.grid, translate: ['end'] }] : [],
           }),
         async () => {
           if (!(await this.gesture.ready())) return false;
@@ -239,31 +323,24 @@ export class TemplateArtworkInteraction {
           return true;
         },
         () => this.cancel(),
+        this.model?.fields ?? [],
       );
       return;
     }
 
-    if (!this.drag.second && this.tool?.kind !== 'move' && distance < 4) {
-      // A click establishes the anchor. Clear capture ownership before releasing it.
-      this.drag.pointer = null;
-      if (this.preview.svg.hasPointerCapture(e.pointerId))
-        this.preview.svg.releasePointerCapture(e.pointerId);
-      this.preview.svg.dataset.artworkPhase = 'finish';
-      this.status('Click the finish point · Escape cancels');
-      return;
-    }
-    const p = paperPoint(this.preview.svg, e);
+    const p = editorGridPoint(this.preview.svg, e, templateGridContext);
     if (p) this.propose(p);
     await this.finish(p !== null);
   }
   private paintAnchor() {
     const svg = this.preview.svg;
     svg.querySelector('[data-artwork-anchor]')?.remove();
-    if (!this.drag || this.tool?.kind === 'move' || this.tool?.kind === 'text') return;
+    const start = this.shape?.start ?? this.drag?.start;
+    if (!start || this.tool?.kind === 'move' || this.tool?.kind === 'text') return;
     const anchor = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     anchor.setAttribute('data-artwork-anchor', '');
-    anchor.setAttribute('cx', String(this.drag.start.x / 1000));
-    anchor.setAttribute('cy', String(this.drag.start.y / 1000));
+    anchor.setAttribute('cx', String(start.x / 1000));
+    anchor.setAttribute('cy', String(start.y / 1000));
     anchor.setAttribute('r', String(4 / Math.max(0.000001, Math.abs(svg.getScreenCTM()?.a ?? 1))));
     anchor.setAttribute('fill', 'none');
     anchor.setAttribute('stroke', '#2383bf');
@@ -283,16 +360,24 @@ export class TemplateArtworkInteraction {
   private async finish(commit: boolean) {
     this.ending = true;
     const id = this.tool?.id;
+    const kind = this.tool?.kind;
+    const repeatKind = commit && this.repeat?.input.checked ? this.tool?.kind : null;
+    const variant = this.model?.id;
     try {
       await this.gesture.finish(commit);
     } finally {
       const pointer = this.drag?.pointer;
+      this.shape?.close();
+      this.shape = null;
+      this.repeat?.label.remove();
+      this.repeat = null;
       this.path?.close();
       this.path = null;
       this.textPlacement?.close();
       this.textPlacement = null;
       this.drag = null;
       this.tool = null;
+      this.grip = null;
       if (pointer != null && this.preview.svg.hasPointerCapture(pointer))
         this.preview.svg.releasePointerCapture(pointer);
       delete this.preview.svg.dataset.artworkTool;
@@ -303,7 +388,16 @@ export class TemplateArtworkInteraction {
       this.ending = false;
       this.changed();
       if (commit && id && this.model?.graphics.some((g) => g.id === id)) {
+        if (kind && kind !== 'text' && kind !== 'polyline' && kind !== 'move')
+          rememberShape('template', kind);
         this.select(id, true);
+        if (
+          repeatKind &&
+          this.model.id === variant &&
+          this.preview.svg.getClientRects().length &&
+          this.canStart()
+        )
+          this.start(repeatKind);
       }
     }
   }

@@ -1,3 +1,5 @@
+import { activeSheetId, projectSheetIds } from './sheet-navigation.mjs';
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Pointer edits on scaled sheets and reviewed attachment of retained unplaced views. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,11 +8,10 @@ export function registerSheetEditingTests({ page, button, until, bounds, project
   const dialog = (p) => p.getByRole('dialog', { name: 'Sheets and paper', exact: true });
   const field = (p, name) => dialog(p).getByRole('textbox', { name, exact: true });
   const control = (p, name) => dialog(p).getByRole('button', { name, exact: true });
-  const selector = (p) => p.getByRole('combobox', { name: 'Sheet display', exact: true });
   const stored = async () => JSON.parse(await readFile(project(), 'utf8'));
   async function open(p) {
     await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
-    await button(p, 'Sheets and paper').click();
+    await clickCommand(p, 'Sheets and paper');
     await dialog(p).waitFor();
     await until(async () => !(await control(p, 'Preview sheet').isDisabled()));
   }
@@ -113,7 +114,7 @@ export function registerSheetEditingTests({ page, button, until, bounds, project
     await control(p, 'Remove sheet').click();
     await dialog(p).waitFor({ state: 'hidden' });
     await pressAction(p, 'Save project', 'Project saved');
-    assert.equal(await selector(p).locator('option').count(), 0);
+    assert.equal((await projectSheetIds(p)).length, 0);
     await p.reload();
     await p.waitForFunction(() =>
       document.querySelector('.status-message')?.textContent?.startsWith('Ready'),
@@ -135,7 +136,7 @@ export function registerSheetEditingTests({ page, button, until, bounds, project
       .selectOption(original.drawing.views[0].id);
     await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
-    assert.equal(await selector(p).locator('option').count(), 0);
+    assert.equal((await projectSheetIds(p)).length, 0);
     assert.deepEqual((await stored()).sheets, []);
     await control(p, 'Close').click();
     await dialog(p).waitFor({ state: 'hidden' });
@@ -152,19 +153,19 @@ export function registerSheetEditingTests({ page, button, until, bounds, project
       .getByRole('combobox', { name: 'Placed drawing view' })
       .selectOption(original.drawing.views[0].id);
     await apply(p);
-    const id = await selector(p).inputValue();
+    const id = await activeSheetId(p);
     assert.match(id, /^[a-f0-9]{32}$/);
     assert.equal(await button(p, 'Create annotation · T').isDisabled(), false);
     await pressAction(p, 'Undo', 'Undo complete');
-    assert.equal(await selector(p).locator('option').count(), 0);
+    assert.equal((await projectSheetIds(p)).length, 0);
     await pressAction(p, 'Redo', 'Redo complete');
-    assert.equal(await selector(p).inputValue(), id);
+    assert.equal(await activeSheetId(p), id);
     await pressAction(p, 'Save project', 'Project saved');
     await p.reload();
     await p.waitForFunction(() =>
       document.querySelector('.status-message')?.textContent?.startsWith('Ready'),
     );
-    assert.equal(await selector(p).inputValue(), id);
+    assert.equal(await activeSheetId(p), id);
     assert.deepEqual((await stored()).drawing, original.drawing);
     assert.deepEqual(p.errors, []);
     await p.close();

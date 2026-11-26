@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Real browser unit boundaries and independent caption/content style transactions. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ export function registerTableTextUnits({ page, button, until }) {
   test('length conversion is exact, defaults to mm and preserves rounded inch displays without edits', async () => {
     const p = await page({ electrical: false, units: null });
     const result = await p.evaluate(async () => {
-      const d = await import('/src/dimensions.ts');
+      const d = await import('/src/shared/controls/dimensions.ts');
       const input = document.createElement('input');
       input.value = '1';
       document.body.append(input);
@@ -42,7 +43,9 @@ export function registerTableTextUnits({ page, button, until }) {
     assert.ok(result.rejected && result.switchRejected);
     await p.reload();
     assert.equal(
-      await p.evaluate(async () => (await import('/src/dimensions.ts')).lengthUnit()),
+      await p.evaluate(async () =>
+        (await import('/src/shared/controls/dimensions.ts')).lengthUnit(),
+      ),
       'in',
     );
     await p.close();
@@ -59,11 +62,11 @@ export function registerTableTextUnits({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
       if (name === 'Close template editor') await editor.waitFor({ state: 'hidden' });
       else await ready();
     };
-    const field = (name) => editor.getByRole('textbox', { name, exact: true });
+    const field = (name) => editor.getByLabel(name, { exact: true }).filter({ visible: true });
     const edit = async (name, value) => {
       await field(name).fill(value);
       await field(name).press('Control+Enter');
@@ -77,7 +80,7 @@ export function registerTableTextUnits({ page, button, until }) {
     assert.equal(await field('General margin (mm)').inputValue(), '10');
     await edit('Caption default height (mm)', '2');
     await edit('Content default font', 'monospace');
-    const cells = editor.locator('.frame-cell');
+    const cells = editor.locator('.template-preview .frame-cell');
     const value = cells.first().locator('.frame-value');
     assert.equal(await value.getAttribute('font-family'), 'monospace');
     const points = await cells.evaluateAll((nodes) =>
@@ -94,8 +97,8 @@ export function registerTableTextUnits({ page, button, until }) {
     assert.equal(await cells.first().locator('text').first().getAttribute('font-weight'), 'bold');
     assert.equal(await value.getAttribute('font-weight'), 'normal');
     await editor
-      .getByRole('combobox', { name: 'Content horizontal alignment', exact: true })
-      .selectOption('right');
+      .getByRole('button', { name: 'Content horizontal alignment: right', exact: true })
+      .click();
     await ready();
     assert.equal(await value.getAttribute('text-anchor'), 'end');
     const rightAligned = await cells.first().evaluate((cell) => {
@@ -116,12 +119,14 @@ export function registerTableTextUnits({ page, button, until }) {
     await p.mouse.up();
     await ready();
     assert.equal(await field('Text height (mm)').getAttribute('placeholder'), 'Mixed');
-    const horizontal = editor.getByRole('combobox', {
+    const horizontal = editor.getByRole('group', {
       name: 'Text horizontal alignment',
       exact: true,
     });
-    assert.equal(await horizontal.inputValue(), 'mixed');
-    await horizontal.selectOption({ label: 'Default' });
+    assert.equal(await horizontal.locator('[aria-pressed="mixed"]').count(), 3);
+    await editor
+      .getByLabel('Use default text formatting', { exact: true })
+      .selectOption('horizontal');
     await ready();
     for (const n of [0, 1])
       for (const anchor of await cells
@@ -161,10 +166,11 @@ export function registerTableTextUnits({ page, button, until }) {
       .locator('text')
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('font-family'))))
       assert.equal(font, 'Arial');
-    await editor
-      .getByRole('combobox', { name: 'Text font style', exact: true })
-      .selectOption('bold-italic');
-    await ready();
+    const emphasis = editor.getByRole('group', { name: 'Text emphasis', exact: true });
+    for (const name of ['Text bold', 'Text italic']) {
+      await emphasis.getByRole('button', { name, exact: true }).click();
+      await ready();
+    }
     for (const style of await cells
       .locator('text')
       .evaluateAll((nodes) =>
@@ -172,6 +178,7 @@ export function registerTableTextUnits({ page, button, until }) {
       ))
       assert.deepEqual(style, ['bold', 'italic']);
     assert.deepEqual(await cells.locator('text').allTextContents(), textBefore);
+    await command('Undo');
     await command('Undo');
     await command('Undo');
     assert.equal(await cells.first().locator('text').first().getAttribute('font-family'), 'serif');
@@ -195,7 +202,7 @@ export function registerTableTextUnits({ page, button, until }) {
     await command('Undo');
     assert.equal(await cells.first().locator('text').first().getAttribute('font-family'), 'serif');
     await p.screenshot({ path: '../../target/ui/font-palette.png' });
-    await ribbon.getByRole('button', { name: 'Merge title-block cells', exact: true }).click();
+    await clickCommand(p, 'Merge title-block cells', ribbon);
     const merge = p.getByRole('dialog', { name: 'Merge title-block cells', exact: true });
     await merge.getByRole('button', { name: 'Apply table edit', exact: true }).click();
     await merge.waitFor({ state: 'hidden' });

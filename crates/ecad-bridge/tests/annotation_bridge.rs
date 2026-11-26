@@ -276,3 +276,60 @@ fn multiline_text_preserves_literal_breaks_blank_lines_and_identity_through_edit
             .any(|r| r["target"] == target && r["label"] == text)
     );
 }
+
+#[test]
+fn explicit_repetition_allocates_fresh_closed_proposals_and_undoes_each_placement_independently() {
+    let mut b = DesktopBridge::demo().unwrap();
+    let before = snapshot(&b);
+    let first = begin(&mut b);
+    let first = update(
+        &mut b,
+        &first["session"],
+        "Repeat Ω",
+        "10000",
+        "20000",
+        true,
+    )
+    .unwrap()["annotation"]
+        .clone();
+    let input = snapshot(&b)["next_input"].clone();
+    call(
+        &mut b,
+        json!({"type":"commit_annotation","token":first["token"],"input":input}),
+    )
+    .unwrap();
+    let once = snapshot(&b);
+    let second = begin(&mut b);
+    assert_ne!(second["session"], first["session"]);
+    let input = snapshot(&b)["next_input"].clone();
+    assert!(
+        call(
+            &mut b,
+            json!({"type":"commit_annotation","token":first["token"],"input":input})
+        )
+        .is_err()
+    );
+    let second = update(
+        &mut b,
+        &second["session"],
+        "Repeat Ω",
+        "40000",
+        "20000",
+        true,
+    )
+    .unwrap()["annotation"]
+        .clone();
+    assert_ne!(first["scene"][0]["target"], second["scene"][0]["target"]);
+    let input = snapshot(&b)["next_input"].clone();
+    call(
+        &mut b,
+        json!({"type":"commit_annotation","token":second["token"],"input":input}),
+    )
+    .unwrap();
+    let input = snapshot(&b)["next_input"].as_str().unwrap().to_owned();
+    action(&mut b, "document.undo", &input);
+    assert_eq!(snapshot(&b)["scene"], once["scene"]);
+    let input = snapshot(&b)["next_input"].as_str().unwrap().to_owned();
+    action(&mut b, "document.undo", &input);
+    assert_eq!(snapshot(&b)["scene"], before["scene"]);
+}

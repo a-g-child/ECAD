@@ -18,7 +18,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Encode v13 (v14 with PNG pictures or v15 with JPEG/SVG pictures) JSON in identity order, with two-space indentation and a final LF.
+/// Encode canonical JSON using the earliest compatible project envelope.
+/// Current readers support through v33 (sheet ellipses); local device/cable parts require v29/v30,
+/// and bundled part-bearing electrical bodies require v31.
+/// Records use identity order, two-space indentation and a final LF.
 ///
 /// No timestamps, session history, or platform line endings are embedded.
 /// # Errors
@@ -42,13 +45,153 @@ pub fn decode_project(text: &str) -> Result<Project, ProjectFileError> {
     if envelope.schema_version == 1 {
         return Err(ProjectFileError::MigrationRequired(1));
     }
+    let raw: serde_json::Value = serde_json::from_str(text)?;
+    let classified = crate::schema_structure::has_class_field(&raw)
+        || raw["definitions"].as_array().is_some_and(|ds| {
+            ds.iter()
+                .any(crate::schema_structure::definition_requires_class)
+        });
+    let round = raw["drawing"]["polylines"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|p| p["ellipse"] == true));
+    if round != (envelope.schema_version == 33)
+        || (!round && classified != (envelope.schema_version == 32))
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 31
+        && crate::reusable_part_data::project_requires_parts(&serde_json::from_str(text)?)
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 30
+        && serde_json::from_str::<serde_json::Value>(text)?
+            .get("cable_parts")
+            .is_some()
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 29
+        && serde_json::from_str::<serde_json::Value>(text)?
+            .get("manufacturer_parts")
+            .is_some()
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 28
+        && serde_json::from_str::<serde_json::Value>(text)?
+            .get("connection_labels")
+            .is_some()
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 27
+        && serde_json::from_str::<serde_json::Value>(text)?
+            .get("hierarchy")
+            .is_some()
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 26
+        && crate::cable_structure_data::project_requires_structure(&serde_json::from_str::<
+            serde_json::Value,
+        >(text)?)
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 25
+        && crate::terminal_bridge_data::project_requires_bridges(&serde_json::from_str(text)?)
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 24 {
+        let raw: serde_json::Value = serde_json::from_str(text)?;
+        if crate::device_kind_data::body_requires_kinds(&raw)
+            || raw["definitions"].as_array().is_some_and(|rows| {
+                rows.iter()
+                    .any(crate::device_kind_data::definition_requires_kinds)
+            })
+        {
+            return Err(ProjectFileError::UnsupportedVersion(
+                envelope.schema_version,
+            ));
+        }
+    }
+    if envelope.schema_version < 23 {
+        let raw: serde_json::Value = serde_json::from_str(text)?;
+        if crate::internal_link_data::body_requires_links(&raw)
+            || raw["definitions"].as_array().is_some_and(|rows| {
+                rows.iter()
+                    .any(crate::internal_link_data::definition_requires_links)
+            })
+        {
+            return Err(ProjectFileError::UnsupportedVersion(
+                envelope.schema_version,
+            ));
+        }
+    }
+    if envelope.schema_version < 22 {
+        let raw: serde_json::Value = serde_json::from_str(text)?;
+        if crate::conductor_physical_data::body_requires_physical(&raw)
+            || raw["definitions"].as_array().is_some_and(|rows| {
+                rows.iter()
+                    .any(crate::conductor_physical_data::definition_requires_physical)
+            })
+        {
+            return Err(ProjectFileError::UnsupportedVersion(
+                envelope.schema_version,
+            ));
+        }
+    }
     if envelope.schema_version == 2 {
         return serde_json::from_str::<FlatProjectData>(text)?.upgrade();
     }
     if envelope.schema_version == 3 {
         return Project::try_from(serde_json::from_str::<ProjectData>(text)?);
     }
-    if [13, 14, 15].contains(&envelope.schema_version) {
+    if envelope.schema_version < 20
+        && serde_json::from_str::<serde_json::Value>(text)?["template_revisions"]
+            .as_array()
+            .is_some_and(|revisions| {
+                revisions.iter().any(|r| {
+                    r["variants"]
+                        .as_array()
+                        .is_some_and(|variants| variants.iter().any(|v| v.get("fields").is_some()))
+                })
+            })
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 16
+        && crate::text_format_data::contains_text_format(&serde_json::from_str(text)?)
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if [
+        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+    ]
+    .contains(&envelope.schema_version)
+    {
         return Project::try_from(serde_json::from_str::<
             crate::schema_template_assignments::AssignedProjectData,
         >(text)?);
@@ -102,6 +245,9 @@ pub fn migrate_v1(text: &str, project_id: ProjectId) -> Result<Project, ProjectF
         return Err(ProjectFileError::UnsupportedVersion(
             envelope.schema_version,
         ));
+    }
+    if crate::conductor_physical_data::body_requires_physical(&serde_json::from_str(text)?) {
+        return Err(ProjectFileError::UnsupportedVersion(1));
     }
     let legacy: LegacyProjectData = serde_json::from_str(text)?;
     legacy.migrate(project_id)

@@ -20,15 +20,29 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
-    if arguments.len() > 1 {
-        return Err("usage: cargo xtask [quick|full|scale|ui|desktop]".into());
-    }
     let profile = arguments.first().map(String::as_str).unwrap_or("full");
+    let names = arguments.get(1..).unwrap_or_default();
+    if (profile == "ui-workflow" && (names.is_empty() || names.iter().any(|s| s.trim().is_empty())))
+        || (profile != "ui-workflow" && !names.is_empty())
+    {
+        return Err("usage: cargo xtask [quick|full|scale|ui|desktop|ui-smoke] or cargo xtask ui-workflow 'test name fragment' ...".into());
+    }
     std::env::set_current_dir(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .ok_or("workspace root is missing")?,
     )?;
+    if matches!(profile, "ui-smoke" | "ui-workflow") {
+        if profile == "ui-smoke" {
+            npm(&["run", "build"])?;
+        }
+        let mut command = Command::new("node");
+        command
+            .current_dir("apps/desktop")
+            .args(["tests/run-workflows.mjs", profile])
+            .args(names);
+        return execute(command);
+    }
     if matches!(profile, "ui" | "desktop") {
         if profile == "ui" {
             cargo(&["test", "--offline", "--locked", "-p", "ecad-bridge"])?;
@@ -56,6 +70,13 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "-D",
                 "warnings",
             ])?;
+            cargo(&[
+                "test",
+                "--offline",
+                "--locked",
+                "--manifest-path",
+                "apps/desktop/src-tauri/Cargo.toml",
+            ])?;
         }
         println!(
             "{profile} checks passed on {} / {}",
@@ -78,7 +99,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
     if !matches!(profile, "quick" | "full") {
         return Err(
-            "available profiles: quick, full, scale, ui, desktop; native interaction automation remains pending".into(),
+            "available profiles: quick, full, scale, ui, ui-smoke, ui-workflow, desktop; native interaction automation remains pending".into(),
         );
     }
     boundaries::check()?;

@@ -1,7 +1,7 @@
 /** One coalesced Rust preview stream; pointer release commits the latest closed proposal only. */
-import type { Context, Reply, TemplateTable, TemplateGraphic } from './types';
-import { PreviewQueue } from './preview-queue';
-import { send, inputId, errorText } from './transport';
+import type { Context, Reply, TemplateTable, TemplateGraphic } from './bridge/types';
+import { PreviewQueue } from './shared/tools/preview-queue';
+import { send, inputId, errorText } from './bridge/transport';
 export class TemplateGesture {
   private state: {
     context: Context;

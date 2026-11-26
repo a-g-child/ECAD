@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 /// Exact proposed drawing record; projections contain no authoritative mutable state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreviewObject {
+    /// Complete selected device representation.
+    Symbol(SymbolRepresentation),
     /// Picture placement with its exact dimensions and content.
     Picture(DrawingPicture),
     /// Selected annotation with its complete text and style intent.
@@ -86,10 +88,28 @@ pub fn preview_layout(
     )?;
     let mut represented = selection.clone();
     represented.extend(plan.affected_routes.iter().copied().map(ObjectRef::Route));
+    for target in &selection {
+        if let ObjectRef::Symbol(id) = target {
+            represented.extend(
+                candidate
+                    .symbol_representation(*id)
+                    .expect("validated symbol")
+                    .pins
+                    .values()
+                    .map(|m| ObjectRef::Anchor(m.anchor)),
+            );
+        }
+    }
     let drawing = candidate.drawing();
     let objects = represented
         .into_iter()
         .map(|target| match target {
+            ObjectRef::Symbol(id) => PreviewObject::Symbol(
+                candidate
+                    .symbol_representation(id)
+                    .expect("validated symbol")
+                    .clone(),
+            ),
             ObjectRef::Picture(id) => {
                 PreviewObject::Picture(drawing.picture(id).expect("validated picture").clone())
             }

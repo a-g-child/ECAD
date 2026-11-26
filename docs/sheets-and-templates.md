@@ -1,8 +1,6 @@
 # Drawing sheets, layouts and metadata
 
-Current editor integration direction: [contextual editor roadmap](contextual-editor-integration.md). It supersedes earlier form-heavy template UI proposals: one selection owner, automatic contextual properties, simplified Insert/Draw tools, shared field/tool modules and explicit persistence evolution. Historical implementation sections remain records of their respective slices.
-
-Status: target architecture revised to Project → Documents → Sheets. The bounded desktop now edits directly on template-backed sheets; the numeric sheet review remains a separate clipped preview. Project metadata, profiles, paper/history primitives, logical document ownership and v11 project creation defaults, typed pages and generated drawing lists are implemented foundations. See [decision 0030](decisions/0030-sheet-first-project-documents.md).
+This contract defines sheet/template ownership and target output behavior. Logical documents, editable template-backed sheets, metadata/profiles, saved revisions/defaults, independent template editing and shared table/text/picture controls are implemented. Typed sheet-entry schemas/values and reviewed sheet/document adoption are implemented. Reusable blocks, richer field types/cross-definition mapping and production outputs remain extensions. Use the [capability checklist](implementation-checklist.md), [template contract](template-editor-plan.md) and [roadmap](roadmap.md) for current status and remaining work.
 
 ## Scope and ownership
 
@@ -73,56 +71,37 @@ Native profiles live in company-profiles.json under the Tauri-provided per-user 
 
 ## Paper sheets and view placement
 
-The numeric paper editor and unified drawing canvas now share the same sheet/frame contract. The desktop still has a single open-project context and a flat sheet selector.
+The unified drawing canvas and numeric sheet review share one headless paper projection. Settings select a saved bundled template/variant, show resolved paper/margins read-only and edit sheet number/title and permitted source placement. Add sheet can also import saved library variants directly. Paper presets/custom dimensions/margins are authored in the separate template editor, not by silently modifying a sheet’s saved template.
 
-Drawing → Sheets opens a complete numeric paper editor. Create a blank sheet or place one existing drawing view. Set a literal drawing number/title, oriented paper dimensions, nonnegative left/right/top/bottom guide margins, a positive rational scale, paper origin and source-view origin. A4/A3/Letter presets and portrait/landscape controls set editable dimensions; custom paper is supported. All dimensions/origins use integer micrometres; scale is paper/model, so 1/2 means half size. Margins must leave a positive interior.
+Placement uses exact integer micrometre origins and a positive rational paper/model scale:
 
-The mapping is paper_point = paper_origin + (view_point - view_origin) × numerator/denominator. Source geometry and electrical data never change with paper edits. Blank sheets support future covers. One view may appear on several sheets; removing a sheet retains the view, while removing/replacing a referenced view is rejected. Sheets have stable IDs independent of unique editable drawing numbers and explicit order. The current project has one implicit ordered drawing set; multiple named sets and multiple placements per sheet remain future work.
+`paper_point = paper_origin + (view_point - view_origin) × numerator / denominator`
 
-Preview validates and retains the exact proposed paper edit; Apply commits it once. Invalid input, cancellation and stale/superseded proposals cannot apply an older layout. Move up/down and Remove sheet are explicit undoable operations. Reordering never renumbers sheets. Changing an already-matching layout preserves redo and checkpoints. Source-view and paper layout edits use separate operations.
+Source geometry/electrical data never change with paper edits. Blank sheets work without a source view. One view may appear on several sheets; removal retains the view, and deleting/replacing a referenced view is guarded. Sheet IDs are independent of unique editable numbers and owner-local order; reordering never renumbers. Multiple named output sets and multiple placements per sheet remain extensions.
 
-The Sheet display selector chooses an editable template-backed sheet. Cursor zoom, modifier/middle-button pan, marquee, dragging and exact numeric placement operate in source coordinates; the frame uses inverse placement. F fits the paper, including blank sheets. Source content outside paper remains visible for editing/recovery, while numeric paper review is clipped. Shared views display an editing warning. Right-click a source object opens its inspector; right-click the background opens sheet settings. No-sheet projects show a registered action for explicit reviewed attachment of a retained view, preserving clean loads. See [decision 0034](decisions/0034-editable-sheet-workspace.md).
+Preview retains the exact complete proposal; Apply commits once. Invalid/cancelled/stale/superseded proposals cannot apply an earlier layout. No-ops preserve redo/checkpoints. Cursor zoom, pan, marquee, drag, snapping and numeric drawing tools operate through validated inverse source placement. Fit includes blank paper. Out-of-paper content remains visible for editing/recovery while numeric review is clipped; shared views display an editing warning.
 
-Project schema v8 adds an ordered sheets array alongside v7 metadata. V2–v7 load without invented sheets; current explicit saves write v10 with document ownership and mandatory template defaults. Older fixtures remain available and new v8 canonical outputs are tested. Sheet settings are outside electrical subsystem revision bodies. Title-block cells/bindings, template revisions, shared sheet defaults, multiple drawing sets, interactive paper placement, unified bulk sheet properties and output validation remain future work.
-
-See [the workspace and sheet implementation task list](workspace-and-sheet-implementation.md) for dependency order and rework outside the sheet model.
+Right-click an object opens its inspector; background settings target the sheet. No-sheet projects can explicitly attach a retained view through a reviewed action rather than acquiring invented sheets on load. Sheet layout remains outside electrical subsystem bodies. See [ADR 0034](decisions/0034-editable-sheet-workspace.md).
 
 ## Delivery checklist
 
-- [x] Include the feature and define scope, variable ownership and portability rules.
-- [x] Add project metadata, stable field catalog, exact history, versioned persistence and a bounded multiline editor.
-- [x] Add personal/company profile storage and explicit previewed copy/update into a project.
-- [x] Add v8 prototype sheets, paper settings, numbering, initial ordering and optional view placement/history.
-- [x] Add logical drawing documents with stable IDs, ordered owned sheets and literal document metadata.
-- [ ] Add actual document default-template references with the basic frame implementation.
-- [ ] Migrate existing v8 layouts/free views without losing geometry, electrical bindings, appearance or numbering; preserve or explicitly reconcile shared legacy views.
-- [x] Replace Model view/read-only paper navigation with direct template-backed sheet editing, including source-unit pointer/snapping input through inverse placement and one coherent viewport.
-- [x] Replace the default component tree with a project/document/sheet explorer; retain electrical structure as an alternate mode for the current project.
-- [ ] Add sheet tabs/panes with stable identity, retained per-sheet workspace state and one project session/history.
-- [ ] Separate library/definition editor workspace kinds from project drawing sheets.
-- [ ] Add stable hierarchical-sheet navigation independently of document ownership and output drawing sets.
-- [ ] Add table/cell geometry and editing with stable identities and bulk properties.
-- [ ] Add bindings, sheet-local values, missing/required diagnostics and override/reset behavior.
-- [x] Add bundled standard/cover/drawing-list templates and explicit list-page pagination.
-- [ ] Add draft/custom templates and shared reusable blocks.
-- [ ] Add pinned template revisions and explicit reviewed adoption.
-- [ ] Add portable logos, output validation, frozen issue metadata and reproducible drawing output.
+The [capability checklist](implementation-checklist.md) owns current status. Template references/defaults, preservation migration, shared tabs, definition editors, structured cells/bindings, draft templates, pictures and saved revision pins are delivered foundations. Do not treat their original combined checklist entries as wholly missing.
 
-Each slice requires headless invariant/history/persistence tests and real bridge/browser workflows where UI is added. Native Windows/Linux execution and output/rendering parity must be measured independently.
+Remaining work is in the [roadmap](roadmap.md): hierarchical navigation, reusable blocks, richer field types/cross-definition mapping and production output/issue behavior. Template-specific acceptance is in the [editor contract](template-editor-plan.md); native platform and font/output evidence remain separate gates.
 
 ## Implemented logical drawing-document ownership
 
 ProjectDrawingDocument carries stable identity, unique project-level document number, literal multiline title and engineering revision. Each project starts with an empty Drawings package. Each sheet has exactly one owner and an owner-local order; documents also have explicit order. Sheet drawing numbers remain project-wide unique as in v8, with no automatic renumbering on transfer. At least one package remains in a project; nonempty packages cannot be removed. Metadata, document order, sheet transfers and complete membership changes use reversible commands without changing view geometry or electrical content.
 
-Schema v9 stores physical sheet records by stable ID and records order only in each document's sheet-ID membership list. Missing/duplicate ownership and invalid metadata are rejected. V2–v8 ownership upgrades create the initial package deterministically from the project ID in a separate typed namespace, preserving existing sheet IDs/order/numbers/transforms and shared/unplaced views. No random document IDs are generated on decode; unplaced views are not yet wrapped into template sheets. The bridge exposes document metadata/membership, while the current UI remains flat and does not yet manage packages. Its legacy flattened sheet moves cannot cross a document boundary; new workflows use explicit owner-local operations.
+Schema v9 stores physical sheet records by stable ID and records order only in each document's sheet-ID membership list. Missing/duplicate ownership and invalid metadata are rejected. V2–v8 ownership upgrades create the initial package deterministically from the project ID in a separate typed namespace, preserving existing sheet IDs/order/numbers/transforms and shared/unplaced views. No random document IDs are generated on decode; unplaced views are not yet wrapped into template sheets. The bridge exposes document metadata/membership, while complete package-management controls remain unavailable in the desktop. Its legacy flattened sheet moves cannot cross a document boundary; new workflows use explicit owner-local operations.
 
 ## Implemented bundled standard frame
 
-Each drawing package now persists standard-v1 as its mandatory default. All sheets resolve a margin border and a fixed 180 × 40 mm title block in paper units. Its eight live fields use portable company/project metadata, package title/number/revision, sheet title/number and owner-local sheet ordinal/count. The numeric proposal preview and paper display use the same Rust-resolved frame, including proposed title/count changes without editing the live project.
+The shipped standard-v1 frame began with a margin border and a 180 × 40 mm title block; cover/list families provide alternative layouts. These are now saved, immutable definitions rather than a restriction that every sheet has identical geometry. Document defaults and sheet overrides resolve exact bundled variants.
 
-Font/value height/stroke/colour inherit project drawing fallbacks; caption height is a template override. Literal multiline values remain unchanged; the browser clips overflowing cell text, marks a corner and exposes the full value in a tooltip. Small valid paper retains its border and reports that the table cannot fit. These diagnostics do not establish output/font parity. Custom cells, alternative templates, sheet overrides, logos, required-field checks and print/export remain planned. See [decision 0033](decisions/0033-bundled-sheet-frame.md).
+Live fields use portable company/project metadata, document title/number/revision, sheet title/number and owner-local ordinal/count. Caption/content formatting and clipping diagnostics share projection with the template editor. Small retained legacy layouts preserve their omitted-table diagnostic rather than being restyled. Shared cells/text/pictures and custom draft artwork are implemented; sheet-entry required-field schemas are implemented; print/output parity remains an extension.
 
-Schema v10 requires a known default_template in each package. V2–v9 upgrade deterministically to standard-v1 without changing source drawing/electrical data or wrapping unplaced views. The desktop now uses the unified editable sheet surface described in [decision 0034](decisions/0034-editable-sheet-workspace.md). Unplaced sources attach through explicit reviewed sheet edits; bulk wrapping remains future work.
+Mandatory document frames were introduced in project v10, then replaced by saved-reference contracts in v13. Preserve that migration history without treating either version as the current universal envelope. See [ADRs 0033](decisions/0033-bundled-sheet-frame.md) and [0040](decisions/0040-saved-template-assignments-and-inherited-variants.md).
 
 ## Implemented page and electrical explorers
 
@@ -134,19 +113,19 @@ This slice supports the currently open desktop project. Multiple roots, document
 
 Right-click a project for Properties or Add new schematic, cover or drawing-list sheets. Properties include portable per-role template defaults, applied with metadata as one undoable edit. Defaults are copied into each new sheet's pinned frame choice, including generic sheet-manager creation, and do not restyle existing drawings. Existing sheets can explicitly inherit their document template instead. The bundled catalogue provides standard-v1, cover-v1 and drawing-list-v1 with distinct information-block geometry. All three remain general frame choices; page content role is separate.
 
-A new schematic reviews and creates its independent view and sheet together; Cancel creates neither and one Undo removes both. New covers and lists have no schematic placement. Drawing lists derive current non-list sheets, naturally ordered by number and shown with literal titles/stable targets. Their capacities follow actual paper/template/text size; multiple list sheets consume consecutive entries in document order. Remaining entries are diagnosed until additional list pages are explicitly created. Whole-row pointer links and keyboard Enter navigate within the app. PDF export/link annotations, automatic page creation, custom template authoring and richer output sets remain planned.
+A new schematic reviews and creates its independent view and sheet together; Cancel creates neither and one Undo removes both. New covers and lists have no schematic placement. Drawing lists derive current non-list sheets, naturally ordered by number and shown with literal titles/stable targets. Their capacities follow actual paper/template/text size; multiple list sheets consume consecutive entries in document order. Remaining entries are diagnosed until additional list pages are explicitly created. Whole-row pointer links and keyboard Enter navigate within the app. PDF export/link annotations, automatic page creation and richer output sets remain planned. Bounded custom template authoring is implemented in the independent editor.
 
 Schema v11 stores project template defaults plus sheet role/nullable frame override. V2–v10 upgrades keep old geometry, identities and appearance without guessing a role from a title. See [decision 0036](decisions/0036-project-template-defaults-and-typed-pages.md).
 
 ## Project-owned template bodies and legacy capture
 
-Schema v12 adds portable complete template revisions independently of electrical subsystem bodies. Explicit template imports use normal project commands and exact history; shared publication/recommendation changes remain separate. The headless preservation proposal captures every existing enum/paper layout and unused document/creation choices with deterministic pins, preserving tiny sheets and explicit/inherited intent. Capture/import does not yet change which template renders a sheet. Current enum/paper controls remain implemented pending saved-reference assignment migration and the library editor. See [decision 0039](decisions/0039-project-template-bundles-and-legacy-capture.md).
+Schema v12 adds portable complete template revisions independently of electrical subsystem bodies. Explicit template imports use normal project commands and exact history; shared publication/recommendation changes remain separate. The headless preservation proposal captures every existing enum/paper layout and unused document/creation choices with deterministic pins, preserving tiny sheets and explicit/inherited intent. Capture/import alone does not assign a sheet. Saved-reference assignment migration and the independent library editor are now implemented, as described below. See [decision 0039](decisions/0039-project-template-bundles-and-legacy-capture.md).
 
 ## Saved references and inherited paper variants
 
 Normal desktop sheets and project/document defaults now resolve saved project-bundled references. A sheet can inherit the owning document's revision while retaining its stable paper variant; explicit equal-valued choices remain overrides. Exact paper/margins are validated projections of that saved body and shown read-only during sheet editing. Selecting a different saved variant is reviewed through the existing proposal/Apply path; source geometry never resizes implicitly. In-use revision removal, missing bodies and incompatible inherited transfers fail coherently.
 
-Desktop loading opts into an in-memory preservation migration before establishing a clean checkpoint. Explicit saves write v13, observing the original file version. Retained tiny layouts reopen with their omitted-table diagnostic and exact undo; normal authoring excludes them until a repaired saved revision exists. The independent editor, structured tables and artwork tools are implemented; contextual workflow integration follows the roadmap linked above. Verified standard profiles remain pending. See [decision 0040](decisions/0040-saved-template-assignments-and-inherited-variants.md).
+Desktop loading opts into an in-memory preservation migration before establishing a clean checkpoint. Saved assignments use the v13 contract, with newer features selecting their required higher project envelope; saves continue observing the original file version. Retained tiny layouts reopen with their omitted-table diagnostic and exact undo; normal authoring excludes them until a repaired saved revision exists. The independent editor, structured tables and artwork tools are implemented; the shared contextual editor contract governs their integration. Verified standard profiles remain pending. See [decision 0040](decisions/0040-saved-template-assignments-and-inherited-variants.md).
 
 
 ## Inline variable authoring
@@ -186,3 +165,7 @@ alignment that is inapplicable to the selected block flow.
 New layout intent uses template v7; older unconfigured cells retain the previous
 caption-strip rendering until a block-layout option is chosen. The template editor
 and real sheets share the renderer and overflow diagnostics. See [decision 0060](decisions/0060-cell-text-layout-and-justification.md).
+
+Complete-family Duplicate and Save as new retain variant/layout-local identities, typed field bindings and portable assets under a fresh definition. Publication does not update project/default/sheet pins. See [ADR 0089](decisions/0089-template-definition-copies.md); selected-sheet adoption is described below; document-default adoption and typed custom value mapping are described in [ADR 0091](decisions/0091-document-defaults-and-sheet-entry-values.md).
+
+Reviewed selected-sheet template adoption now captures exact same-definition bodies, explicit variant mappings, live frames and list capacity before one atomic project edit. Changed inherited sheets become explicit pins; document/default and sibling pins remain unchanged. Undo restores exact prior intent and imported bodies. Reviewed document defaults and custom semantic value mapping are now implemented; see [ADR 0091](decisions/0091-document-defaults-and-sheet-entry-values.md). See [ADR 0090](decisions/0090-reviewed-template-revision-adoption.md).

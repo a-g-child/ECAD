@@ -10,7 +10,20 @@ pub(crate) fn capture(
 ) -> Result<BTreeMap<ObjectRef, SceneRow>, BridgeError> {
     // Capture touching routes even when the seed proposal leaves their geometry unchanged.
     let mut targets = context.selection.clone();
-    let anchors = context.selection.iter().filter_map(|target| match target {
+    for target in &context.selection {
+        if let ObjectRef::Symbol(id) = target {
+            targets.extend(
+                session
+                    .project()
+                    .symbol_representation(*id)
+                    .expect("captured symbol")
+                    .pins
+                    .values()
+                    .map(|m| ObjectRef::Anchor(m.anchor)),
+            );
+        }
+    }
+    let anchors = targets.iter().filter_map(|target| match target {
         ObjectRef::Anchor(id) => Some(*id),
         _ => None,
     });
@@ -36,6 +49,7 @@ pub(crate) fn project(
     let mut scene = Vec::new();
     for object in preview.objects() {
         let (target, points) = match object {
+            PreviewObject::Symbol(v) => (ObjectRef::Symbol(v.id), vec![v.origin]),
             PreviewObject::Picture(v) => (
                 ObjectRef::Picture(v.id),
                 vec![

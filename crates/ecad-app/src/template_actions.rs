@@ -18,6 +18,10 @@ pub enum TemplateOperation {
     Reload,
     /// Create an unsaved definition.
     New,
+    /// Copy the current clean family into a new unsaved definition.
+    Duplicate,
+    /// Publish the current family under a new definition identity.
+    SaveAsNew,
     /// Edit a selected saved revision/variant.
     Open,
     /// Close a clean editor.
@@ -51,6 +55,16 @@ pub enum TableOperation {
 }
 /// Result of a template action; host requests retain their explicit source when present.
 pub enum TemplateActionOutcome {
+    /// Open host appearance preferences.
+    AppearanceSettings,
+    /// Open personal named camera views without editing document state.
+    CameraViews,
+    /// Restart the last successfully placed graphical shape in the active workspace.
+    RepeatShape,
+    /// Apply a host layout without changing template fields or history.
+    WorkspaceLayout(WorkspaceLayout),
+    /// Navigate shared host editor tabs without changing template history.
+    Editor(EditorOperation),
     /// Template draft/history changed or publication completed.
     Changed,
     /// Host workspace operation.
@@ -98,7 +112,9 @@ impl ActionRegistry {
             ActionHandler::CancelPlacement if !context.tool_active => {
                 Some(ActionDisabled::NoActiveTool)
             }
-            ActionHandler::OpenProject => Some(ActionDisabled::NoDocument),
+            ActionHandler::OpenProject | ActionHandler::NewProject => {
+                Some(ActionDisabled::NoDocument)
+            }
             ActionHandler::Undo if document.undo_len() == 0 => Some(ActionDisabled::NothingToUndo),
             ActionHandler::Redo if document.redo_len() == 0 => Some(ActionDisabled::NothingToRedo),
             ActionHandler::Undo | ActionHandler::Redo
@@ -108,6 +124,7 @@ impl ActionRegistry {
             }
             ActionHandler::Template(
                 TemplateOperation::New
+                | TemplateOperation::Duplicate
                 | TemplateOperation::Open
                 | TemplateOperation::Close
                 | TemplateOperation::Import,
@@ -153,6 +170,7 @@ impl ActionDispatcher {
         use ActionHandler as H;
         use TemplateActionOutcome as O;
         match (definition.handler, invocation.parameters) {
+            (H::Editor(operation), ActionParameters::None) => Ok(O::Editor(operation)),
             (H::Undo, ActionParameters::None) => {
                 document
                     .undo(revision)
@@ -208,7 +226,11 @@ impl ActionDispatcher {
             }
             (H::FitDrawing, ActionParameters::None) => Ok(O::Fit),
             (H::Properties, ActionParameters::None) => Ok(O::Properties),
+            (H::AppearanceSettings, ActionParameters::None) => Ok(O::AppearanceSettings),
+            (H::RepeatShape, ActionParameters::None) => Ok(O::RepeatShape),
+            (H::CameraViews, ActionParameters::None) => Ok(O::CameraViews),
             (H::ToggleExplorer, ActionParameters::None) => Ok(O::ToggleExplorer),
+            (H::WorkspaceLayout(layout), ActionParameters::None) => Ok(O::WorkspaceLayout(layout)),
             (H::ToggleProperties, ActionParameters::None) => Ok(O::ToggleProperties),
             (H::Palette, ActionParameters::None) => Ok(O::Palette),
             (H::TemplateLibrary, ActionParameters::None) => Ok(O::Changed),

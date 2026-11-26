@@ -1,0 +1,64 @@
+/* One geometry owner for all visual editors; inactive content stays mounted. */
+.editor-surface {
+  display: grid;
+  grid-template-columns: var(--explorer-width, var(--explorer-open-width)) minmax(0, 1fr) var(
+      --properties-width,
+      var(--properties-open-width)
+    );
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.editor-center,
+.editor-slot,
+.editor-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.editor-center > :is(.drawing-pane, .template-center) {
+  flex: 1;
+}
+.editor-header {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  min-width: 0;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.editor-surface [hidden] {
+  display: none !important;
+}
+
+.symbol-grid-controls {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.symbol-grid-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  min-height: var(--control-height);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  cursor: pointer;
+}
+
+.symbol-grid-controls label:hover {
+  background: var(--hover);
+}
+
+.symbol-grid-controls input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-solid);
+}

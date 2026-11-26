@@ -42,6 +42,7 @@ impl Project {
             }
             return Err(ReuseError::RevisionConflict(revision.source()).into());
         }
+        self.check_part_catalogue(revision.content())?;
         self.definitions.insert(revision.source(), revision);
         Ok(true)
     }

@@ -188,6 +188,56 @@ fn snapped_proposals_supersession_and_changed_document_cannot_commit_old_geometr
     assert!(preview(&mut b, &a["session"], "1", "2", true).is_err());
 }
 #[test]
+fn acquired_move_snap_releases_outside_margin_and_commits_exact_held_destination() {
+    let mut bridge = DesktopBridge::demo().unwrap();
+    let before = snap(&bridge);
+    let initial = begin(&mut bridge);
+    let mut move_to = |x: &str, exact: bool, suppressed: bool, grid: bool| {
+        call(
+            &mut bridge,
+            json!({
+                "type":"preview_move", "session":initial["session"], "x":x, "y":"0",
+                "exact":exact, "suppressed":suppressed, "candidate":null,
+                "tolerance_um":4000, "grid":{"enabled":grid,"spacing":"5000"}
+            }),
+        )
+        .unwrap()["movement"]
+            .clone()
+    };
+    assert_eq!(move_to("105000", false, false, false)["snap"], Value::Null);
+    assert_eq!(move_to("100000", false, false, false)["snap"], "Terminal");
+    let held = move_to("105000", false, false, false);
+    assert_eq!(held["x"], "100000");
+    assert_eq!(held["snap_sources"], json!([target("anchor", 3)]));
+    assert_eq!(move_to("107000", false, false, false)["snap"], Value::Null);
+    assert_eq!(move_to("105000", false, false, false)["x"], "105000");
+    move_to("100000", false, false, false);
+    assert_eq!(move_to("105000", false, false, true)["snap"], "Grid");
+    move_to("100000", false, false, false);
+    assert_eq!(move_to("105000", false, true, false)["x"], "105000");
+    move_to("100000", false, false, false);
+    assert_eq!(move_to("105000", true, false, false)["x"], "105000");
+    move_to("100000", false, false, false);
+    let held = move_to("105000", false, false, false);
+    assert_eq!(snap(&bridge), before);
+    let committed = call(
+        &mut bridge,
+        json!({"type":"commit_move","token":held["token"],"input":"1"}),
+    )
+    .unwrap();
+    let anchor = committed["snapshot"]["scene"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["target"] == target("anchor", 1))
+        .unwrap();
+    assert_eq!(anchor["points"], json!([[100.0, 0.0]]));
+    assert_eq!(
+        action(&mut bridge, "document.undo", "2")["snapshot"]["scene"],
+        before["scene"]
+    );
+}
+#[test]
 fn exact_numeric_coordinates_cross_js_safe_integer_range_without_rounding() {
     let mut b = DesktopBridge::demo().unwrap();
     let mut c = ctx(&b);

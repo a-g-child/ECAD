@@ -53,6 +53,12 @@ pub(crate) struct MetadataProjectData {
     pub(crate) ports: Vec<PortData>,
     pub(crate) conductors: Vec<ConductorData>,
     pub(crate) cables: Vec<CableData>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::terminal_bridge_data::deserialize_bridges"
+    )]
+    pub(crate) terminal_bridges: Option<Vec<crate::terminal_bridge_data::TerminalBridgeData>>,
     pub(crate) definitions: Vec<DefinitionData>,
     pub(crate) instances: Vec<InstanceData>,
     pub(crate) local_origins: Vec<InstanceData>,
@@ -77,6 +83,7 @@ impl From<&Project> for MetadataProjectData {
             ports: base.ports,
             conductors: base.conductors,
             cables: base.cables,
+            terminal_bridges: base.terminal_bridges,
             definitions: base.definitions,
             instances: base.instances,
             local_origins: base.local_origins,
@@ -98,6 +105,7 @@ impl TryFrom<MetadataProjectData> for Project {
             ports: data.ports,
             conductors: data.conductors,
             cables: data.cables,
+            terminal_bridges: data.terminal_bridges,
             definitions: data.definitions,
             instances: data.instances,
             local_origins: data.local_origins,

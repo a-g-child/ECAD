@@ -230,3 +230,66 @@ fn complete_path_proposals_keep_vertices_and_reject_mixed_invalid_or_obsolete_co
     action(&mut b, "placement.cancel").unwrap();
     assert_eq!(variant(&b), created);
 }
+
+#[test]
+fn template_grid_preferences_leave_history_alone_and_pointer_snaps_use_closed_proposals() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = bridge(&dir);
+    let before = variant(&b);
+    assert_eq!(
+        action(&mut b, "drawing.grid.settings").unwrap()["request"],
+        "grid_settings"
+    );
+    action(&mut b, "drawing.grid.toggle").unwrap();
+    assert_eq!(variant(&b), before);
+    let capture =
+        json!({"grid":{"enabled":true,"spacing":"2000"},"tolerance_um":1500,"suppressed":false});
+    let mut edit = json!({"start":["3100","4100"],"end":["7100","8100"],"pointer_grid":[{"field":"start","capture":capture},{"field":"end","capture":capture}]});
+    let p = preview(&mut b, "template.draw.line", ID, edit.clone()).unwrap();
+    let graphic = p["graphics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == ID)
+        .unwrap();
+    assert_eq!(graphic["bounds"], json!(["4000", "4000", "4000", "4000"]));
+    edit["pointer_grid"][1]["capture"]["grid"]["spacing"] = json!("0");
+    assert!(preview(&mut b, "template.draw.line", ID, edit.clone()).is_err());
+    assert!(commit(&mut b, p["token"].clone()).is_err());
+    edit["pointer_grid"][1]["capture"]["grid"]["spacing"] = json!("2000");
+    let p = preview(&mut b, "template.draw.line", ID, edit).unwrap();
+    commit(&mut b, p["token"].clone()).unwrap();
+    let after = variant(&b);
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(variant(&b), before);
+    action(&mut b, "document.redo").unwrap();
+    assert_eq!(variant(&b), after);
+}
+
+#[test]
+fn vector_reshape_rejects_outside_paper_and_undo_restores_the_exact_graphic() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = bridge(&dir);
+    let p = preview(
+        &mut b,
+        "template.draw.rectangle",
+        ID,
+        json!({"start":["10000","20000"],"end":["50000","40000"]}),
+    )
+    .unwrap();
+    commit(&mut b, p["token"].clone()).unwrap();
+    let original = variant(&b);
+    let reshape = |x| json!({"reshape":[["10000","20000"],[x,"40000"]]});
+    let edit = "template.artwork.move";
+    let p = preview(&mut b, edit, ID, reshape("60000")).unwrap();
+    assert!(preview(&mut b, edit, ID, reshape("-1")).is_err());
+    assert!(commit(&mut b, p["token"].clone()).is_err());
+    assert_eq!(variant(&b), original);
+    let p = preview(&mut b, edit, ID, reshape("60000")).unwrap();
+    commit(&mut b, p["token"].clone()).unwrap();
+    let mut expected = original["graphics"][0].clone();
+    expected["bounds"][2] = json!("50000");
+    assert_eq!(variant(&b)["graphics"][0], expected);
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(variant(&b), original);
+}

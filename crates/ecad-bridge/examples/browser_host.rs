@@ -46,6 +46,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(path) = template_path {
         bridge.configure_template_store(path)?;
     }
+    if let Some(path) = std::env::var_os("ECAD_UI_SYMBOLS")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("ECAD_UI_PROJECT")
+                .and_then(|p| Path::new(&p).parent().map(|p| p.join("symbols.json")))
+        })
+    {
+        bridge.configure_symbol_store(path)?;
+    }
+    if let Some(path) = std::env::var_os("ECAD_UI_PROJECT")
+        .and_then(|p| Path::new(&p).parent().map(|p| p.join("cables.json")))
+    {
+        bridge.configure_cable_store(path)?;
+    }
     let listener = TcpListener::bind("127.0.0.1:3838")?;
     println!("Browser harness listening on 127.0.0.1:3838; only the local Vite origin may call it");
     for stream in listener.incoming() {
@@ -55,14 +69,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             |e| serde_json::json!({"error":{"code":"transport","message":e.to_string()}}),
         );
         let text = serde_json::to_vec(&reply)?;
-        write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n",
-            text.len()
-        )?;
-        stream.write_all(&text)?;
+        // Reloading or closing a page can disconnect an in-flight request. Keep
+        // the host alive for subsequent pages even if this response is abandoned.
+        if let Err(error) = write_response(&mut stream, &text) {
+            eprintln!("Browser response abandoned: {error}");
+        }
     }
     Ok(())
+}
+fn write_response(stream: &mut impl Write, text: &[u8]) -> std::io::Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n",
+        text.len()
+    )?;
+    stream.write_all(text)
 }
 fn handle(
     stream: &mut TcpStream,

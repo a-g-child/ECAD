@@ -110,6 +110,7 @@ pub fn setup() -> Session {
     run(
         &mut session,
         DrawingCommand::CreatePolyline {
+            ellipse: false,
             id: PolylineId::new(1).unwrap(),
             view: view(),
             points: points(),

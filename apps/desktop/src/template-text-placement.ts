@@ -1,8 +1,9 @@
-import { controlHelp } from './control-help';
+import { visibleCanvasRect } from './workspace/canvas-viewport';
+import { controlHelp } from './shared/controls/control-help';
 /** Canvas-local text draft; shared typed run controls never resolve project values here. */
-import type { TemplateRun } from './types';
-import { TemplateRuns } from './template-runs';
-import { element } from './ui';
+import type { TemplateRun, SheetField } from './bridge/types';
+import { TemplateRuns } from './shared/text/template-runs';
+import { element } from './shared/controls/ui';
 import { applyTextKey } from './text';
 export class TemplateTextPlacement {
   private root = element('section', 'template-text-placement');
@@ -19,13 +20,14 @@ export class TemplateTextPlacement {
     private preview: (runs: TemplateRun[]) => void,
     private finish: () => Promise<boolean>,
     private cancel: () => Promise<void>,
+    fields: SheetField[] = [],
   ) {
     this.root.dataset.templateTextEditor = '';
     this.root.dataset.focus = 'text';
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', 'Place template text');
     this.note.setAttribute('role', 'alert');
-    const controls = new TemplateRuns(this.runs, () => this.queue());
+    const controls = new TemplateRuns(this.runs, () => this.queue(), fields);
     const place = element('button', 'plain', 'Place text');
     const cancelButton = element('button', 'plain', 'Cancel text');
     place.type = cancelButton.type = 'button';
@@ -66,11 +68,14 @@ export class TemplateTextPlacement {
     // The floating editor stays inside the existing canvas; no pane/ribbon dimensions change.
     const position = () => {
       const box = canvas.getBoundingClientRect();
+      const safe = visibleCanvasRect(canvas);
+      this.root.style.maxWidth = `${safe.width}px`;
+      this.root.style.maxHeight = `${safe.height}px`;
       const matrix = svg.getScreenCTM();
       if (!matrix) return;
       const at = new DOMPoint(anchor[0] / 1000, anchor[1] / 1000).matrixTransform(matrix);
-      this.root.style.left = `${Math.max(0, Math.min(at.x - box.x + 12, box.width - this.root.offsetWidth))}px`;
-      this.root.style.top = `${Math.max(0, Math.min(at.y - box.y + 12, box.height - Math.min(360, box.height)))}px`;
+      this.root.style.left = `${Math.max(safe.x, Math.min(at.x - box.x + 12, safe.x + safe.width - this.root.offsetWidth))}px`;
+      this.root.style.top = `${Math.max(safe.y, Math.min(at.y - box.y + 12, safe.y + safe.height - this.root.offsetHeight))}px`;
     };
     this.resize = new ResizeObserver(position);
     this.resize.observe(canvas);

@@ -64,6 +64,8 @@ pub struct SheetViewPlacement {
 /// A sheet in the project's initial ordered drawing set; stable ID is independent of number/order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawingSheet {
+    /// Exact explicit values, including retained unmatched fields, scoped to template definitions.
+    pub entries: std::collections::BTreeMap<crate::SheetFieldRef, String>,
     /// Persistent identity.
     pub id: SheetId,
     /// Content role; generated and cover pages cannot carry source-view placements.
@@ -107,6 +109,12 @@ impl DrawingSheet {
 /// Sheet validation failed without changing existing content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SheetError {
+    /// Sheet contains live connection-label representations.
+    ConnectionLabelReferenced(SheetId),
+    /// Sheet is referenced by a hierarchy layout or link.
+    HierarchyReferenced(SheetId),
+    /// Invalid active sheet-entry value or unbounded retained data.
+    Fields(crate::SheetFieldError),
     /// Saved template references, paper ownership or inheritance is invalid.
     Template(Box<crate::TemplateAssignmentError>),
     /// Cover/generated-list content cannot also place an editable schematic source.
@@ -139,6 +147,14 @@ pub enum SheetError {
 impl fmt::Display for SheetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::ConnectionLabelReferenced(id) => {
+                write!(f, "Remove connection labels before changing sheet {id}")
+            }
+            Self::HierarchyReferenced(id) => write!(
+                f,
+                "Resolve hierarchy layouts/links before changing sheet {id}"
+            ),
+            Self::Fields(e) => e.fmt(f),
             Self::Template(error) => error.fmt(f),
             Self::CreationViewMismatch => {
                 f.write_str("The new view must match the new schematic sheet placement")

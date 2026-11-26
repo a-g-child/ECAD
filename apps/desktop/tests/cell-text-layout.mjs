@@ -1,3 +1,4 @@
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Shared renderer and real template history for caption flow and block justification. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,7 +121,7 @@ export function registerCellTextLayoutTests({ page, button, until }) {
             .isDisabled()),
       );
     const command = async (name) => {
-      await ribbon.getByRole('button', { name, exact: true }).click();
+      await clickCommand(p, name, ribbon);
       if (name !== 'Close template editor') await ready();
     };
     const choose = async (name, value) => {
@@ -140,7 +141,7 @@ export function registerCellTextLayoutTests({ page, button, until }) {
     await edit('Template name', 'Caption layout regression');
     await choose('Cell default caption position', 'inline');
     await edit('Cell default caption separator', ' - ');
-    const cell = editor.locator('.frame-cell').first();
+    const cell = editor.locator('.template-preview .frame-cell').first();
     assert.equal(await cell.locator('.frame-separator').textContent(), ' - ');
     await editor.locator('.template-structure [data-template-cell]').first().click();
     await ready();

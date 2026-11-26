@@ -12,11 +12,19 @@ pub(crate) struct TemplateDefaultsRow {
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct TemplateCatalog {
     defaults: TemplateDefaultsRow,
-    choices: Vec<(String, String)>,
+    pub choices: Vec<(String, String)>,
+    pub saved: Vec<SavedTemplateRow>,
+    pub token: Option<String>,
+    pub library_error: Option<String>,
 }
 /// Exact saved paper dimensions for read-only sheet controls; never float editor values.
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct SavedTemplateRow {
+    pub definition: String,
+    pub revision: String,
+    pub variant: String,
+    pub source: String,
+    pub preview: Option<crate::template_rows::VariantRow>,
     pub key: String,
     pub new_assignments: bool,
     pub label: String,
@@ -31,26 +39,36 @@ pub(crate) fn choices(project: &Project) -> Vec<SavedTemplateRow> {
     project
         .template_revisions()
         .flat_map(|r| r.variants())
-        .map(|v| {
-            let p = v.layout().paper();
-            SavedTemplateRow {
-                key: SheetTemplate::Saved(v.reference()).key(),
-                new_assignments: v.allows_new_assignments(),
-                label: v.name().to_owned(),
-                width: p.width.to_string(),
-                height: p.height.to_string(),
-                left: p.left.to_string(),
-                right: p.right.to_string(),
-                top: p.top.to_string(),
-                bottom: p.bottom.to_string(),
-            }
-        })
+        .map(|v| saved_row(v, v.name().to_owned()))
         .collect()
+}
+pub(crate) fn saved_row(v: &SavedTemplateVariant, label: String) -> SavedTemplateRow {
+    let p = v.layout().paper();
+    let pin = v.reference();
+    SavedTemplateRow {
+        definition: pin.definition.to_string(),
+        revision: pin.revision.to_string(),
+        variant: pin.variant.to_string(),
+        source: "Project".into(),
+        preview: None,
+        key: SheetTemplate::Saved(v.reference()).key(),
+        new_assignments: v.allows_new_assignments(),
+        label,
+        width: p.width.to_string(),
+        height: p.height.to_string(),
+        left: p.left.to_string(),
+        right: p.right.to_string(),
+        top: p.top.to_string(),
+        bottom: p.bottom.to_string(),
+    }
 }
 impl TemplateCatalog {
     pub(crate) fn new(project: &Project) -> Self {
         let values = project.template_defaults();
         Self {
+            saved: choices(project),
+            token: None,
+            library_error: None,
             defaults: TemplateDefaultsRow {
                 schematic: values.schematic.key(),
                 cover: values.cover.key(),

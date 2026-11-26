@@ -1,7 +1,7 @@
 import { renderCellTextLayout } from './frame-cell-layout';
 import { renderPicture } from './picture-render';
 /** Paper-unit frame rendering. Literal values stay intact; overflowing text is clipped and flagged. */
-import type { FrameRow } from './types';
+import type { FrameRow } from './bridge/types';
 import { renderText } from './text';
 import { frameTextStyle, frameTextPosition } from './frame-text';
 import { renderTemplateGraphics } from './template-graphic-render';

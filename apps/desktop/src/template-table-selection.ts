@@ -1,5 +1,5 @@
 /** Paper/local micrometre hit tests and Excel-style rectangular closure around merged cells. */
-import type { TemplateTable, TemplateCell } from './types';
+import type { TemplateTable, TemplateCell } from './bridge/types';
 export type TableSelection = { table: TemplateTable; cells: TemplateCell[] };
 export function cellAt(table: TemplateTable, x: number, y: number) {
   const [tx, ty] = table.bounds.map(Number);

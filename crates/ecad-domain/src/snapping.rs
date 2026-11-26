@@ -23,6 +23,12 @@ pub struct SnapSettings {
     pub endpoints: bool,
     /// Include each segment's midpoint, rounded down independently on x/y.
     pub midpoints: bool,
+    /// Include centres of axis-aligned rectangles and ellipses (including circles).
+    pub centres: bool,
+    /// Include the four axis extrema of ellipses.
+    pub quadrants: bool,
+    /// Include crossings of finite segments and elliptical outlines.
+    pub intersections: bool,
     /// Include the nearest representable grid point, with half ties toward smaller coordinates.
     pub grid: Option<DrawingGrid>,
 }
@@ -47,8 +53,20 @@ pub enum SnapEnd {
     /// Last ordered vertex.
     Last,
 }
+/// Extremum of an axis-aligned ellipse in document coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SnapQuadrant {
+    /// Minimum y.
+    Top,
+    /// Maximum x.
+    Right,
+    /// Maximum y.
+    Bottom,
+    /// Minimum x.
+    Left,
+}
 /// Stable target identity within one queried document revision.
-/// Queries rank source classes terminal, endpoint, midpoint, then grid; typed identity breaks distance ties within each class.
+/// Queries rank source classes terminal, endpoint, geometric reference (midpoint, centre or quadrant), then grid; typed identity breaks distance ties within each class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SnapTarget {
     /// Placed real-terminal identity; snapping to it does not attach a conductor.
@@ -81,6 +99,24 @@ pub enum SnapTarget {
         /// Zero-based segment index.
         segment: usize,
     },
+    /// Centre of a rectangular or elliptical artwork outline.
+    ArtworkCentre(PolylineId),
+    /// Extremum of an elliptical artwork outline.
+    EllipseQuadrant {
+        /// Existing artwork identity.
+        polyline: PolylineId,
+        /// Axis extremum, independent of the order in which bounds were drawn.
+        quadrant: SnapQuadrant,
+    },
+    /// Isolated crossing of two drawing primitives. Each pair identifies an object and segment index.
+    Intersection {
+        /// First primitive.
+        first: (ObjectRef, usize),
+        /// Second primitive.
+        second: (ObjectRef, usize),
+        /// Distinguishes multiple crossings of the same two primitives.
+        position: (i64, i64),
+    },
     /// Nearest representable point of the explicit grid.
     Grid,
 }
@@ -89,7 +125,11 @@ impl SnapTarget {
         match self {
             Self::Terminal(_) => 0,
             Self::RouteEndpoint { .. } | Self::PolylineEndpoint { .. } => 1,
-            Self::RouteMidpoint { .. } | Self::PolylineMidpoint { .. } => 2,
+            Self::RouteMidpoint { .. }
+            | Self::PolylineMidpoint { .. }
+            | Self::ArtworkCentre(_)
+            | Self::Intersection { .. }
+            | Self::EllipseQuadrant { .. } => 2,
             Self::Grid => 3,
         }
     }

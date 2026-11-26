@@ -1,3 +1,5 @@
+import { openProjectSheet } from './sheet-navigation.mjs';
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Portable image import/property/placement workflows use the real Rust bridge. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +26,7 @@ export function registerPictureTests({
     await dialog.waitFor({ state: 'hidden' });
   }
   async function command(p, name) {
-    await ribbon(p).getByRole('button', { name, exact: true }).click();
+    await clickCommand(p, name, ribbon(p));
     if (
       !['Close template editor', 'Discard template draft', 'Split title-block cell'].includes(name)
     )
@@ -54,7 +56,7 @@ export function registerPictureTests({
         const source = resolve(dir, `downloaded-logo.${extension}`);
         await copyFile(resolve(root, `apps/desktop/tests/fixtures/picture.${extension}`), source);
         const p = await page({ electrical: false });
-        await p.getByRole('combobox', { name: 'Sheet display', exact: true }).selectOption(sheet);
+        await openProjectSheet(p, sheet);
         await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
         await button(p, 'Insert picture').click();
         let d = p.getByRole('dialog', { name: 'Insert picture', exact: true });
@@ -88,7 +90,7 @@ export function registerPictureTests({
         await p.mouse.move(box.x + box.width / 2 + 25, box.y + box.height / 2 + 10, { steps: 5 });
         await p.mouse.up();
         await until(async () => (await image.locator('image').getAttribute('x')) !== old);
-        await p.getByRole('tab', { name: 'File', exact: true }).click();
+        await p.getByRole('tab', { name: 'Library', exact: true }).click();
         await p
           .getByRole('toolbar', { name: 'Quick access' })
           .getByRole('button', { name: 'Undo', exact: true })
@@ -106,9 +108,7 @@ export function registerPictureTests({
         await p.close();
         await replaceProject(saved);
         const reopened = await page({ electrical: false });
-        await reopened
-          .getByRole('combobox', { name: 'Sheet display', exact: true })
-          .selectOption(sheet);
+        await openProjectSheet(reopened, sheet);
         assert.equal(
           await reopened.locator('.drawing [data-object^="picture:"] image').getAttribute('href'),
           href,
@@ -166,7 +166,7 @@ export function registerPictureTests({
         );
         await load(d, resolve(root, `apps/desktop/tests/fixtures/picture.${extension}`));
         await apply(d);
-        const cell = editor(p).locator('.frame-cell').first();
+        const cell = editor(p).locator('.template-preview .frame-cell').first();
         assert.equal(await cell.locator('image').getAttribute('href'), href);
         assert.equal(
           await editor(p).getByRole('textbox', { name: 'Cell caption', exact: true }).count(),
@@ -188,7 +188,7 @@ export function registerPictureTests({
         const split = p.getByRole('dialog', { name: 'Split title-block cell', exact: true });
         await split.getByRole('button', { name: 'Apply table edit', exact: true }).click();
         await split.waitFor({ state: 'hidden' });
-        assert.equal(await editor(p).locator('.frame-cell image').count(), 1);
+        assert.equal(await editor(p).locator('.template-preview .frame-cell image').count(), 1);
         assert.equal(
           await editor(p).locator(`.frame-cell[data-field="${id}"] image`).getAttribute('href'),
           href,
@@ -216,8 +216,19 @@ export function registerPictureTests({
         await editor(p)
           .getByRole('button', { name: 'Open selected template', exact: true })
           .click();
-        await editor(p).locator('.frame-cell image').waitFor();
-        assert.equal(await editor(p).locator('.frame-cell image').getAttribute('href'), href);
+        // The first catalogue entry can already show a picture from another saved definition.
+        // Wait for the requested template, not just an image that was visible before Open.
+        await until(
+          async () =>
+            (await editor(p)
+              .getByRole('textbox', { name: 'Template name', exact: true })
+              .inputValue()) === `Portable pictures regression ${extension}`,
+        );
+        await editor(p).locator('.template-preview .frame-cell image').waitFor();
+        assert.equal(
+          await editor(p).locator('.template-preview .frame-cell image').getAttribute('href'),
+          href,
+        );
         assert.equal(
           await editor(p).locator('[data-template-graphic] image').getAttribute('href'),
           href,

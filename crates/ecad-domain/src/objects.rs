@@ -36,8 +36,10 @@ impl Terminal {
 pub struct Device {
     id: DeviceId,
     designation: String,
+    kind: crate::DeviceKind,
     terminals: BTreeMap<TerminalId, Terminal>,
     subsystem: Option<SubsystemId>,
+    pub(crate) internal_links: BTreeMap<crate::InternalLinkId, crate::InternalLink>,
 }
 
 impl Device {
@@ -66,9 +68,23 @@ impl Device {
         Ok(Self {
             id,
             designation,
+            kind: crate::DeviceKind::Equipment,
             terminals: by_id,
             subsystem: None,
+            internal_links: BTreeMap::new(),
         })
+    }
+
+    /// Copy source-owned classification into an uncommitted device.
+    /// Classification never creates internal continuity or changes terminal identities.
+    pub fn with_kind(mut self, kind: crate::DeviceKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Return the source-owned electrical classification.
+    pub fn kind(&self) -> crate::DeviceKind {
+        self.kind
     }
 
     /// Return the occurrence identity.
@@ -86,6 +102,10 @@ impl Device {
         self.terminals.values()
     }
 
+    pub(crate) fn owns_terminal(&self, id: TerminalId) -> bool {
+        self.terminals.contains_key(&id)
+    }
+
     /// Attach this value to a block; insertion validates that the block exists.
     pub fn in_subsystem(mut self, subsystem: SubsystemId) -> Self {
         self.subsystem = Some(subsystem);
@@ -101,7 +121,7 @@ impl Device {
 }
 
 /// One of the two ends of a conductor; not an indication of signal direction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum End {
     /// First endpoint.
     A,
@@ -114,6 +134,7 @@ pub enum End {
 pub struct Conductor {
     id: ConductorId,
     endpoints: [Option<TerminalId>; 2],
+    physical: crate::ConductorPhysical,
 }
 
 impl Conductor {
@@ -122,7 +143,18 @@ impl Conductor {
         Self {
             id,
             endpoints: [a, b],
+            physical: crate::ConductorPhysical::default(),
         }
+    }
+
+    /// Copy validated source-owned physical values into an uncommitted conductor value.
+    pub fn with_physical(mut self, physical: crate::ConductorPhysical) -> Self {
+        self.physical = physical;
+        self
+    }
+    /// Read source-owned attributes independently of project occurrence numbering.
+    pub fn physical(&self) -> &crate::ConductorPhysical {
+        &self.physical
     }
 
     /// Return the stable conductor identity.

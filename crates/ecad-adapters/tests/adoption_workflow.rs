@@ -2,6 +2,8 @@
 
 #[path = "adoption/identity_contract.rs"]
 mod identity_contract;
+#[path = "adoption/physical.rs"]
+mod physical;
 #[path = "adoption/support.rs"]
 mod support;
 use ecad_adapters::{JsonFile, RandomIds, decode_project, encode_project};
@@ -458,4 +460,129 @@ fn selected_occurrences_adopt_as_one_undoable_batch() {
             .instances()
             .all(|pin| pin.source() == source(2))
     );
+}
+
+#[test]
+fn project_wire_numbers_are_independent_pinned_parameters_retained_by_adoption_and_make_local() {
+    let (mut session, a, b) = setup(revision(2, |j| {
+        j["conductors"][0]["b"] = json!(null);
+    }));
+    let left = *a.ids().conductors.values().next().unwrap();
+    let right = *b.ids().conductors.values().next().unwrap();
+    for (id, number) in [(left, "W001"), (right, "W002")] {
+        session
+            .execute(
+                session.revision(),
+                Command::SetProperty {
+                    target: ObjectRef::Conductor(id),
+                    property: PropertyId::WireNumber,
+                    value: PropertyValue::OptionalText(Some(number.into())),
+                },
+            )
+            .unwrap();
+    }
+    assert!(matches!(
+        session
+            .project()
+            .property(ObjectRef::Conductor(left), PropertyId::WireNumber)
+            .unwrap()
+            .access,
+        PropertyAccess::Editable
+    ));
+    assert!(matches!(
+        session
+            .project()
+            .property(ObjectRef::Conductor(left), PropertyId::ConductorB)
+            .unwrap()
+            .access,
+        PropertyAccess::ReadOnly(_)
+    ));
+    session.project().validate().unwrap();
+    assert!(
+        session
+            .project()
+            .definition(source(1))
+            .unwrap()
+            .content()
+            .wire_numbers()
+            .next()
+            .is_none()
+    );
+    let before = session.project().clone();
+    let command = plan(&session, &a).unwrap().command;
+    session.execute(session.revision(), command).unwrap();
+    assert_eq!(session.project().wire_number(left), Some("W001"));
+    assert_eq!(session.project().wire_number(right), Some("W002"));
+    session.undo(session.revision()).unwrap();
+    assert_eq!(session.project(), &before);
+    session
+        .execute(session.revision(), Command::DetachInstance(a.root()))
+        .unwrap();
+    session
+        .execute(session.revision(), Command::ForgetLocalOrigin(a.root()))
+        .unwrap();
+    assert_eq!(session.project().wire_number(left), Some("W001"));
+    session.undo(session.revision()).unwrap();
+    session.undo(session.revision()).unwrap();
+    assert_eq!(session.project(), &before);
+    assert_eq!(
+        decode_project(&encode_project(session.project()).unwrap()).unwrap(),
+        before
+    );
+    let mut body = decode_project(include_str!("fixtures/sensor-module-v3.json")).unwrap();
+    let id = body.conductors().next().unwrap().id();
+    body.set_wire_number(id, Some("Project only".into()))
+        .unwrap();
+    assert!(matches!(
+        SubsystemRevision::new(source(3), SubsystemId::new(10).unwrap(), body),
+        Err(ModelError::Reuse(ReuseError::ProjectWireNumbersUnsupported))
+    ));
+}
+
+#[test]
+fn adoption_removes_only_deleted_conductor_numbers_and_undo_and_rollback_restore_them() {
+    let (mut session, a, _) = setup(revision(2, |j| {
+        j["conductors"] = json!([]);
+        j["cables"] = json!([]);
+    }));
+    let ids: Vec<_> = a.ids().conductors.values().copied().collect();
+    for (index, id) in ids.iter().enumerate() {
+        session
+            .execute(
+                session.revision(),
+                Command::SetProperty {
+                    target: ObjectRef::Conductor(*id),
+                    property: PropertyId::WireNumber,
+                    value: PropertyValue::OptionalText(Some(format!("W{index:03}"))),
+                },
+            )
+            .unwrap();
+    }
+    let before = session.project().clone();
+    let command = plan(&session, &a).unwrap().command;
+    let revision = session.revision();
+    let history = session.undo_len();
+    assert!(
+        session
+            .execute_batch(
+                revision,
+                vec![
+                    command.clone(),
+                    Command::RemoveSubsystem(SubsystemId::new(999).unwrap())
+                ]
+            )
+            .is_err()
+    );
+    assert_eq!(session.project(), &before);
+    assert_eq!(session.revision(), revision);
+    assert_eq!(session.undo_len(), history);
+    session.execute(revision, command).unwrap();
+    for id in &ids {
+        assert_eq!(session.project().wire_number(*id), None);
+    }
+    let after = session.project().clone();
+    session.undo(session.revision()).unwrap();
+    assert_eq!(session.project(), &before);
+    session.redo(session.revision()).unwrap();
+    assert_eq!(session.project(), &after);
 }

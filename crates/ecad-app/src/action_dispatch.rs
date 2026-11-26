@@ -37,7 +37,16 @@ impl ActionDispatcher {
         {
             return Err(ActionDispatchError::ProtectedInput);
         }
-        if invocation.context.editor.is_some() {
+        if invocation.context.editor.is_some()
+            && !matches!(
+                registry.get(&invocation.action).map(|d| d.handler),
+                Some(
+                    ActionHandler::DrawingGrid { .. }
+                        | ActionHandler::SymbolLibrary(_)
+                        | ActionHandler::CableLibrary(_)
+                )
+            )
+        {
             return Err(ActionDispatchError::Disabled(ActionDisabled::NoDocument));
         }
         let state = registry.state(
@@ -64,16 +73,50 @@ impl ActionDispatcher {
             }))
         };
         match (handler, &invocation.parameters) {
+            (
+                ActionHandler::Symbol(SymbolOperation::Open | SymbolOperation::New),
+                ActionParameters::None,
+            ) => {
+                return Ok(request(ActionRequestKind::SymbolEditor, None));
+            }
             (ActionHandler::TemplateLibrary, ActionParameters::None) => {
                 return Ok(request(ActionRequestKind::TemplateLibrary, None));
             }
             (ActionHandler::TemplateLibrary, _) => {
                 return Err(ActionDispatchError::WrongParameters);
             }
+            (ActionHandler::NewProject, ActionParameters::None) => {
+                return Ok(request(ActionRequestKind::NewProject, None));
+            }
+            (ActionHandler::NewProject, ActionParameters::NewProject { discard }) => {
+                return Ok(request(
+                    ActionRequestKind::ConfirmNewProject { discard: *discard },
+                    None,
+                ));
+            }
+            (ActionHandler::NewProject, _) => return Err(ActionDispatchError::WrongParameters),
             (ActionHandler::OpenProject, ActionParameters::None) => {
                 return Ok(request(ActionRequestKind::OpenProject, None));
             }
             (ActionHandler::OpenProject, _) => return Err(ActionDispatchError::WrongParameters),
+            (ActionHandler::DrawingGrid { settings }, ActionParameters::None) => {
+                return Ok(request(ActionRequestKind::DrawingGrid { settings }, None));
+            }
+            (ActionHandler::DrawingGrid { .. }, _) => {
+                return Err(ActionDispatchError::WrongParameters);
+            }
+            (ActionHandler::CableLibrary(op), ActionParameters::None) => {
+                return Ok(request(ActionRequestKind::CableLibrary(op), None));
+            }
+            (ActionHandler::CableLibrary(_), _) => {
+                return Err(ActionDispatchError::WrongParameters);
+            }
+            (ActionHandler::SymbolLibrary(op), ActionParameters::None) => {
+                return Ok(request(ActionRequestKind::SymbolLibrary(op), None));
+            }
+            (ActionHandler::SymbolLibrary(_), _) => {
+                return Err(ActionDispatchError::WrongParameters);
+            }
             (ActionHandler::Palette, ActionParameters::None) => {
                 return Ok(request(ActionRequestKind::Palette, None));
             }
@@ -92,7 +135,310 @@ impl ActionDispatcher {
             .context
             .revision
             .expect("document availability checked revision");
+        if matches!(invocation.parameters, ActionParameters::None)
+            && let Some(outcome) =
+                crate::report_actions::outcome(handler, &invocation, document.session())
+                    .map_err(ActionDispatchError::Model)?
+        {
+            return Ok(outcome);
+        }
         let outcome = match (handler, invocation.parameters) {
+            (ActionHandler::AdoptTemplateRevision, ActionParameters::None) => {
+                request(ActionRequestKind::TemplateAdoption, None)
+            }
+            (ActionHandler::AdoptTemplateRevision, ActionParameters::TemplateAdoption(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    document
+                        .execute_batch(revision, preview.commands())
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::AdoptSymbolRevision, ActionParameters::None) => {
+                request(ActionRequestKind::SymbolAdoption, None)
+            }
+            (ActionHandler::AdoptSymbolRevision, ActionParameters::SymbolAdoption(preview)) => {
+                if preview.revision() != revision
+                    || Some(preview.view()) != invocation.context.view
+                    || preview.selection() != &invocation.context.selection
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                document
+                    .execute_batch(revision, preview.commands())
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(preview.selection().iter().copied().collect())
+            }
+            (ActionHandler::ReviewTerminalBridges, ActionParameters::None) => {
+                request(ActionRequestKind::TerminalBridges, None)
+            }
+            (ActionHandler::ReviewTerminalBridges, ActionParameters::TerminalBridge(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    document
+                        .execute_batch(revision, preview.commands())
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::CreateJunction, ActionParameters::None) => {
+                request(ActionRequestKind::Junction, None)
+            }
+            (ActionHandler::CreateJunction, ActionParameters::Junction(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                document
+                    .execute_batch(revision, preview.commands())
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(vec![ecad_domain::ObjectRef::Device(
+                    preview.device().id(),
+                )])
+            }
+            (ActionHandler::NumberWires, ActionParameters::None) => {
+                request(ActionRequestKind::WireNumbering, None)
+            }
+            (ActionHandler::NumberWires, ActionParameters::WireNumbering(preview)) => {
+                if preview.revision() != revision
+                    || crate::numbering_selection(
+                        document.session().project(),
+                        invocation.context.selection.iter().copied(),
+                    )
+                    .ok()
+                    .as_ref()
+                        != Some(preview.selection())
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    document
+                        .execute_batch(revision, preview.commands())
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::Ownership(operation), ActionParameters::None) => {
+                request(ActionRequestKind::Ownership(operation), None)
+            }
+            (ActionHandler::Ownership(operation), ActionParameters::ConfirmOwnership) => {
+                crate::ownership_actions::commit(document, &invocation.context, operation)?
+            }
+            (ActionHandler::ReviewSubsystemAdoption, ActionParameters::None) => {
+                request(ActionRequestKind::SubsystemAdoption, None)
+            }
+            (
+                ActionHandler::ReviewSubsystemAdoption,
+                ActionParameters::SubsystemAdoption(preview),
+            ) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    preview
+                        .commit(document)
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::ReviewCableParts, ActionParameters::None) => {
+                request(ActionRequestKind::CableParts, None)
+            }
+            (ActionHandler::ReviewCableParts, ActionParameters::CablePart(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    preview
+                        .commit(document)
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::ReviewManufacturerParts, ActionParameters::None) => {
+                request(ActionRequestKind::ManufacturerParts, None)
+            }
+            (
+                ActionHandler::ReviewManufacturerParts,
+                ActionParameters::ManufacturerPart(preview),
+            ) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    preview
+                        .commit(document)
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::ReviewConnectionLabels, ActionParameters::None) => {
+                request(ActionRequestKind::ConnectionLabels, None)
+            }
+            (ActionHandler::ReviewConnectionLabels, ActionParameters::ConnectionLabel(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    preview
+                        .commit(document)
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::ReviewHierarchy, ActionParameters::None) => {
+                request(ActionRequestKind::Hierarchy, None)
+            }
+            (ActionHandler::HierarchyBack, ActionParameters::None) => {
+                request(ActionRequestKind::HierarchyBack, None)
+            }
+            (ActionHandler::ReviewHierarchy, ActionParameters::Hierarchy(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                ActionOutcome::Edited(
+                    document
+                        .execute_batch(revision, preview.commands())
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
+            (ActionHandler::ReviewCables, ActionParameters::None) => {
+                request(ActionRequestKind::Cables, None)
+            }
+            (ActionHandler::ReviewCables, ActionParameters::Cable(preview)) => {
+                if preview.revision() != revision {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                document
+                    .execute_batch(revision, preview.commands())
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(
+                    if document
+                        .session()
+                        .project()
+                        .cable(preview.target())
+                        .is_some()
+                    {
+                        vec![ecad_domain::ObjectRef::Cable(preview.target())]
+                    } else {
+                        vec![]
+                    },
+                )
+            }
+            (ActionHandler::ReviewTermination, ActionParameters::None) => {
+                request(ActionRequestKind::Termination, None)
+            }
+            (ActionHandler::ReviewTermination, ActionParameters::Termination(preview)) => {
+                if preview.revision() != revision
+                    || crate::termination_selection(
+                        document.session().project(),
+                        &invocation.context.selection,
+                    )
+                    .ok()
+                        != Some(preview.conductor())
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                document
+                    .execute_batch(revision, preview.commands())
+                    .map_err(ActionDispatchError::Edit)?;
+                let selection: Vec<_> = invocation
+                    .context
+                    .selection
+                    .iter()
+                    .copied()
+                    .filter(|target| match target {
+                        ecad_domain::ObjectRef::Route(id) => {
+                            document.session().project().drawing().route(*id).is_some()
+                        }
+                        _ => true,
+                    })
+                    .collect();
+                ActionOutcome::Selection(if selection.is_empty() {
+                    vec![ecad_domain::ObjectRef::Conductor(preview.conductor())]
+                } else {
+                    selection
+                })
+            }
+            (ActionHandler::EditRouteSegment, ActionParameters::None) => {
+                request(ActionRequestKind::RouteSegment, None)
+            }
+            (ActionHandler::EditRouteSegment, ActionParameters::RouteSegment(preview)) => {
+                let route = preview.route();
+                if preview.revision() != revision
+                    || Some(route.view) != invocation.context.view
+                    || invocation.context.selection
+                        != [ecad_domain::ObjectRef::Route(route.id)].into()
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                document
+                    .execute(
+                        revision,
+                        Command::Route(RouteCommand::Replace(route.clone())),
+                    )
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(vec![ecad_domain::ObjectRef::Route(route.id)])
+            }
+            (ActionHandler::DeleteDrawing, ActionParameters::RouteCut(preview)) => {
+                if preview.revision() != revision
+                    || invocation.context.route_segment != Some(preview.index())
+                    || invocation.context.selection
+                        != [ecad_domain::ObjectRef::Route(preview.route())].into()
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                document
+                    .execute_batch(revision, preview.commands())
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(preview.selected().to_vec())
+            }
+            (ActionHandler::DeleteDrawing, ActionParameters::None)
+                if invocation.context.route_segment.is_some() =>
+            {
+                request(ActionRequestKind::RouteCut, None)
+            }
+            (ActionHandler::DeleteDrawing, ActionParameters::None) => {
+                let commands = crate::drawing_delete_plan(
+                    document.session().project(),
+                    invocation.context.view.expect("view"),
+                    &invocation.context.selection,
+                )
+                .map_err(|e| ActionDispatchError::Disabled(ActionDisabled::DrawingDelete(e)))?;
+                document
+                    .execute_batch(revision, commands)
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(vec![])
+            }
+            (ActionHandler::ConnectTerminals, ActionParameters::None) => {
+                request(ActionRequestKind::ConnectTerminals, None)
+            }
+            (ActionHandler::ConnectTerminals, ActionParameters::Connection(preview)) => {
+                if preview.revision() != revision || Some(preview.view()) != invocation.context.view
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                let route = preview.route();
+                document
+                    .execute_batch(revision, preview.commands())
+                    .map_err(ActionDispatchError::Edit)?;
+                ActionOutcome::Selection(vec![ecad_domain::ObjectRef::Route(route)])
+            }
+            (ActionHandler::Editor(operation), ActionParameters::None) => {
+                request(ActionRequestKind::Editor(operation), None)
+            }
+            (ActionHandler::RepeatShape, ActionParameters::None) => {
+                request(ActionRequestKind::RepeatShape, None)
+            }
+            (ActionHandler::CameraViews, ActionParameters::None) => {
+                request(ActionRequestKind::CameraViews, None)
+            }
+            (ActionHandler::AppearanceSettings, ActionParameters::None) => {
+                request(ActionRequestKind::AppearanceSettings, None)
+            }
+            (ActionHandler::RibbonSettings, ActionParameters::None) => {
+                request(ActionRequestKind::RibbonSettings, None)
+            }
+            (ActionHandler::WorkspaceLayout(layout), ActionParameters::None) => {
+                request(ActionRequestKind::WorkspaceLayout(layout), None)
+            }
             (ActionHandler::ToggleExplorer, ActionParameters::None) => {
                 request(ActionRequestKind::ToggleExplorer, None)
             }
@@ -111,11 +457,6 @@ impl ActionDispatcher {
             (ActionHandler::FitDrawing, ActionParameters::None) => {
                 request(ActionRequestKind::FitDrawing, None)
             }
-            (ActionHandler::ConnectionReport, ActionParameters::None) => {
-                ActionOutcome::ConnectionReport(Box::new(ConnectionReport::from_session(
-                    document.session(),
-                )))
-            }
             (ActionHandler::Undo, ActionParameters::None) => {
                 ActionOutcome::Edited(document.undo(revision).map_err(ActionDispatchError::Edit)?)
             }
@@ -126,6 +467,20 @@ impl ActionDispatcher {
                 document.save().map_err(ActionDispatchError::Store)?;
                 ActionOutcome::Saved
             }
+            (ActionHandler::SelectOther, ActionParameters::None) => {
+                request(ActionRequestKind::SelectOther, None)
+            }
+            (ActionHandler::FindInExplorer, ActionParameters::None) => {
+                request(ActionRequestKind::FindInExplorer, None)
+            }
+            (ActionHandler::LocateOnDrawing, parameters) => request(
+                crate::navigation_actions::locate_request(
+                    document.session().project(),
+                    &invocation.context,
+                    parameters,
+                )?,
+                None,
+            ),
             (ActionHandler::Properties, ActionParameters::None) => ActionOutcome::Properties(
                 inspect_properties(
                     document.session().project(),
@@ -134,109 +489,34 @@ impl ActionDispatcher {
                 .map_err(ActionDispatchError::Model)?,
             ),
             (
-                ActionHandler::MoveSelection,
-                ActionParameters::PreviewMove {
-                    reference,
-                    placement,
-                },
-            ) => ActionOutcome::MovePreview(Box::new(
-                preview_move(
-                    document.session(),
-                    invocation.context.selection.iter().copied(),
-                    reference,
-                    placement,
-                )
-                .map_err(ActionDispatchError::MovePreview)?,
-            )),
-            (ActionHandler::MoveSelection, ActionParameters::CommitMove(preview)) => {
-                if preview.layout().selection() != &invocation.context.selection
-                    || Some(preview.layout().view()) != invocation.context.view
-                {
-                    return Err(ActionDispatchError::WrongParameters);
-                }
-                ActionOutcome::Edited(
-                    document
-                        .apply_layout_preview(preview.into_layout())
-                        .map_err(ActionDispatchError::Edit)?,
-                )
-            }
-            (ActionHandler::RotateSelection, ActionParameters::None) => {
-                request(ActionRequestKind::RotateSelection, None)
-            }
-            (ActionHandler::MirrorSelection, ActionParameters::None) => {
-                request(ActionRequestKind::MirrorSelection, None)
-            }
-            (ActionHandler::MoveSelection, ActionParameters::None) => {
-                request(ActionRequestKind::MoveSelection, None)
-            }
-            (ActionHandler::AlignSelection, ActionParameters::None) => {
-                request(ActionRequestKind::AlignSelection, None)
-            }
-            (ActionHandler::DistributeSelection, ActionParameters::None) => {
-                request(ActionRequestKind::DistributeSelection, None)
-            }
-            (
                 ActionHandler::MoveSelection
                 | ActionHandler::RotateSelection
                 | ActionHandler::MirrorSelection
                 | ActionHandler::AlignSelection
                 | ActionHandler::DistributeSelection,
-                ActionParameters::Layout(operation),
-            ) => {
-                if !handler.accepts_layout(operation) {
-                    return Err(ActionDispatchError::WrongParameters);
-                }
-                let plan = layout_plan(
-                    document.session().project(),
-                    invocation.context.selection.iter().copied(),
-                    operation,
-                )
-                .map_err(ActionDispatchError::Layout)?;
-                ActionOutcome::Edited(
-                    document
-                        .execute_batch(revision, plan.commands)
-                        .map_err(ActionDispatchError::Edit)?,
-                )
-            }
-            (
-                ActionHandler::MoveSelection
-                | ActionHandler::RotateSelection
-                | ActionHandler::MirrorSelection
-                | ActionHandler::AlignSelection
-                | ActionHandler::DistributeSelection,
-                ActionParameters::PreviewLayout(operation),
-            ) => {
-                if !handler.accepts_layout(operation) {
-                    return Err(ActionDispatchError::WrongParameters);
-                }
-                ActionOutcome::LayoutPreview(Box::new(
-                    preview_layout(
-                        document.session(),
-                        invocation.context.selection.iter().copied(),
-                        operation,
-                    )
-                    .map_err(ActionDispatchError::Layout)?,
-                ))
-            }
-            (
-                ActionHandler::MoveSelection
-                | ActionHandler::RotateSelection
-                | ActionHandler::MirrorSelection
-                | ActionHandler::AlignSelection
-                | ActionHandler::DistributeSelection,
-                ActionParameters::CommitLayout(preview),
-            ) => {
-                if !handler.accepts_layout(preview.operation())
-                    || preview.selection() != &invocation.context.selection
+                parameters,
+            ) => crate::layout_dispatch::dispatch(
+                handler,
+                parameters,
+                &invocation.action,
+                &invocation.context,
+                document,
+            )?,
+            (ActionHandler::CreateRoute, ActionParameters::Connection(preview)) => {
+                if preview.existing_conductor().is_none()
+                    || preview.revision() != revision
                     || Some(preview.view()) != invocation.context.view
                 {
                     return Err(ActionDispatchError::WrongParameters);
                 }
-                ActionOutcome::Edited(
+                let route = preview.route();
+                let commands = preview.commands();
+                if !commands.is_empty() {
                     document
-                        .apply_layout_preview(preview)
-                        .map_err(ActionDispatchError::Edit)?,
-                )
+                        .execute_batch(revision, commands)
+                        .map_err(ActionDispatchError::Edit)?;
+                }
+                ActionOutcome::Selection(vec![ecad_domain::ObjectRef::Route(route)])
             }
             (ActionHandler::CreateRoute, ActionParameters::None) => {
                 request(ActionRequestKind::RoutePlacement, None)
@@ -268,6 +548,38 @@ impl ActionDispatcher {
                     )
                     .map_err(ActionDispatchError::Edit)?,
             ),
+            (ActionHandler::PlaceSymbol, ActionParameters::None) => {
+                request(ActionRequestKind::SymbolPlacement, None)
+            }
+            (
+                ActionHandler::PlaceSymbol,
+                ActionParameters::Symbol {
+                    body,
+                    device,
+                    representation,
+                },
+            ) => {
+                if Some(representation.view) != invocation.context.view
+                    || (invocation.action.as_str() == "drawing.device.place") != device.is_some()
+                    || device
+                        .as_ref()
+                        .is_some_and(|d| d.id() != representation.device)
+                {
+                    return Err(ActionDispatchError::WrongParameters);
+                }
+                let plan = plan_symbol_placement(
+                    document.session().project(),
+                    body,
+                    device,
+                    *representation,
+                )
+                .map_err(ActionDispatchError::Model)?;
+                ActionOutcome::Edited(
+                    document
+                        .execute_batch(revision, plan.commands)
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
             (ActionHandler::Picture, ActionParameters::None) => {
                 request(ActionRequestKind::Picture, None)
             }
@@ -366,20 +678,25 @@ impl ActionDispatcher {
             (
                 ActionHandler::ProjectMetadata,
                 ActionParameters::ProjectProperties {
+                    imports,
                     metadata,
                     templates,
                 },
-            ) => ActionOutcome::Edited(
-                document
-                    .execute_batch(
-                        revision,
-                        vec![
-                            Command::ProjectMetadata(metadata),
-                            Command::TemplateDefaults(templates),
-                        ],
-                    )
-                    .map_err(ActionDispatchError::Edit)?,
-            ),
+            ) => {
+                let mut commands: Vec<_> = imports
+                    .into_iter()
+                    .map(Command::InsertTemplateRevision)
+                    .collect();
+                commands.extend([
+                    Command::ProjectMetadata(metadata),
+                    Command::TemplateDefaults(templates),
+                ]);
+                ActionOutcome::Edited(
+                    document
+                        .execute_batch(revision, commands)
+                        .map_err(ActionDispatchError::Edit)?,
+                )
+            }
             (ActionHandler::ProjectMetadata, ActionParameters::ProjectMetadata(values)) => {
                 ActionOutcome::Edited(
                     document
@@ -409,23 +726,29 @@ impl ActionDispatcher {
                         .map_err(ActionDispatchError::Edit)?,
                 )
             }
-            (ActionHandler::CreatePolyline, ActionParameters::Polyline { id, points }) => {
-                ActionOutcome::Edited(
-                    document
-                        .execute(
-                            revision,
-                            Command::Drawing(DrawingCommand::CreatePolyline {
-                                id,
-                                points,
-                                view: invocation
-                                    .context
-                                    .view
-                                    .expect("placement availability checked view"),
-                            }),
-                        )
-                        .map_err(ActionDispatchError::Edit)?,
-                )
-            }
+            (
+                ActionHandler::CreatePolyline,
+                ActionParameters::Polyline {
+                    id,
+                    points,
+                    ellipse,
+                },
+            ) => ActionOutcome::Edited(
+                document
+                    .execute(
+                        revision,
+                        Command::Drawing(DrawingCommand::CreatePolyline {
+                            ellipse,
+                            id,
+                            points,
+                            view: invocation
+                                .context
+                                .view
+                                .expect("placement availability checked view"),
+                        }),
+                    )
+                    .map_err(ActionDispatchError::Edit)?,
+            ),
             (ActionHandler::DrawingSettings, ActionParameters::DrawingSettings(settings)) => {
                 ActionOutcome::Edited(
                     document

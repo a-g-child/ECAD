@@ -1,5 +1,5 @@
 /** Caption/value block flow, measured in paper units and shared by preview and real sheets. */
-import type { FrameRow } from './types';
+import type { FrameRow } from './bridge/types';
 import { frameTextStyle } from './frame-text';
 import { renderText } from './text';
 type Cell = FrameRow['cells'][number];

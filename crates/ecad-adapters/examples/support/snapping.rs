@@ -19,6 +19,7 @@ fn probe(count: u128) -> Result<Value, Box<dyn Error>> {
     for id in 1..=count {
         let x = i64::try_from(id)? * 10_000;
         drawing.insert_polyline(DrawingPolyline {
+            ellipse: false,
             id: PolylineId::new(id)?,
             view,
             points: vec![DrawingPoint { x, y: 0 }, DrawingPoint { x: x + 1000, y: 0 }],

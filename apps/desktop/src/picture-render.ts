@@ -1,5 +1,5 @@
 /** One raster mapping for schematic, template and cell-bound pictures; bytes stay immutable. */
-import type { Picture } from './picture-controls';
+import type { Picture } from './shared/controls/picture-controls';
 let serial = 0;
 export function renderPicture(
   parent: SVGElement,

@@ -1,3 +1,4 @@
+import { exposeDrawingPoints } from './drawing-pointer.mjs';
 /** Annotation creation exercises fresh SVG objects, typed defaults, history and protected controls. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,6 +79,7 @@ export function registerAnnotationTests({
     await text(p).waitFor();
     await text(p).fill('Temporary annotation');
     await until(async () => !(await button(p, 'Apply').isDisabled()));
+    await exposeDrawingPoints(p, [[100, 0]]);
     const cursor = await p.locator('svg.drawing').evaluate((svg) => {
       const q = new DOMPoint(100, 0).matrixTransform(svg.getScreenCTM());
       return { x: q.x, y: q.y };
@@ -95,8 +97,13 @@ export function registerAnnotationTests({
     await until(async () => (await p.locator('.snap-marker').count()) === 0);
     await p.keyboard.up('Alt');
     await until(async () => (await p.locator('.snap-marker').count()) === 1);
-    // A focused Apply/Cancel control owns Tab and Enter even when snap cycling is available.
+    // Native footer navigation includes the explicit continuation choice before Cancel.
     await button(p, 'Apply').focus();
+    await p.keyboard.press('Tab');
+    assert.equal(
+      await button(p, 'Place another').evaluate((n) => n === document.activeElement),
+      true,
+    );
     await p.keyboard.press('Tab');
     assert.equal(await button(p, 'Cancel').evaluate((n) => n === document.activeElement), true);
     await p.keyboard.press('Enter');
@@ -190,6 +197,7 @@ export function registerAnnotationTests({
       }
       await route.continue();
     });
+    await exposeDrawingPoints(p, [[55, 35]]);
     const cursor = await p.locator('svg.drawing').evaluate((svg) => {
       const point = new DOMPoint(55, 35).matrixTransform(svg.getScreenCTM());
       return { x: point.x, y: point.y };

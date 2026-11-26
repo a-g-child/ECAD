@@ -1,10 +1,11 @@
+import { CanvasToolPanel, exactPositionFields } from './shared/tools/canvas-tool-panel';
 /** Reviewed exact layout; Rust owns pivots, alignment, spacing and proposed geometry. */
-import { dimension, readDimension, writeDimension } from './dimensions';
-import type { Context, Reply, TransformRow } from './types';
-import type { Shell } from './shell';
+import { dimension, readDimension, writeDimension } from './shared/controls/dimensions';
+import type { Context, Reply, TransformRow } from './bridge/types';
+import type { Shell } from './workspace/shell';
 import type { DrawingCanvas } from './canvas';
-import { element } from './ui';
-import { send, inputId, errorText } from './transport';
+import { element } from './shared/controls/ui';
+import { send, inputId, errorText } from './bridge/transport';
 export class LayoutTool {
   active = false;
   private generation = 0;
@@ -17,9 +18,10 @@ export class LayoutTool {
   private bar = element('div', 'move-bar layout-bar moving');
   private x = element('input', 'move-coordinate');
   private y = element('input', 'move-coordinate');
-  private xLabel = element('span', '', 'Pivot X');
-  private yLabel = element('span', '', 'Y');
-  private note = element('span', 'move-note');
+  private coordinates = exactPositionFields(this.x, this.y, 'Exact pivot');
+  private panel: CanvasToolPanel;
+  private errorMessage = '';
+  private previewMessage = '';
   private operation = element('select', 'layout-operation');
   private applyButton = element('button', 'plain', 'Apply');
   private cancelButton = element('button', 'plain', 'Cancel');
@@ -36,9 +38,20 @@ export class LayoutTool {
     this.operation.setAttribute('aria-label', 'Transform operation');
     for (const input of [this.x, this.y]) {
       input.inputMode = 'numeric';
-      input.addEventListener('input', () => this.queue());
+      const edited = () => {
+        this.errorMessage = '';
+        this.queue();
+      };
+      input.addEventListener('input', (event) => {
+        if (!(event as InputEvent).isComposing) edited();
+      });
+      input.addEventListener('compositionend', edited);
       input.addEventListener('keydown', (e) => {
         if (e.isComposing) return;
+        if (e.repeat && ['Enter', 'Escape'].includes(e.key)) {
+          e.preventDefault();
+          return;
+        }
         if (e.key === 'Enter') {
           e.preventDefault();
           void this.commit();
@@ -49,19 +62,20 @@ export class LayoutTool {
         }
       });
     }
-    this.operation.addEventListener('change', () => this.queue());
+    this.operation.addEventListener('change', () => {
+      this.errorMessage = '';
+      this.queue();
+    });
     this.applyButton.addEventListener('click', () => void this.commit());
     this.cancelButton.addEventListener('click', () => this.cancelAction());
-    this.bar.append(
-      this.operation,
-      this.xLabel,
-      this.x,
-      this.yLabel,
-      this.y,
-      this.applyButton,
-      this.cancelButton,
-      this.note,
-    );
+    const operation = element('label', 'placement-coordinate-fields', 'Operation');
+    operation.append(this.operation);
+    this.panel = new CanvasToolPanel(this.bar, {
+      content: [operation, this.coordinates],
+      fields: [this.operation, this.x, this.y],
+      actions: [this.applyButton, this.cancelButton],
+      hint: 'Enter: Apply · Escape: Cancel',
+    });
     shell.placement.append(this.bar);
     this.controls();
   }
@@ -76,8 +90,58 @@ export class LayoutTool {
     for (const node of [this.x, this.y, this.operation, this.cancelButton])
       node.disabled = this.committing || !this.row;
     this.applyButton.disabled = !this.valid || this.pumping || !!this.pending || this.committing;
+    const labels: Record<string, string> = {
+      rotate: 'rotation',
+      mirror: 'mirror',
+      align: 'origin alignment',
+      distribute: 'origin distribution',
+    };
+    const checking = this.pumping || !!this.pending;
+    const instructions: Record<string, string> = {
+      rotate: 'Choose a quarter-turn and an explicit pivot, then review the preview and Apply.',
+      mirror: 'Choose an axis through the explicit pivot, then review the preview and Apply.',
+      align: 'Choose the axis and exact coordinate for the selected origins, then Apply.',
+      distribute:
+        'Choose the axis. Origins are spaced equally between the retained outermost origins.',
+    };
+    this.panel.update({
+      active: this.active,
+      stage: !this.row
+        ? 'Preparing layout'
+        : this.committing
+          ? 'Applying layout'
+          : this.errorMessage
+            ? 'Check the layout'
+            : this.valid && !this.row.changed
+              ? 'Layout already matches'
+              : `Review ${labels[this.kind]}`,
+      instruction: this.errorMessage
+        ? 'Correct the exact coordinates or operation, or cancel.'
+        : this.committing
+          ? 'Finishing the captured layout…'
+          : this.valid && !this.row?.changed
+            ? 'Apply to close without changing the document, or adjust the operation.'
+            : instructions[this.kind],
+      error: this.errorMessage,
+      feedback: checking
+        ? 'Checking the latest layout…'
+        : this.valid
+          ? this.row?.changed
+            ? 'Preview only · Apply commits one undo operation'
+            : 'No document changes · redo is preserved'
+          : '',
+    });
+    this.applyButton.title =
+      this.errorMessage ||
+      (this.committing
+        ? 'Applying the captured layout'
+        : checking
+          ? 'Checking the latest layout'
+          : !this.valid
+            ? 'Prepare a valid layout first'
+            : 'Apply the captured layout preview');
+    this.applyButton.setAttribute('aria-description', this.applyButton.title);
     if (this.active) {
-      this.shell.sheets.disabled = true;
       this.shell.inspector.inert = true;
     }
     this.changed();
@@ -118,15 +182,11 @@ export class LayoutTool {
           : 'Transform operation',
     );
     dimension(this.x, kind === 'align' ? 'Alignment coordinate (µm)' : 'Pivot X (µm)');
-    this.xLabel.textContent = kind === 'align' ? 'At' : 'Pivot X';
-    this.x.hidden = this.xLabel.hidden = kind === 'distribute';
-    this.y.hidden = this.yLabel.hidden = arrange;
-    this.note.textContent =
-      kind === 'align'
-        ? 'Exact origin coordinate'
-        : kind === 'distribute'
-          ? 'Equal origin spacing · extrema retained'
-          : 'Explicit pivot';
+    this.coordinates.hidden = kind === 'distribute';
+    this.coordinates.querySelector('summary')!.textContent = arrange
+      ? 'Exact alignment coordinate'
+      : 'Exact pivot';
+    this.y.parentElement!.hidden = arrange;
     this.operation.replaceChildren(
       ...options.map(([value, text]) => {
         const option = element('option', '', text);
@@ -154,7 +214,7 @@ export class LayoutTool {
     }
   }
   private queue() {
-    if (!this.active || !this.row) return;
+    if (!this.active || !this.row || this.committing) return;
     this.valid = false;
     this.pending = {
       type: 'preview_transform',
@@ -181,7 +241,8 @@ export class LayoutTool {
           if (generation === this.generation && !this.pending) {
             this.valid = false;
             this.drawing.clearPreview();
-            this.status(errorText(error), true);
+            this.errorMessage = errorText(error);
+            this.previewStatus(this.errorMessage, true);
           }
         }
       }
@@ -195,12 +256,15 @@ export class LayoutTool {
     if (!reply.transform) throw new Error('Missing transform preview');
     this.row = reply.transform;
     this.valid = this.row.valid;
+    this.errorMessage = this.valid ? '' : (reply.message ?? 'The proposed layout is invalid');
     if (document.activeElement !== this.x) writeDimension(this.x, this.row.x);
     if (document.activeElement !== this.y) writeDimension(this.y, this.row.y);
     const pivot = this.kind === 'rotate' || this.kind === 'mirror';
     this.drawing.preview(
       this.row.scene,
-      pivot && this.row.valid ? [Number(this.row.x) / 1000, Number(this.row.y) / 1000] : undefined,
+      pivot && this.row.valid
+        ? { position: [Number(this.row.x) / 1000, Number(this.row.y) / 1000] }
+        : undefined,
     );
     const labels: Record<string, string> = {
       rotate: 'Rotation',
@@ -208,7 +272,7 @@ export class LayoutTool {
       align: 'Origin alignment',
       distribute: 'Origin distribution',
     };
-    this.status(
+    this.previewStatus(
       reply.message ??
         (this.row.changed
           ? `${labels[this.kind]} preview · Apply or Escape to cancel`
@@ -216,6 +280,12 @@ export class LayoutTool {
       !this.row.valid,
     );
     this.controls();
+  }
+  private previewStatus(message: string, error = false) {
+    const key = `${error}:${message}`;
+    if (key === this.previewMessage) return;
+    this.previewMessage = key;
+    this.status(message, error);
   }
   async commit() {
     if (!this.active || !this.valid || this.pumping || this.pending || !this.row || this.committing)
@@ -271,10 +341,10 @@ export class LayoutTool {
     this.valid = false;
     this.committing = false;
     this.pending = null;
+    this.errorMessage = this.previewMessage = '';
     if (wasActive) {
       this.drawing.movement = null;
       this.drawing.clearPreview();
-      this.shell.sheets.disabled = false;
       this.shell.inspector.inert = false;
     }
     this.controls();

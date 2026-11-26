@@ -1,10 +1,12 @@
-import { controlHelp } from './control-help';
+import { dialogFrame } from './shared/controls/dialog-frame';
+import { SavedTemplateChooser } from './shared/controls/saved-template-chooser';
+import { controlHelp } from './shared/controls/control-help';
 /** Portable project information; profile import and sheet placement are separate future workflows. */
-import type { Context, MetadataRow, Reply, TemplateCatalog } from './types';
-import type { Shell } from './shell';
-import { element } from './ui';
+import type { Context, MetadataRow, Reply, TemplateCatalog } from './bridge/types';
+import type { Shell } from './workspace/shell';
+import { element } from './shared/controls/ui';
 import { textEditor, applyTextKey } from './text';
-import { send, inputId, errorText } from './transport';
+import { send, inputId, errorText } from './bridge/transport';
 export class MetadataDialog {
   private dialog = element('dialog', 'settings-dialog metadata-dialog');
   private form = element('form', 'settings-form');
@@ -15,6 +17,7 @@ export class MetadataDialog {
   private fields = new Map<string, HTMLTextAreaElement>();
   private templates = new Map<string, HTMLSelectElement>();
   private captured: Context | null = null;
+  private catalogToken: string | null = null;
   private pending = false;
   get active() {
     return this.dialog.open;
@@ -39,6 +42,7 @@ export class MetadataDialog {
     );
     this.form.append(title, this.body, this.error, actions);
     this.dialog.append(this.form);
+    dialogFrame(this.dialog, 'properties', this.applyButton, this.cancel, this.form);
     shell.app.append(this.dialog);
     this.form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -58,6 +62,7 @@ export class MetadataDialog {
   }
   open(context: Context, rows: MetadataRow[], catalog: TemplateCatalog) {
     this.captured = context;
+    this.catalogToken = catalog.token;
     this.error.textContent = '';
     this.fields.clear();
     this.body.replaceChildren();
@@ -80,6 +85,8 @@ export class MetadataDialog {
     }
     this.templates.clear();
     this.body.append(element('strong', 'metadata-group', 'Default drawing templates'));
+    if (catalog.library_error)
+      this.body.append(element('p', 'settings-note', catalog.library_error));
     for (const [key, label] of [
       ['schematic', 'Schematic template'],
       ['cover', 'Cover template'],
@@ -87,15 +94,11 @@ export class MetadataDialog {
     ] as const) {
       const field = element('select', 'property-input');
       field.setAttribute('aria-label', label);
-      for (const [value, name] of catalog.choices) {
-        const option = element('option', '', name);
-        option.value = value;
-        field.append(option);
-      }
-      field.value = catalog.defaults[key];
+      const chooser = new SavedTemplateChooser(field);
+      chooser.update(catalog.saved, catalog.defaults[key]);
       this.templates.set(key, field);
       const row = element('label', 'settings-field');
-      row.append(element('span', '', label), field);
+      row.append(element('span', '', label), chooser.element);
       this.body.append(row);
     }
     this.dialog.showModal();
@@ -116,6 +119,7 @@ export class MetadataDialog {
     try {
       const reply = await send({
         type: 'update_metadata',
+        template_catalog: this.catalogToken,
         template_defaults: Object.fromEntries(
           [...this.templates].map(([key, field]) => [key, field.value]),
         ),

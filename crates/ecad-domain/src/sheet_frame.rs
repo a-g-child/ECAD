@@ -78,6 +78,8 @@ pub struct FrameRect {
 /// Typed bindings; no executable expressions or machine-local profile lookups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameField {
+    /// Stable semantic sheet-entry binding in the current template definition.
+    SheetEntry(crate::TemplateFieldId),
     /// Copied portable project metadata.
     Metadata(MetadataField),
     /// Literal drawing-package title.
@@ -96,6 +98,9 @@ pub enum FrameField {
 impl FrameField {
     /// Resolve a known semantic key without treating an unknown field as literal text.
     pub fn from_key(key: &str) -> Option<Self> {
+        if let Some(id) = key.strip_prefix("sheet.entry:") {
+            return id.parse().ok().map(Self::SheetEntry);
+        }
         if let Some(field) = MetadataField::from_key(key) {
             return Some(Self::Metadata(field));
         }
@@ -111,19 +116,21 @@ impl FrameField {
         .find(|field| field.key() == key)
     }
     /// Stable semantic identity, also used by the bundled template's cells.
-    pub fn key(self) -> &'static str {
+    pub fn key(self) -> String {
         match self {
-            Self::Metadata(field) => field.key(),
-            Self::DocumentTitle => "document.title",
-            Self::DocumentNumber => "document.number",
-            Self::DocumentRevision => "document.revision",
-            Self::SheetTitle => "sheet.title",
-            Self::SheetNumber => "sheet.number",
-            Self::DocumentSheetCount => "document.sheet_count",
+            Self::SheetEntry(id) => format!("sheet.entry:{id}"),
+            Self::Metadata(field) => field.key().into(),
+            Self::DocumentTitle => "document.title".into(),
+            Self::DocumentNumber => "document.number".into(),
+            Self::DocumentRevision => "document.revision".into(),
+            Self::SheetTitle => "sheet.title".into(),
+            Self::SheetNumber => "sheet.number".into(),
+            Self::DocumentSheetCount => "document.sheet_count".into(),
         }
     }
     pub(crate) fn caption(self) -> &'static str {
         match self {
+            Self::SheetEntry(_) => "Sheet entry",
             Self::Metadata(field) => field.label(),
             Self::DocumentTitle => "Document",
             Self::DocumentNumber => "Document number",
@@ -187,6 +194,16 @@ impl Project {
             .unwrap_or(sheet.template.unwrap_or(document.default_template));
         let layout = self.sheet_template_layout(sheet, document.default_template)?;
         let resolve_field = |field| match field {
+            FrameField::SheetEntry(id) => self
+                .sheet_template_pin(sheet, document.default_template)
+                .and_then(|pin| {
+                    layout
+                        .fields()
+                        .iter()
+                        .find(|f| f.id == id)
+                        .and_then(|f| self.sheet_field_value(sheet, pin.definition, f))
+                        .map(str::to_owned)
+                }),
             FrameField::Metadata(field) => self.metadata().value(field).map(str::to_owned),
             FrameField::DocumentTitle => Some(document.title.clone()),
             FrameField::DocumentNumber => Some(document.number.clone()),

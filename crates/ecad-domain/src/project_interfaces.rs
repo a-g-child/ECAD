@@ -46,6 +46,15 @@ impl Project {
     /// # Errors
     /// Missing ports or invalidated outer interfaces, conductors, or cable ends restore it.
     pub fn remove_port(&mut self, id: InterfacePortId) -> Result<InterfacePort, ModelError> {
+        if self.hierarchy_drawings().values().any(|h| {
+            h.continuations.contains_key(&id) || h.continuations.values().any(|c| c.port == id)
+        }) {
+            return Err(crate::HierarchyDrawingError(
+                "Resolve interface continuations before removing this port".into(),
+            )
+            .into());
+        }
+
         self.ensure_editable(OwnedObject::Port(id))?;
         let port = self.ports.remove(&id).ok_or(ModelError::MissingPort(id))?;
         let key = (port.subsystem(), port.terminal());

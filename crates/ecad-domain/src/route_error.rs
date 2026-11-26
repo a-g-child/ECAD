@@ -36,6 +36,8 @@ pub enum RouteError {
     AttachedEndpoint(RouteId),
     /// Perpendicular segment dragging is defined only for orthogonal routes.
     OrthogonalRequired(RouteId),
+    /// No shorter connected replacement exists while preserving both route endpoints.
+    SegmentRequired(RouteId),
     /// An exact layout snapshot has missing/extra/rebound routes or anchor identity changes.
     LayoutMismatch(AnchorId),
 }

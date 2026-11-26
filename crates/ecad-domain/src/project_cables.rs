@@ -37,6 +37,22 @@ impl Project {
     /// # Errors
     /// Returns a missing-cable error without mutation when absent.
     pub fn remove_cable(&mut self, id: CableId) -> Result<Cable, ModelError> {
+        if self.cable_part_states.contains_key(&id) {
+            return Err(crate::PartError::Invalid(
+                "Clear cable part requirements and selection before ungrouping this cable".into(),
+            )
+            .into());
+        }
+        if self
+            .hierarchy_drawings()
+            .values()
+            .any(|h| h.cables.contains_key(&id))
+        {
+            return Err(crate::HierarchyDrawingError(
+                "Remove the cable's overview representations before removing its grouping".into(),
+            )
+            .into());
+        }
         self.ensure_editable(OwnedObject::Cable(id))?;
         let cable = self
             .cables
@@ -46,6 +62,58 @@ impl Project {
             self.conductor_cables.remove(&conductor);
         }
         Ok(cable)
+    }
+
+    /// Replace addressed complete cable bodies together, retaining exact old bodies.
+    /// # Errors
+    /// Pinned bodies, mismatched map identities, invalid wiring/core membership or
+    /// invalidated hierarchy representations reject without exposing intermediate removals.
+    pub fn replace_cables(
+        &mut self,
+        changes: std::collections::BTreeMap<CableId, Option<Cable>>,
+    ) -> Result<std::collections::BTreeMap<CableId, Option<Cable>>, ModelError> {
+        let previous = changes
+            .keys()
+            .map(|id| (*id, self.cable(*id).cloned()))
+            .collect();
+        let mut candidate = self.clone();
+        for (id, value) in &changes {
+            self.ensure_editable(OwnedObject::Cable(*id))?;
+            if value.as_ref().is_some_and(|c| c.id() != *id) {
+                return Err(crate::HierarchyDrawingError(
+                    "Cable replacement key differs from its identity".into(),
+                )
+                .into());
+            }
+            if let Some(old) = candidate.cables.remove(id) {
+                for core in old.conductors() {
+                    candidate.conductor_cables.remove(&core);
+                }
+            }
+        }
+        for cable in changes.into_values().flatten() {
+            candidate.insert_cable(cable)?;
+        }
+        candidate.validate()?;
+        *self = candidate;
+        Ok(previous)
+    }
+
+    /// Replace only source-owned construction records, returning the exact prior value.
+    /// # Errors
+    /// Missing/pinned cable, foreign cores or incompatible bond targets reject atomically.
+    pub fn set_cable_structure(
+        &mut self,
+        id: CableId,
+        structure: crate::CableStructure,
+    ) -> Result<crate::CableStructure, ModelError> {
+        self.ensure_editable(OwnedObject::Cable(id))?;
+        let old = self.cable(id).ok_or(ModelError::MissingCable(id))?;
+        let candidate = old.clone().with_structure(structure)?;
+        self.check_cable(&candidate)?;
+        let previous = old.structure().clone();
+        self.cables.insert(id, candidate);
+        Ok(previous)
     }
 
     pub(super) fn check_cable(&self, cable: &Cable) -> Result<(), ModelError> {
@@ -59,6 +127,22 @@ impl Project {
                 _ => {}
             }
         }
+        for bond in cable.structure().bonds() {
+            self.check_terminal(Some(bond.terminal()))?;
+            let matches = match cable.endpoint(bond.end()) {
+                CableEndpoint::Device(d) => self.terminal_owner(bond.terminal()) == Some(d),
+                CableEndpoint::Subsystem(s) => self.exposes_terminal(s, bond.terminal()),
+            };
+            if !matches {
+                return Err(crate::CableStructureError::BondEndpoint(
+                    cable.id(),
+                    bond.id(),
+                    bond.terminal(),
+                )
+                .into());
+            }
+        }
+        let mut marks = std::collections::BTreeMap::new();
         for id in cable.conductors() {
             if self
                 .conductor_cables
@@ -71,8 +155,19 @@ impl Project {
                 .conductors
                 .get(&id)
                 .ok_or(ModelError::MissingConductor(id))?;
+            if let Some(mark) = &conductor.physical().core_mark
+                && let Some(existing) = marks.insert(mark.as_str(), id)
+            {
+                return Err(crate::ConductorPhysicalError::DuplicateCoreMark {
+                    cable: cable.id(),
+                    existing,
+                    proposed: id,
+                }
+                .into());
+            }
             self.check_core_endpoints(cable, conductor)?;
         }
+        self.check_cable_part_body(cable)?;
         Ok(())
     }
 

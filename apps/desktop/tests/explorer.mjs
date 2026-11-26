@@ -1,3 +1,5 @@
+import { activeSheetId } from './sheet-navigation.mjs';
+import { clickCommand, commandControl } from './command-surface.mjs';
 /** Page/electrical navigation uses real loaded documents, shared actions and sheet guards. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +18,6 @@ export function registerExplorerTests({
   const pages = (p) => p.locator('.tree[data-mode="pages"]');
   const electrical = (p) => p.locator('.tree[data-mode="electrical"]');
   const sheet = (p, id) => pages(p).locator(`button[data-sheet="${id}"]`);
-  const display = (p) => p.getByRole('combobox', { name: 'Sheet display', exact: true });
   const dialog = (p) => p.getByRole('dialog', { name: 'Sheets and paper', exact: true });
   const control = (p, name) => dialog(p).getByRole('button', { name, exact: true });
   const field = (p, name) => dialog(p).getByRole('textbox', { name, exact: true });
@@ -26,7 +27,7 @@ export function registerExplorerTests({
     await until(async () => !(await button(p, 'Save project').isDisabled()));
   }
   async function cover(p) {
-    await button(p, 'Sheets and paper').click();
+    await clickCommand(p, 'Sheets and paper');
     await dialog(p).waitFor();
     await control(p, 'New sheet').click();
     await until(async () => !(await field(p, 'Sheet title').isDisabled()));
@@ -42,11 +43,99 @@ export function registerExplorerTests({
       .getByRole('button', { name: /COVER · Cover sheet/ })
       .getAttribute('data-sheet');
   }
+  test('explorer sheet drag ordering preserves numbers and active view with exact history and document boundaries', async () => {
+    const original = JSON.parse(await readFile(project(), 'utf8'));
+    const data = structuredClone(original);
+    const source = data.sheets[0];
+    const ids = Array.from({ length: 5 }, (_, i) => (100 + i).toString(16).padStart(32, '0'));
+    data.sheets = ids.map((id, i) => ({
+      ...source,
+      id,
+      number: `DRAG-${i}`,
+      title: `Drag sheet ${i}`,
+      placement: null,
+    }));
+    data.drawing_documents = [
+      { ...data.drawing_documents[0], title: 'Drag main', sheets: ids.slice(0, 3) },
+      {
+        ...data.drawing_documents[0],
+        id: 'f'.repeat(32),
+        number: 'DND2',
+        title: 'Drag secondary',
+        sheets: ids.slice(3),
+      },
+    ];
+    await replaceProject(data);
+    const p = await page({ electrical: false });
+    await pressAction(p, 'Save project', 'Project saved');
+    const baseline = JSON.parse(await readFile(project(), 'utf8'));
+    const active = await activeSheetId(p);
+    const order = () =>
+      pages(p)
+        .locator('button[data-sheet]')
+        .evaluateAll((rows) => rows.map((row) => row.dataset.sheet));
+    const drag = async (from, to, after = true) => {
+      await sheet(p, from).dragTo(sheet(p, to), { targetPosition: { x: 40, y: after ? 24 : 2 } });
+    };
+    await drag(ids[0], ids[2]);
+    await until(
+      async () =>
+        JSON.stringify(await order()) === JSON.stringify([ids[1], ids[2], ids[0], ids[3], ids[4]]),
+    );
+    assert.equal(await activeSheetId(p), active);
+    assert.equal(await sheet(p, active).getAttribute('aria-current'), 'page');
+    await pressAction(p, 'Save project', 'Project saved');
+    const moved = JSON.parse(await readFile(project(), 'utf8'));
+    assert.deepEqual(moved.drawing_documents[0].sheets, [ids[1], ids[2], ids[0]]);
+    assert.deepEqual(moved.drawing, baseline.drawing);
+    assert.deepEqual(
+      [...moved.sheets].sort((a, b) => a.id.localeCompare(b.id)),
+      [...baseline.sheets].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    await pressAction(p, 'Undo', 'Undo complete');
+    await drag(ids[0], ids[0]);
+    assert.equal(await commandControl(p, 'Redo').isDisabled(), false);
+    await pressAction(p, 'Redo', 'Redo complete');
+    await drag(ids[0], ids[3]);
+    assert.deepEqual(await order(), [ids[1], ids[2], ids[0], ids[3], ids[4]]);
+    assert.equal(await pages(p).locator('[data-sheet-drop]').count(), 0);
+    // Reordering the second document must use its global offset without transferring ownership.
+    await drag(ids[4], ids[3], false);
+    await until(
+      async () =>
+        JSON.stringify(await order()) === JSON.stringify([ids[1], ids[2], ids[0], ids[4], ids[3]]),
+    );
+    await pressAction(p, 'Undo', 'Undo complete');
+    await pressAction(p, 'Undo', 'Undo complete');
+    await pressAction(p, 'Save project', 'Project saved');
+    assert.deepEqual(JSON.parse(await readFile(project(), 'utf8')), baseline);
+    // A cancelled gesture clears the insertion marker and keeps redo.
+    const transfer = await p.evaluateHandle(() => new DataTransfer());
+    await sheet(p, ids[0]).dispatchEvent('dragstart', { dataTransfer: transfer });
+    const box = await sheet(p, ids[2]).boundingBox();
+    await sheet(p, ids[2]).dispatchEvent('dragover', {
+      dataTransfer: transfer,
+      clientY: box.y + 24,
+    });
+    assert.equal(await pages(p).locator('[data-sheet-drop]').count(), 1);
+    await sheet(p, ids[0]).press('Escape');
+    await sheet(p, ids[2]).dispatchEvent('drop', { dataTransfer: transfer, clientY: box.y + 24 });
+    assert.equal(await pages(p).locator('[data-sheet-drop]').count(), 0);
+    assert.equal(await commandControl(p, 'Redo').isDisabled(), false);
+    assert.deepEqual(await order(), ids);
+    await p.reload();
+    await pages(p).waitFor();
+    assert.deepEqual(await order(), ids);
+    assert.deepEqual(p.errors, []);
+    await transfer.dispose();
+    await p.close();
+    await replaceProject(original);
+  });
   test('Pages is the default; mode actions preserve selection, history, expansion and fixed panes', async () => {
     const p = await page({ electrical: false }),
       before = await bounds(p);
     const original = await readFile(project(), 'utf8'),
-      id = await display(p).inputValue();
+      id = await activeSheetId(p);
     assert.equal(await button(p, 'Project pages').getAttribute('aria-pressed'), 'true');
     assert.equal(
       await p.getByRole('navigation', { name: 'Project pages', exact: true }).count(),
@@ -96,7 +185,7 @@ export function registerExplorerTests({
     await branch.locator(':scope > summary').click();
     await sheet(p, id).focus();
     await p.keyboard.press('Enter');
-    assert.equal(await display(p).inputValue(), id);
+    assert.equal(await activeSheetId(p), id);
     assert.deepEqual(await bounds(p), before);
     assert.doesNotMatch(await p.title(), /^●/);
     assert.equal(await readFile(project(), 'utf8'), original);
@@ -106,10 +195,15 @@ export function registerExplorerTests({
   });
   test('page clicks and context menus share sheet identity; draft guards prevent retarget and undo updates the tree', async () => {
     const p = await page({ electrical: false }),
-      original = await display(p).inputValue();
+      original = await activeSheetId(p);
     const id = await cover(p);
     await sheet(p, id).click();
-    assert.equal(await display(p).inputValue(), id);
+    await until(async () => (await activeSheetId(p)) === id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
+    assert.equal(await activeSheetId(p), id);
     assert.equal(await sheet(p, id).getAttribute('aria-current'), 'page');
     assert.equal(await button(p, 'Create annotation · T').isDisabled(), true);
     await sheet(p, id).click({ button: 'right' });
@@ -118,6 +212,11 @@ export function registerExplorerTests({
     await control(p, 'Close').click();
     await dialog(p).waitFor({ state: 'hidden' });
     await sheet(p, original).click();
+    await until(async () => (await activeSheetId(p)) === original);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
     await p.locator('.canvas').focus();
     await p.keyboard.press('t');
     const text = p.getByRole('textbox', { name: 'Annotation text', exact: true });
@@ -131,7 +230,7 @@ export function registerExplorerTests({
     assert.equal(await button(p, 'Electrical explorer').isDisabled(), true);
     await sheet(p, id).dispatchEvent('click');
     await sheet(p, id).dispatchEvent('contextmenu');
-    assert.equal(await display(p).inputValue(), original);
+    assert.equal(await activeSheetId(p), original);
     assert.equal(await dialog(p).isVisible(), false);
     assert.equal(await text.inputValue(), 'Unfinished sheet draft');
     await text.press('Escape');
@@ -196,7 +295,12 @@ export function registerExplorerTests({
     assert.equal(await pages(p).locator('literal').count(), 0);
     await sheet(p, clone.id).focus();
     await p.keyboard.press('Enter');
-    assert.equal(await display(p).inputValue(), clone.id);
+    await until(async () => (await activeSheetId(p)) === clone.id);
+    await until(
+      async () =>
+        !(await p.locator('.quick-access button[data-action="document.save"]').isDisabled()),
+    );
+    assert.equal(await activeSheetId(p), clone.id);
     await mode(p, 'electrical');
     assert.equal(await electrical(p).getByText('FUNCTIONAL STRUCTURE', { exact: true }).count(), 1);
     await mode(p, 'pages');

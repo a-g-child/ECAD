@@ -7,5 +7,10 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/bridge': 'http://127.0.0.1:3838' },
   },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    rollupOptions: {
+      input: { main: 'index.html', library: 'symbol-library.html', cables: 'cable-library.html' },
+    },
+  },
 });

@@ -6,10 +6,84 @@ use ecad_domain::{
 };
 use ecad_domain::{DefinitionRef, InstanceBinding, InstanceState, SubsystemRevision};
 use std::sync::Arc;
+#[path = "command_numbers.rs"]
+mod numbers;
 
 /// A committed document edit, independent of UI tool activation or transport DTOs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
+    /// Bundle a project-local immutable cable declaration.
+    InsertCablePart(Arc<ecad_domain::CablePart>),
+    /// Remove only an unused cable declaration.
+    RemoveCablePart(ecad_domain::ManufacturerPartRef),
+    /// Replace independent real-cable requirements/selection with an exact inverse.
+    CablePartState {
+        /// Actual existing cable.
+        cable: CableId,
+        /// Complete desired requirements and explicit real-core mapping.
+        state: ecad_domain::CablePartState,
+    },
+    /// Bundle an immutable project part declaration, outside any external publication workflow.
+    InsertManufacturerPart(Arc<ecad_domain::ManufacturerPart>),
+    /// Remove only an unused bundled declaration.
+    RemoveManufacturerPart(ecad_domain::ManufacturerPartRef),
+    /// Replace one real occurrence's complete generic requirements/selection with an exact inverse.
+    DevicePartState {
+        /// Real existing device.
+        device: DeviceId,
+        /// Complete explicit desired state; default restores wholly generic design.
+        state: ecad_domain::DevicePartState,
+    },
+    /// Bundle an immutable connector profile without publishing to a shared library.
+    InsertConnectorProfile(Arc<ecad_domain::ConnectorProfile>),
+    /// Remove an unused profile, retaining its exact body in history.
+    RemoveConnectorProfile(ecad_domain::ConnectorProfileRef),
+    /// Replace one whole drawing representation; None removes only that representation.
+    ConnectionLabel {
+        /// Stable drawing identity.
+        id: ecad_domain::ConnectionLabelId,
+        /// Desired complete representation, whose identity must match.
+        label: Option<ecad_domain::ConnectionLabel>,
+    },
+    /// Replace sheet-owned hierarchy layouts with exact addressed inverses.
+    HierarchyDrawings(
+        std::collections::BTreeMap<ecad_domain::SheetId, Option<ecad_domain::HierarchyDrawing>>,
+    ),
+    /// Replace complete cable bodies atomically, preserving cross-view references.
+    ReplaceCables(std::collections::BTreeMap<CableId, Option<Cable>>),
+    /// Replace complete cable construction with exact localized history.
+    SetCableStructure {
+        /// Real owning cable occurrence.
+        cable: CableId,
+        /// Full desired pairs, screens and bonds.
+        structure: ecad_domain::CableStructure,
+    },
+    /// Replace one real conductor’s physical properties, retaining an exact inverse.
+    SetCorePhysical(ConductorId, ecad_domain::ConductorPhysical),
+    /// Install one explicit terminal bridge.
+    InsertTerminalBridge(ecad_domain::TerminalBridge),
+    /// Replace one installed bridge with an exact previous-body inverse.
+    ReplaceTerminalBridge(ecad_domain::TerminalBridge),
+    /// Remove an editable bridge without touching wires or drawing geometry.
+    RemoveTerminalBridge(ecad_domain::TerminalBridgeId),
+    /// Insert a device-local fixed conductive relation.
+    InsertInternalLink {
+        /// Editable owning device.
+        device: DeviceId,
+        /// Validated link identity and members.
+        link: ecad_domain::InternalLink,
+    },
+    /// Remove a device-local fixed relation, retaining its exact members for undo.
+    RemoveInternalLink {
+        /// Owning device.
+        device: DeviceId,
+        /// Existing device-local identity.
+        link: ecad_domain::InternalLinkId,
+    },
+    /// Simultaneously replace addressed project numbers, validating the final map and retaining exact old values.
+    ReplaceWireNumbers(std::collections::BTreeMap<ConductorId, Option<String>>),
+    /// Saved symbol bodies, complete placements and exact owned group layouts.
+    Symbol(Box<crate::SymbolCommand>),
     /// Replace complete template/default assignments with exact localized undo.
     TemplateAssignments(ecad_domain::TemplateAssignments),
     /// Bundle an explicitly selected complete template revision; does not assign sheets.
@@ -52,6 +126,26 @@ pub enum Command {
         expected: InstanceBinding,
         /// Same-lineage target with preserved surviving identities.
         target: InstanceBinding,
+    },
+    /// Restore a removed conductor and its exact project occurrence number.
+    RestoreNumberedConductor {
+        /// Exact removed conductor.
+        conductor: Conductor,
+        /// Retained project number.
+        number: String,
+    },
+    /// Restore adoption and the previous occurrence parameters, including removed conductors.
+    RestoreNumberedAdoption {
+        /// Current source pin.
+        expected: InstanceBinding,
+        /// Pin being restored.
+        target: InstanceBinding,
+        /// Exact numbers on the restored occurrence.
+        numbers: std::collections::BTreeMap<ConductorId, String>,
+        /// Device source bodies introduced by the forward adoption, removed on restoration.
+        remove_parts: Vec<ecad_domain::ManufacturerPartRef>,
+        /// Cable source bodies introduced by the forward adoption, removed on restoration.
+        remove_cable_parts: Vec<ecad_domain::ManufacturerPartRef>,
     },
     /// Bundle one immutable reusable revision into the project.
     InsertDefinition(Arc<SubsystemRevision>),
@@ -119,6 +213,138 @@ impl Command {
     /// Apply one validated edit, returning its inverse or `None` for a no-op.
     pub(crate) fn apply(&self, project: &mut Project) -> Result<Option<Self>, ModelError> {
         let inverse = match self {
+            Self::InsertCablePart(p) => {
+                if !project.insert_cable_part(p.clone())? {
+                    return Ok(None);
+                }
+                Self::RemoveCablePart(p.reference())
+            }
+            Self::RemoveCablePart(r) => Self::InsertCablePart(project.remove_cable_part(*r)?),
+            Self::CablePartState { cable, state } => {
+                let old = project.set_cable_part_state(*cable, state.clone())?;
+                if &old == state {
+                    return Ok(None);
+                }
+                Self::CablePartState {
+                    cable: *cable,
+                    state: old,
+                }
+            }
+
+            Self::InsertManufacturerPart(p) => {
+                if !project.insert_manufacturer_part(p.clone())? {
+                    return Ok(None);
+                }
+                Self::RemoveManufacturerPart(p.reference())
+            }
+            Self::RemoveManufacturerPart(r) => {
+                Self::InsertManufacturerPart(project.remove_manufacturer_part(*r)?)
+            }
+            Self::DevicePartState { device, state } => {
+                let old = project.set_device_part_state(*device, state.clone())?;
+                if &old == state {
+                    return Ok(None);
+                }
+                Self::DevicePartState {
+                    device: *device,
+                    state: old,
+                }
+            }
+            Self::InsertConnectorProfile(p) => {
+                if !project.insert_connector_profile(p.clone())? {
+                    return Ok(None);
+                }
+                Self::RemoveConnectorProfile(p.reference())
+            }
+            Self::RemoveConnectorProfile(r) => {
+                Self::InsertConnectorProfile(project.remove_connector_profile(*r)?)
+            }
+            Self::ConnectionLabel { id, label } => {
+                if project.connection_label(*id) == label.as_ref() {
+                    return Ok(None);
+                }
+                let old = if let Some(label) = label {
+                    if label.id != *id {
+                        return Err(ecad_domain::ConnectionLabelError::Invalid(
+                            "Label identity does not match command target".into(),
+                        )
+                        .into());
+                    }
+                    project.upsert_connection_label(label.clone())?
+                } else {
+                    Some(project.remove_connection_label(*id)?)
+                };
+                Self::ConnectionLabel {
+                    id: *id,
+                    label: old,
+                }
+            }
+            Self::HierarchyDrawings(changes) => {
+                let old = project.replace_hierarchy_drawings(changes.clone())?;
+                if &old == changes {
+                    return Ok(None);
+                }
+                Self::HierarchyDrawings(old)
+            }
+            Self::ReplaceCables(changes) => {
+                let old = project.replace_cables(changes.clone())?;
+                if &old == changes {
+                    return Ok(None);
+                }
+                Self::ReplaceCables(old)
+            }
+            Self::SetCableStructure { cable, structure } => {
+                let old = project.set_cable_structure(*cable, structure.clone())?;
+                if &old == structure {
+                    return Ok(None);
+                }
+                Self::SetCableStructure {
+                    cable: *cable,
+                    structure: old,
+                }
+            }
+            Self::SetCorePhysical(id, value) => {
+                let old = project.set_conductor_physical(*id, value.clone())?;
+                if old == *value {
+                    return Ok(None);
+                }
+                Self::SetCorePhysical(*id, old)
+            }
+            Self::InsertTerminalBridge(b) => {
+                project.insert_terminal_bridge(b.clone())?;
+                Self::RemoveTerminalBridge(b.id())
+            }
+            Self::RemoveTerminalBridge(id) => {
+                Self::InsertTerminalBridge(project.remove_terminal_bridge(*id)?)
+            }
+            Self::ReplaceTerminalBridge(b) => {
+                let old = project.replace_terminal_bridge(b.clone())?;
+                if &old == b {
+                    return Ok(None);
+                }
+                Self::ReplaceTerminalBridge(old)
+            }
+            Self::InsertInternalLink { device, link } => {
+                project.insert_internal_link(*device, link.clone())?;
+                Self::RemoveInternalLink {
+                    device: *device,
+                    link: link.id(),
+                }
+            }
+            Self::RemoveInternalLink { device, link } => Self::InsertInternalLink {
+                device: *device,
+                link: project.remove_internal_link(*device, *link)?,
+            },
+            Self::ReplaceWireNumbers(changes) => {
+                let previous = project.replace_wire_numbers(changes.clone())?;
+                if &previous == changes {
+                    return Ok(None);
+                }
+                Self::ReplaceWireNumbers(previous)
+            }
+            Self::Symbol(command) => {
+                return Ok(command.apply(project)?.map(|c| Self::Symbol(Box::new(c))));
+            }
             Self::TemplateAssignments(value) => {
                 if &project.template_assignments() == value {
                     return Ok(None);
@@ -186,14 +412,31 @@ impl Command {
                 }
             }
             Self::AdoptInstance { expected, target } => {
-                project.adopt_instance(expected, target)?;
                 if expected == target {
+                    project.validate_adoption(expected, target)?;
                     return Ok(None);
                 }
-                Self::AdoptInstance {
-                    expected: target.clone(),
-                    target: expected.clone(),
-                }
+                numbers::adopt(project, expected, target, None, (&[], &[]))?
+            }
+            Self::RestoreNumberedAdoption {
+                expected,
+                target,
+                numbers,
+                remove_parts,
+                remove_cable_parts,
+            } => numbers::adopt(
+                project,
+                expected,
+                target,
+                Some(numbers),
+                (remove_parts, remove_cable_parts),
+            )?,
+            Self::RestoreNumberedConductor { conductor, number } => {
+                let mut candidate = project.clone();
+                candidate.insert_conductor(conductor.clone())?;
+                candidate.set_wire_number(conductor.id(), Some(number.clone()))?;
+                *project = candidate;
+                Self::RemoveConductor(conductor.id())
             }
             Self::InsertDefinition(revision) => {
                 if !project.insert_definition(Arc::clone(revision))? {
@@ -274,7 +517,14 @@ impl Command {
                 project.insert_conductor(conductor.clone())?;
                 Self::RemoveConductor(conductor.id())
             }
-            Self::RemoveConductor(id) => Self::InsertConductor(project.remove_conductor(*id)?),
+            Self::RemoveConductor(id) => {
+                let number = project.wire_number(*id).map(str::to_owned);
+                let conductor = project.remove_conductor(*id)?;
+                match number {
+                    Some(number) => Self::RestoreNumberedConductor { conductor, number },
+                    None => Self::InsertConductor(conductor),
+                }
+            }
             Self::SetTermination {
                 conductor,
                 end,

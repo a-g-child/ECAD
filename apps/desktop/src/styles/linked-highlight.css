@@ -1,0 +1,70 @@
+/* Temporary emphasis preserves authored ink and the independent selection state. */
+.visual-drawing [data-object].linked-highlight {
+  filter: drop-shadow(0 0 2px var(--accent));
+}
+.editor-tree button[data-object].linked-highlight {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.object-picker {
+  color: var(--text);
+  position: fixed;
+  margin: 0;
+  padding: var(--field-gap);
+  width: min(320px, calc(100vw - 16px));
+  max-height: min(440px, calc(100vh - 16px));
+  overflow: auto;
+}
+.object-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--field-gap);
+  width: 100%;
+  text-align: left;
+}
+.object-picker-row small {
+  color: inherit;
+  opacity: 0.75;
+}
+.object-picker-row:hover,
+.object-picker-row:focus-visible {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.drawing-locations {
+  inset: 0;
+  margin: auto;
+  width: min(420px, calc(100vw - 16px));
+  max-height: min(480px, calc(100vh - 16px));
+  padding: var(--field-gap);
+  color: var(--text);
+}
+.drawing-location-row {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.drawing-location-row small {
+  color: inherit;
+  opacity: 0.8;
+}
+.drawing-location-row:hover,
+.drawing-location-row:focus-visible {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
+.picker-add {
+  display: flex;
+  align-items: center;
+  gap: var(--field-gap);
+  padding: var(--field-gap);
+}
+
+.picker-add input {
+  accent-color: var(--accent-solid);
+}

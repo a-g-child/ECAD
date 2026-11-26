@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GraphicRow {
+    #[serde(
+        default,
+        skip_serializing_if = "crate::text_format_rows::TextFormatRow::is_empty"
+    )]
+    text_format: crate::text_format_rows::TextFormatRow,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     picture: Option<crate::picture_rows::PictureRow>,
     id: String,
@@ -31,6 +36,7 @@ impl From<&TemplateGraphic> for GraphicRow {
             TemplateGraphicShape::Ellipse => ("ellipse", vec![], vec![]),
         };
         Self {
+            text_format: (&g.text_format).into(),
             picture: match &g.shape {
                 TemplateGraphicShape::Picture(p) => Some(p.into()),
                 _ => None,
@@ -99,6 +105,7 @@ impl TryFrom<GraphicRow> for TemplateGraphic {
             _ => return Err(error()),
         };
         Ok(Self {
+            text_format: g.text_format.try_into()?,
             id: g.id.parse().map_err(|_| error())?,
             bounds: FrameRect {
                 x: b[0],
@@ -123,7 +130,7 @@ impl From<&TemplateTextRun> for RunRow {
             },
             TemplateTextRun::Field(f) => Self {
                 kind: "field".into(),
-                value: f.key().into(),
+                value: f.key(),
             },
         }
     }
