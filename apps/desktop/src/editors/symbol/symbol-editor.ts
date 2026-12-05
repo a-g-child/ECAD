@@ -85,6 +85,12 @@ export class SymbolEditor {
   get selectionsContext(): import('../../bridge/types').SymbolTarget[] {
     return this.selection.map((s) => ({ kind: s.kind === 'pin' ? 'pin' : 'artwork', id: s.id! }));
   }
+  get activeRibbonTool() {
+    const kind = this.canvas.dataset.tool;
+    if (kind === 'pin') return 'symbol.pin.place';
+    if (kind === 'arrange') return 'symbol.selection.arrange';
+    return kind ? 'symbol.draw.' + kind : this.gestureActive ? null : 'select';
+  }
   get active() {
     return this.view !== null;
   }
@@ -545,6 +551,10 @@ export class SymbolEditor {
     try {
       const edit = {
         kind: 'properties',
+        connection_mode: this.fields.connectionMode?.value,
+        contact_count: this.fields.contactCount
+          ? Number(this.fields.contactCount.value)
+          : undefined,
         name: this.fields.name.value,
         label: this.fields.label?.value ?? null,
         pin: selected?.kind === 'pin' ? selected.id : null,

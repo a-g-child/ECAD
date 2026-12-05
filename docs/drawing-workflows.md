@@ -1,6 +1,6 @@
 # Drawing and editing workflows
 
-Line, Rectangle, Circle, Ellipse and Polygon in the sheet, symbol and template editors offer **Keep placing**. With it enabled, each completed shape starts a fresh placement of the same kind. Escape discards the unfinished shape. Undo removes one completed shape at a time. Each workspace remembers its own setting. **Edit → Repeat last shape** (Shift+R on the canvas) restarts the most recently completed two-point shape tool in that editor. Cancelling a different shape or undoing a placement retains the last completed tool for the current session.
+Line, Rectangle, Circle, Ellipse and Polygon stay active after placement in the sheet, symbol and template editors. Escape exits and discards any unfinished shape. Each completed shape is one undo step. Click the first point to reveal compact dimension fields, or drag to place directly. Polygons also offer a side count before the first point. **Edit → Repeat last shape** (Shift+R on the canvas) restarts the most recently completed two-point shape tool in that editor. Cancelling a different shape or undoing a placement retains the last completed tool for the current session.
 
 In the symbol editor, **Locate off-grid pin** selects a pin that misses the schematic wiring grid. With several such pins, repeated clicks cycle through them in tree order. The canvas pans only if the target is outside the visible drawing area and preserves the current zoom.
 
@@ -23,9 +23,10 @@ Desktop interaction reference, 26 November 2026. Start in **Drawing** on a sheet
 | Feature | Where it is exposed | How to use it |
 | --- | --- | --- |
 | Line | All three editors | Place the start and end. Select the stroke and drag an endpoint to reshape it, or drag the stroke to move it. Properties offers endpoint coordinates, length and angle. Changing length or angle holds the start fixed. |
-| Rectangle | All three | Place opposite corners. Select the outline for four edge and four corner grips. An edge changes one dimension. A corner changes both. In Properties, enter X, Y, width or height. **Chamfer setback** bevels all four corners and produces an editable closed path. |
+| Rectangle | All three | Place opposite corners. Select the outline for four edge and four corner grips. An edge changes one dimension. A corner changes both. In Properties, enter X, Y, width or height. Choose **Draw → Corners → Fillet** to open the corner controls. In **Fillet corners**, toggle the corners by position and enter a shared **Corner radius**. For example, select both left buttons and enter 2 mm to round just the left end. **Draw → Corners → Chamfer** opens the setback field. A positive setback bevels all four corners and produces an editable closed path. |
 | Ellipse and circle | All three editors | Define an ellipse by its bounding corners or use **Circle** to place a centre and rim. A selected ellipse has four axis grips. The inspector offers a centre-preserving radius edit when the circle’s radius is a whole micrometre. |
 | Path and vertices | **Path** in all three | Click successive vertices. With the canvas focused, Backspace takes back the last point, Enter finishes and Escape cancels. Drag a selected vertex or edit its X/Y in Properties. The vertex table can insert, remove, reverse and close the path. For a line or rectangle, choose **Edit vertices** to switch from dimensions to individual coordinates. Focusing a vertex highlights its grip. |
+| Modify straight lines | Sheet **Draw → Modify** | **Trim** removes the side you pick up to a crossing boundary. **Extend** meets a boundary beyond an endpoint. Pick the line first and the boundary second. For **Fillet** or **Chamfer**, pick the side of each line to keep and enter a radius or equal setback. **Offset** takes a distance and a click on the side for the parallel copy. A completed fillet exposes start, radius and end grips. Drag the radius grip to reshape the curve with the endpoints fixed. For an older sampled fillet, select the path and choose **Properties → Geometry → Convert to circular arc**. The canvas previews the result. Press Enter or Apply to commit one undo step and continue. Escape discards the preview and leaves the tool. |
 | Regular polygon | Drawing, Symbol and Template | Place the centre, then point to the first vertex or type a radius. Tab moves to the angle, then the 3–32 side selector. Change the sides while previewing and press Enter in a dimension field or click to place. The result is a closed path. Its vertices remain individually editable. The side count is a creation setting. |
 | Text | All three | Place a sheet annotation, symbol text anchored to the definition, or template text containing literal text and field variables. Double-click a placed **sheet annotation** to type directly. Enter inserts a newline, Ctrl/Cmd+Enter accepts and Escape cancels. Use the contextual inspector for formatting. |
 | Pictures | Drawing and Template | Use **Insert → Picture** for a sheet reference or template artwork. Template cells can also contain a picture. |
@@ -234,7 +235,7 @@ Shared visual primitives: schematic Line and Rectangle actions now use the same 
 
 ## First visible device placement
 
-The Drawing ribbon and command search expose Place generic device and Place existing device representation. The initial placement dialog uses exact view coordinates through shared unit controls. Generic placement commits the saved two-pin body, one real device with two terminals and its mapped representation/anchors as one operation; another representation retains the existing equipment identity. The body and live designation are selectable independently of other representations. Pin circles address real owned terminal anchors. Shared inspector text controls update representation appearance; designation edits update the real device and every projected label. Move and body dragging use the existing closed previews, snap exclusions and exact connected-route layout/undo. Symbols remain translation-only; rotate/mirror and independent owned-pin movement are unavailable. Queued pointer placement and custom symbol editing retain their own task gates. See [decision 0071](decisions/0071-visible-device-representations.md).
+The Drawing ribbon and command search expose Place generic device and Place existing device representation. The initial placement dialog uses exact view coordinates through shared unit controls. Generic placement commits the saved two-pin body, one real device with two terminals and its mapped representation/anchors as one operation; another representation retains the existing equipment identity. The body and live designation are selectable independently of other representations. Pin circles address real owned terminal anchors. Shared inspector text controls update representation appearance; designation edits update the real device and every projected label. Move and body dragging use the existing closed previews, snap exclusions and exact connected-route layout/undo. Symbols support translation and mirroring about an explicit horizontal or vertical pivot axis. Mirror transforms complete owned pins and their connected routes while retaining electrical identity and readable text. Rotation and independent owned-pin movement remain unavailable. Queued pointer placement and custom symbol editing retain their own task gates. See [decision 0071](decisions/0071-visible-device-representations.md).
 
 The drawing-sheet visual grid and pointer snap grid now share one exact workspace spacing at drawing origin (0, 0). The footer toggles visibility; its settings separate visibility from grid snapping and offer dots/lines. Dense visual grids thin with zoom while snap spacing stays fixed. Other snap sources retain their existing priority, and grid coincidence never attaches electrical ends. See [decision 0075](decisions/0075-visible-drawing-grid.md).
 
@@ -275,3 +276,132 @@ Dragging an object or wire segment shows the geometry preview and snap feedback 
 
 
 Electrical authoring and subsystem/template revision forms compare automatically without a Preview button. One Apply drains the latest input proposal and commits only if valid; errors retain exact input. Necessary real-terminal/core/variant/field mappings remain explicit, and preview never writes history. See [ADR 0154](decisions/0154-automatic-form-previews-and-single-apply.md).
+
+### Moving a selected wired assembly
+
+Enclose the complete symbols, pins and wires, then drag any selected symbol body, pin or wire. Release commits the whole group in one undo step; Escape cancels. Owned pins and explicitly selected internal wires are deduplicated, so each wire moves once and retains its bends and real endpoint identities. Both attached ends of an explicitly selected wire must be carried by the group. Single-wire segment and free-end continuation gestures retain their existing behavior. See [ADR 0160](decisions/0160-complete-assembly-group-movement.md).
+
+### Keeping parallel wires separated during a move
+
+Move a device normally. Parallel orthogonal wires in a simple connector-to-connector corridor keep separate bend channels using the existing pin pitch. For a downward offset, the top wire leaves the fixed bank horizontally farthest, the middle less, and the bottom keeps the shortest straight lead. Generated fans leave at least 5 mm straight out of each connector before a bend. The order reverses for an upward offset and adapts to vertical banks. Small moves retain the minimum pitch too. Simple already-overlapping paths are repaired when the device is moved again.
+
+Authored bends that already meet the clearance and rigid complete-group moves retain their geometry. Complex detours and free paths keep their existing endpoint-editing policy. If the corridor is too narrow, the preview asks for more room rather than committing overlapping channels. Electrical connectivity never changes, and one Undo restores the exact previous paths. This is local spacing, not a general obstacle router. See [ADR 0161](decisions/0161-parallel-wire-bend-spacing.md).
+
+## Whole-object deletion and electrical tree consistency
+
+Delete/Backspace on complete devices or whole wire routes removes their actual electrical objects and affected representations across views, clearing the functional and drawing tree entries together. Devices include real terminals and attached wires; cables ending at deleted equipment include their core inventory. Surviving equipment is retained. Deleting a core in a retained cable removes only that core and its invalidated pair/screen references; retained requirements survive and an incompatible complete manufacturer selection is cleared. One Undo restores exact identities, terminations, part state, numbering, cable construction, hierarchy links and drawing geometry. Redo reapplies the deletion. Pinned occurrence ownership rejects coherently. A selected wire section still performs its existing section cut, rather than whole-wire deletion.
+
+**Remove from drawing** is a separate Edit/context-menu/command-search action for removing local representations while keeping real equipment and conductors. Published symbol/part/library definitions are retained by both operations. See [ADR 0162](decisions/0162-project-object-deletion.md).
+
+Empty subsystem containers, including assemblies left after deleting their equipment, expose the same **Delete from project** command in the electrical tree. Selected empty children are removed before selected parents, with exact Undo/Redo and hierarchy-layout cleanup. Nonempty containers and pinned/ancestral instances retain their existing guards; deleting equipment does not implicitly erase its functional parent containers.
+
+## Multi-wire segment nudge
+
+Alt-click each wire span to select it; Alt-click it again to remove it from the group. Drag any selected span to shift all selected spans together. Horizontal spans move vertically and vertical spans move horizontally, using one shared drag offset. Attached pins stay fixed and local elbows adjust around them. Several spans of the same wire can be selected, including adjacent corners. Shift-click retains whole-object selection.
+
+Escape cancels a drag and keeps the segment group; Escape again clears it. One Undo restores the entire move. A committed geometry change clears the old span indices. With a group selected, **Edit → Edit wire path** also offers shared exact X/Y offsets in the selected measurement unit. Whole-wire deletion and ordinary layout transforms are unavailable until the group is cleared. See [ADR 0163](decisions/0163-multi-wire-segment-nudging.md).
+
+
+## Planned connector overview and wiring detail
+
+A named connector may be shown as one cable attachment point or as individual
+contact pins. An overview and a detail drawing refer to the same real connector,
+cable, terminals and conductors; placing existing representations does not copy
+equipment or wiring. The default core map matches unique identical references,
+such as core 1 to pin 1, with Custom for explicit crossovers and unused ends.
+Mapping and drawing edit one authoritative set of actual terminations. A collapsed
+connector is not a terminal or a conductive bus. Unresolved contacts and explicit
+no-connect intent remain distinct across all views. This is planned work governed
+by the [connector and cable contract](electrical-topology.md#connectors-and-cable-attachments)
+and the [delivery slices](roadmap.md#connector-and-cable-views).
+
+### Drawing cables between connector symbols
+
+Use **Wire** for connections. Click a cable connector symbol's attachment (or its
+body), then click another cable connector. The halo names the cable target and a
+live preview shows the cable. Contacts map by reference automatically. Escape
+cancels without creating a cable or cores; Backspace returns to the start. Drawing
+between connectors that already share a cable reuses that cable and its mapping.
+Individual terminal pins keep drawing individual wires through the same tool.
+
+Click empty canvas positions between the connectors to add cable bends. **Flip bend**
+and Backspace work as for wires. Drag a cable span to offset it, or select the cable
+and drag an interior bend handle. **Edit cable path…** offers exact segment and bend
+coordinates and **Collapse section**. Ends stay attached to connector symbols;
+these edits change only this sheet's geometry, preserving the cable and core map.
+Connector moves carry the ends; moving both connectors together carries every bend.
+Cancellation, save/reload and undo/redo preserve exact authored paths. Existing
+straight depictions remain compatible until edited. Cable-to-pin fan-out is a future presentation: a single trunk may later split into routes for
+its actual separate cores. Mixed targets currently explain this boundary and
+require detailed symbols for individual wiring; they never create a common bus.
+
+
+Cable depictions expose the same **Drawing colour**, **Stroke width**, **Line style**
+and named-style controls as wire routes. These properties belong to the current
+view; resetting restores normal view/style/project inheritance. Physical cable and
+core colour descriptions remain separate. New cables copy the wire route creation
+preset. Alt-click toggles cable spans into a nudge group, including spans from
+multiple cables or a mixture of cables and wires. Drag a selected span for a shared
+offset, or use **Edit cable path…** / the registered path editor for exact group X/Y
+offsets. Horizontal spans use Y, vertical spans use X, attached ends stay fixed,
+and undo restores the complete original geometry. Escape cancels a drag, then
+clears the span selection. See decision 0170.
+
+
+### Moving object labels
+
+Click the designation or caption text itself to select a symbol, terminal or cable
+label. Drag it independently with the normal grid snapping, or use **Move precisely…**
+for exact coordinates. Escape cancels the current drag. Undo/redo and save/reload
+retain the exact placement. The owning symbol, pin or cable geometry stays fixed;
+label text stays linked to its owner and updates when the object is renamed.
+Moving an owner carries its labels, and selecting an owner together with its label
+does not move the label twice. Each representation/view keeps its own offsets.
+Symbol-library pin identifier defaults remain separate from this sheet-local
+placement. See [decision 0171](decisions/0171-live-object-label-placement.md).
+
+### Draw a cable between ordinary single-contact symbols
+
+Place two symbols with one pin each. The library includes **Generic 1-pin connector**.
+Choose **Cable** on the Drawing or Electrical ribbon. Click the first symbol or
+its pin, click any bends, then click the second symbol or pin. The cable starts
+with zero cores. **Wire** on the same pins creates a conductor.
+
+For a three-pin XLR assembly, draw the detailed connectors X1 and X2 and their
+wires. Place X3 and X4 as single-contact symbols and draw the overview cable
+between them. Right-click X3, choose **Connectors and cable attachments…**, and
+select X1 under **Detailed connector**. Repeat for X4 and X2. The overview
+captions now follow the selected connectors. Assignment also works before
+drawing the cable. Detailed devices can be on other sheets.
+
+**Reports → Project diagnostics** lists unassigned ends and discrepancies with
+the detailed wiring. Drawing, assigning and saving an unfinished overview are
+supported. Crossed pin numbers are valid when their wires reach the assigned
+opposite connector. Explicitly unused contacts are omitted from the missing-wire check.
+
+Right-click a routed wire between two single-contact symbols and choose **Convert
+wire to cable**. The conductor becomes a core and the cable follows the same path.
+**Convert cable to wire** converts an empty overview or one with a compatible
+single core. Multi-core construction and referenced assemblies require explicit
+editing in **Cables and cores**. Each conversion is one undo operation.
+
+### Copy and paste sheet objects
+
+Select the objects and choose **Edit → Copy**, then **Edit → Paste**. The canvas
+shortcuts are Ctrl+C and Ctrl+V on Windows and Linux, or Command+C and Command+V
+on macOS. The same actions appear in the drawing object's right-click menu.
+Paste works across sheets in the current open project. Each paste selects the
+copies, starting 5 mm to the right and down from the originals. Further pastes
+from the same copy advance another 5 mm. Drag to position the group and use
+Undo to reverse each paste in one step.
+
+Devices, cables and numbered wires receive the next available designation or
+number, preserving the prefix and leading zeros. For example, when X009 and
+X010 exist, a copy of X009 becomes X011. Terminal numbers, cable core marks
+and literal annotation text retain their values. Copying a cable includes its
+endpoint symbols and cores. Copying an overview with a detailed assignment
+duplicates its assigned device, even when that device's detailed symbol is
+on another sheet. Select the detailed symbols and routes as well to duplicate
+their drawing geometry. Wires connect to copied pins or anchors, and ends
+outside the copied drawing selection become free. Copying a live caption
+copies its owner.

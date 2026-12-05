@@ -4,6 +4,8 @@ use std::{error::Error, fmt};
 /// A logical drawing package owning ordered sheets within one project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProjectDrawingDocument {
+    /// Explicit tree folders, including folders which do not yet contain sheets.
+    pub folders: std::collections::BTreeSet<String>,
     /// Persistent document identity, independent of project/sheet/view identities.
     pub id: DrawingDocumentId,
     /// Unique nonblank document number within the project.
@@ -20,6 +22,7 @@ impl ProjectDrawingDocument {
     /// canonical value in a distinct namespace, without random IDs or timestamps during decode.
     pub fn initial(project: ProjectId) -> Self {
         Self {
+            folders: Default::default(),
             id: project
                 .to_string()
                 .parse()
@@ -34,11 +37,20 @@ impl ProjectDrawingDocument {
     /// # Errors
     /// Rejects blank document number/title; revision may be empty.
     pub fn validate(&self) -> Result<(), DrawingDocumentError> {
+        if self.folders.iter().any(|path| !valid_folder(path)) {
+            return Err(DrawingDocumentError::Folder);
+        }
         if self.number.trim().is_empty() || self.title.trim().is_empty() {
             return Err(DrawingDocumentError::Blank);
         }
         Ok(())
     }
+}
+pub(crate) fn valid_folder(path: &str) -> bool {
+    path.len() <= 1024
+        && path.split('/').all(|name| {
+            !name.is_empty() && name.trim() == name && !name.chars().any(char::is_control)
+        })
 }
 /// Ordered membership for one package; each project sheet must occur exactly once overall.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +65,8 @@ pub struct DrawingDocumentLayout {
 pub enum DrawingDocumentError {
     /// Saved template references, paper ownership or inheritance is invalid.
     Template(Box<crate::TemplateAssignmentError>),
+    /// Empty or malformed tree folder path.
+    Folder,
     /// Document number/title cannot be blank.
     Blank,
     /// An identity already exists.
@@ -78,6 +92,7 @@ impl fmt::Display for DrawingDocumentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Template(error) => error.fmt(f),
+            Self::Folder => crate::SheetError::Folder.fmt(f),
             Self::Blank => f.write_str("Drawing document number and title must not be blank"),
             Self::Duplicate(id) => write!(f, "Drawing document {id} already exists"),
             Self::NumberInUse(n) => write!(f, "Drawing document number {n} is already used"),

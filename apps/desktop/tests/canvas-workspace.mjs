@@ -164,7 +164,7 @@ export function registerCanvasWorkspace({ page, until, root }) {
       await p.close();
     }
   });
-  test('shape guidance exposes a real start/finish panel and cancellation leaves the model unchanged', async () => {
+  test('shape placement shows only compact dimensions after the first point and Escape cancels', async () => {
     const p = await page();
     try {
       await p.locator('.canvas').focus();
@@ -176,25 +176,12 @@ export function registerCanvasWorkspace({ page, until, root }) {
       const before = await observed(p);
       await clickCommand(p, 'Draw rectangle');
       const panel = p.getByRole('dialog', { name: 'Draw shape', exact: true });
-      await panel.waitFor();
-      await until(async () =>
-        (await panel.locator('.placement-stage').textContent()).includes('Rectangle start'),
-      );
-      const point = await p.evaluate(() => {
-        const left = document.querySelector('.project-pane').getBoundingClientRect();
-        const right = document.querySelector('.inspector-pane').getBoundingClientRect();
-        const panel = document.querySelector('.primitive-bar').getBoundingClientRect();
-        return {
-          x: (left.right + right.left) / 2,
-          y: Math.max(panel.bottom + 24, innerHeight * 0.65),
-        };
-      });
-      await p.mouse.click(point.x, point.y);
-      await until(async () =>
-        (await panel.locator('.placement-stage').textContent()).includes('Opposite corner'),
-      );
-      await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await panel.waitFor({ state: 'hidden' });
+      assert.equal(await panel.count(), 0);
+      await p.locator('svg[data-primitive-tool="rectangle"]').waitFor();
+      await p.mouse.click(p.viewportSize().width / 2, p.viewportSize().height * 0.65);
+      await p.getByRole('group', { name: 'Rectangle dimensions' }).waitFor();
+      await p.keyboard.press('Escape');
+      await p.locator('svg[data-primitive-tool]').waitFor({ state: 'hidden' });
       assert.equal(await p.locator('.primitive-bar:visible').count(), 0);
       const after = await observed(p);
       for (const key of ['revision', 'scene', 'dirty']) assert.deepEqual(after[key], before[key]);

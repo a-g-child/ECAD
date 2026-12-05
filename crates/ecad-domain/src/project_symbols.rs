@@ -29,6 +29,28 @@ impl Project {
     pub fn symbol_anchor_owner(&self, id: AnchorId) -> Option<SymbolRepresentationId> {
         self.symbol_anchor_owners.get(&id).copied()
     }
+    /// Set the detailed connector represented by this single-contact drawing symbol.
+    /// # Errors
+    /// Missing targets and symbols with a different number of pins reject.
+    pub fn assign_overview_device(
+        &mut self,
+        symbol: SymbolRepresentationId,
+        device: Option<DeviceId>,
+    ) -> Result<Option<DeviceId>, ModelError> {
+        if let Some(id) = device
+            && self.device(id).is_none()
+        {
+            return Err(ModelError::MissingDevice(id));
+        }
+        let s = self
+            .symbols
+            .get_mut(&symbol)
+            .ok_or(SymbolError::MissingRepresentation(symbol))?;
+        if s.pins.len() != 1 {
+            return Err(ConnectorError("Choose an overview symbol with one contact".into()).into());
+        }
+        Ok(std::mem::replace(&mut s.overview_device, device))
+    }
     /// Bundle a complete immutable body; equal publication is a no-op.
     /// # Errors
     /// Rejects a different body under an existing exact pin without mutation.
@@ -52,7 +74,12 @@ impl Project {
         &mut self,
         pin: SymbolRef,
     ) -> Result<Arc<SymbolRevision>, ModelError> {
-        if self.symbols.values().any(|r| r.symbol == pin) {
+        if self.symbols.values().any(|r| r.symbol == pin)
+            || self
+                .part_reference_mappings
+                .values()
+                .any(|b| b.mapping.symbol == pin)
+        {
             return Err(SymbolError::RevisionInUse(pin).into());
         }
         self.symbol_revisions
@@ -65,32 +92,80 @@ impl Project {
         drawing: &DrawingDocument,
     ) -> Result<Vec<TerminalAnchor>, ModelError> {
         let invalid = || ModelError::from(SymbolError::InvalidMapping(value.id));
+        if value
+            .overview_device
+            .is_some_and(|id| self.device(id).is_none() || value.pins.len() != 1)
+        {
+            return Err(invalid());
+        }
+        if let Some(binding) = self
+            .part_reference_mapping(value.device)
+            .filter(|b| b.mapping.symbol == value.symbol)
+        {
+            for (pin, target) in &value.pins {
+                if binding
+                    .mapping
+                    .links
+                    .get(pin)
+                    .and_then(|id| binding.connections.get(id))
+                    .and_then(|b| b.terminal)
+                    != Some(target.terminal)
+                {
+                    return Err(invalid());
+                }
+            }
+        }
         let body = self
             .symbol_revision(value.symbol)
             .ok_or(SymbolError::MissingRevision(value.symbol))?;
         let device = self
             .device(value.device)
             .ok_or(ModelError::MissingDevice(value.device))?;
+        if body.connector_contacts().is_some()
+            && (value.connector.is_none() || !value.pins.is_empty())
+        {
+            return Err(ConnectorError("A cable-connector symbol must refer to a real connector, with no individual pin anchors".into()).into());
+        }
+        if let Some(id) = value.connector {
+            let group = device.connector(id).ok_or_else(invalid)?;
+            if value
+                .pins
+                .values()
+                .any(|t| !group.contacts.contains_key(&t.terminal))
+            {
+                return Err(invalid());
+            }
+        }
         if drawing.view(value.view).is_none() {
             return Err(DrawingError::MissingView(value.view).into());
         }
         drawing.check_appearance(&value.appearance, DrawingRole::Stroke)?;
         drawing.check_appearance(&value.text_appearance, DrawingRole::Text)?;
-        if value.pins.len() != body.pins().len() || value.pins.len() != device.terminals().len() {
+        if value.label_offset != DrawingPoint::default()
+            && let PropertyValue::Length(height) = drawing
+                .resolve_appearance(&value.text_appearance, value.view, PropertyId::TextHeight)?
+                .value
+        {
+            value
+                .origin
+                .translated(DrawingPoint {
+                    x: 0,
+                    y: -2 * i64::from(height.micrometres()),
+                })?
+                .translated(value.label_offset)?;
+        }
+        if value.pins.len() != body.pins().len() {
             return Err(invalid());
         }
         for item in body.artwork() {
             for p in item.points() {
-                p.translated(value.origin)?;
+                value.project_point(p)?;
             }
         }
         for pin in body.pins() {
-            body.pin_presentation(pin.id)
-                .label_position(pin.position)?
-                .translated(value.origin)?;
-            body.pin_presentation(pin.id)
-                .end(pin.position)?
-                .translated(value.origin)?;
+            value.local_point(body.pin_presentation(pin.id).label_offset)?;
+            value.project_point(body.pin_presentation(pin.id).label_position(pin.position)?)?;
+            value.project_point(body.pin_presentation(pin.id).end(pin.position)?)?;
         }
         let mut terminals = BTreeSet::new();
         let mut anchors = BTreeSet::new();
@@ -103,11 +178,22 @@ impl Project {
             {
                 return Err(invalid());
             }
+            let user_offset = drawing
+                .terminal_anchor(mapping.anchor)
+                .map(|a| a.label_offset)
+                .unwrap_or_default();
+            value
+                .project_point(body.pin_presentation(pin.id).label_position(pin.position)?)?
+                .translated(user_offset)?;
             result.push(TerminalAnchor {
+                label_offset: drawing
+                    .terminal_anchor(mapping.anchor)
+                    .map(|a| a.label_offset)
+                    .unwrap_or_default(),
                 id: mapping.anchor,
                 terminal: mapping.terminal,
                 view: value.view,
-                position: pin.position.translated(value.origin)?,
+                position: value.project_point(pin.position)?,
             });
         }
         Ok(result)
@@ -150,6 +236,9 @@ impl Project {
             .symbols
             .get(&id)
             .ok_or(SymbolError::MissingRepresentation(id))?;
+        if self.symbol_cable_links().any(|l| l.a == id || l.b == id) {
+            return Err(SymbolError::RepresentationInUse(id).into());
+        }
         let ids: Vec<_> = value.pins.values().map(|m| m.anchor).collect();
         if !self
             .drawing

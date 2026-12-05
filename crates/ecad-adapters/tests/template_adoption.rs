@@ -57,6 +57,7 @@ fn fixture() -> Project {
                     SheetKind::Schematic
                 },
                 template: (n >= 3).then_some(SheetTemplate::Saved(pin)),
+                folder: String::new(),
                 inherited_variant: (n < 3).then_some(TemplateVariantId::new(variant).unwrap()),
                 number: format!("D{n}"),
                 title: format!("Sheet {n}\nRetained title"),

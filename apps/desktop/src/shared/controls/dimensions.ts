@@ -19,16 +19,35 @@ try {
 export const lengthUnit = () => unit;
 export const lengthUnitIssue = () => unitIssue;
 export const unitLabel = () => labels[unit];
+/** Canonical length captions use the current presentation unit, including bare suffixes. */
+export const unitName = (name: string) => name.replace(/(?:µm|μm)(?![\w²])/g, unitLabel());
+const presentations = new WeakMap<HTMLElement, (node: HTMLElement) => void>();
+const presentationNodes = new Set<WeakRef<HTMLElement>>();
+/** Keep read-only labels, summaries and accessible descriptions live across unit changes. */
+export function unitPresentation<T extends HTMLElement>(node: T, render: (node: T) => void): T {
+  if (!presentations.has(node)) presentationNodes.add(new WeakRef(node));
+  presentations.set(node, render as (node: HTMLElement) => void);
+  render(node);
+  return node;
+}
+export function formatCoordinates(points: [string, string][]): string {
+  return points
+    .map((point) => {
+      const value = point.map((v) => formatLength(v)).join(', ');
+      return points.length === 1 ? value : `(${value})`;
+    })
+    .join(' → ');
+}
 export function parseLength(value: string, selected: LengthUnit = unit): string {
   const match = /^\s*([+-]?)(\d+(?:\.\d*)?|\.\d+)\s*(mm|in|um|µm|\")?\s*$/i.exec(value);
-  if (!match) throw new Error('Enter a length in mm or inches, optionally with a unit suffix.');
+  if (!match) throw new Error('Enter a number, optionally with a supported length unit suffix.');
   const suffix = match[3]?.toLowerCase();
   const chosen = suffix === '"' ? 'in' : suffix === 'µm' ? 'um' : (suffix ?? selected);
   const [whole, fraction = ''] = match[2].split('.');
   const denominator = 10n ** BigInt(fraction.length);
   const numerator = BigInt((whole || '0') + fraction) * factors[chosen as LengthUnit];
   if (numerator % denominator !== 0n)
-    throw new Error('This length is finer than the supported 0.001 mm precision.');
+    throw new Error('This length is finer than the supported drawing precision.');
   return (((match[1] === '-' ? -1n : 1n) * numerator) / denominator).toString();
 }
 export function formatLength(value: string, selected: LengthUnit = unit): string {
@@ -50,6 +69,7 @@ type State = {
   label?: HTMLElement;
   name?: string;
   points?: boolean;
+  paths?: boolean;
   validTitle?: string;
   precision?: number;
 };
@@ -60,8 +80,8 @@ export function dimension(input: Field, name?: string, label?: HTMLElement, prec
   if (existing) {
     existing.name = name ?? existing.name;
     existing.label = label ?? existing.label;
-    if (existing.name)
-      input.setAttribute('aria-label', existing.name.replace('(µm', `(${unitLabel()}`));
+    if (existing.name) input.setAttribute('aria-label', unitName(existing.name));
+    if (existing.name && existing.label) existing.label.textContent = unitName(existing.name);
     return input;
   }
   states.set(input, { original: input.value, shown: input.value, unit, name, label, precision });
@@ -72,7 +92,8 @@ export function dimension(input: Field, name?: string, label?: HTMLElement, prec
   input.addEventListener('input', () => {
     try {
       const state = states.get(input)!;
-      if (state.points) parsePoints(input.value, state.unit);
+      if (state.paths) parsePaths(input.value, state.unit);
+      else if (state.points) parsePoints(input.value, state.unit);
       else parseLength(input.value, state.unit);
       if (state.validTitle !== undefined) input.title = state.validTitle;
       input.removeAttribute('aria-invalid');
@@ -93,17 +114,32 @@ export function writeDimension(input: Field, value: string) {
   }
   state.original = value;
   state.unit = unit;
-  state.shown = state.points
+  state.shown = state.paths
     ? value
         .split(/\r\n?|\n/)
         .map((line) =>
           line
-            .split(',')
-            .map((v) => formatLength(v.trim()))
-            .join(','),
+            .split(';')
+            .map((point) =>
+              point
+                .split(',')
+                .map((v) => formatLength(v.trim()))
+                .join(','),
+            )
+            .join('; '),
         )
         .join('\n')
-    : formatLength(value);
+    : state.points
+      ? value
+          .split(/\r\n?|\n/)
+          .map((line) =>
+            line
+              .split(',')
+              .map((v) => formatLength(v.trim()))
+              .join(','),
+          )
+          .join('\n')
+      : formatLength(value);
   if (state.unit === 'mm' && state.precision && /^-?\d+(?:\.\d+)?$/.test(state.shown)) {
     const [whole, fraction = ''] = state.shown.split('.');
     state.shown = whole + '.' + fraction.padEnd(state.precision, '0');
@@ -111,7 +147,7 @@ export function writeDimension(input: Field, value: string) {
   input.value = state.shown;
   input.removeAttribute('aria-invalid');
   if (state.name) {
-    const text = state.name.replace('(µm', `(${unitLabel()}`);
+    const text = unitName(state.name);
     input.setAttribute('aria-label', text);
     if (state.label) state.label.textContent = text;
   }
@@ -122,9 +158,11 @@ export function readDimension(input: Field): string {
   if (!state || input.value === '') return input.value;
   if (input.value === state.shown) return state.original;
   try {
-    return state.points
-      ? parsePoints(input.value, state.unit)
-      : parseLength(input.value, state.unit);
+    return state.paths
+      ? parsePaths(input.value, state.unit)
+      : state.points
+        ? parsePoints(input.value, state.unit)
+        : parseLength(input.value, state.unit);
   } catch {
     return input.value + ' [invalid length]';
   } // Core rejects the complete proposal atomically.
@@ -138,6 +176,11 @@ export function setLengthUnit(next: LengthUnit, replaceRetained = false) {
   if (values.some((v) => v.input.isConnected && v.value.includes('[invalid length]')))
     throw new Error('Correct the unfinished length before changing units.');
   unit = next;
+  for (const ref of presentationNodes) {
+    const node = ref.deref();
+    if (node) presentations.get(node)?.(node);
+    else presentationNodes.delete(ref);
+  }
   for (const summary of document.querySelectorAll<HTMLElement>('[data-dimension-summary]'))
     refreshSummary(summary);
   for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-unit-picker]'))
@@ -163,6 +206,25 @@ function parsePoints(value: string, selected: LengthUnit) {
       return coordinates.map((v) => parseLength(v, selected)).join(',');
     })
     .join('\n');
+}
+function parsePaths(value: string, selected: LengthUnit) {
+  return value
+    .split(/\r\n?|\n/)
+    .filter((line) => line.trim())
+    .map((line) =>
+      line
+        .split(';')
+        .map((pair) => parsePoints(pair.trim(), selected))
+        .join('; '),
+    )
+    .join('\n');
+}
+/** Multiple paths: semicolon-separated pairs, one path per line, with exact untouched retention. */
+export function dimensionPaths(input: Field, name: string, label: HTMLElement) {
+  const original = input.value;
+  dimension(input, name, label);
+  states.get(input)!.paths = true;
+  writeDimension(input, original);
 }
 export function dimensionPoints(input: Field, name: string, label: HTMLElement) {
   const original = input.value;

@@ -60,6 +60,8 @@ export function registerWireNumbers({ page, until, project, replaceProject, base
           .filter({ has: reopened.locator('summary', { hasText: /^Reports$/ }) });
         for (const extended of [true, false]) {
           await menu.locator('summary').click();
+          await menu.getByRole('button', { name: 'Export CSV', exact: true }).click();
+          await menu.getByRole('button', { name: 'Wire list', exact: true }).click();
           const download = reopened.waitForEvent('download');
           await menu
             .getByRole('button', {

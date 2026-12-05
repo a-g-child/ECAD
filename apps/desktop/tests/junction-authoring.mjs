@@ -157,6 +157,7 @@ export function registerJunctionAuthoring({ page, until, project, replaceProject
         .locator('.menubar .menu')
         .filter({ has: p.locator('summary', { hasText: /^Reports$/ }) });
       await reports.locator('summary').click();
+      await reports.getByRole('button', { name: 'Export CSV', exact: true }).click();
       const download = p.waitForEvent('download');
       await reports
         .getByRole('button', { name: 'Export device inventory CSV', exact: true })

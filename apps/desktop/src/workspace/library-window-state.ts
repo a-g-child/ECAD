@@ -9,6 +9,8 @@ export function validateWindowState(value: unknown): {
   publish: boolean;
   placing: boolean;
   new_cable: boolean;
+  mapping_symbol: string | null;
+  mapping_part: string | null;
 } {
   if (!value || typeof value !== 'object') throw new Error('Missing library window state');
   const state = value as {
@@ -19,6 +21,8 @@ export function validateWindowState(value: unknown): {
     publish: boolean;
     placing: boolean;
     new_cable: boolean;
+    mapping_symbol: string | null;
+    mapping_part: string | null;
   };
   const reply = validateReply(state.reply);
   if (!reply.snapshot || !/^\d+$/.test(state.sequence) || !/^\d+$/.test(state.opening))

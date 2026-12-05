@@ -91,6 +91,8 @@ pub enum SymbolActionOutcome {
     CameraViews,
     /// Restart the last successfully placed graphical shape in the active workspace.
     RepeatShape,
+    /// Open the selected rectangle’s corner controls in the active editor.
+    RectangleCorners(crate::RectangleCornerTool),
     /// Apply a host layout without changing symbol fields or history.
     WorkspaceLayout(WorkspaceLayout),
     /// Toggle the shared explorer pane.
@@ -129,7 +131,11 @@ impl ActionRegistry {
             Some(ActionDisabled::StaleContext)
         } else if let Some(definition) = self.get(id) {
             match definition.handler {
-                ActionHandler::RepeatShape | ActionHandler::CameraViews if context.tool_active => {
+                ActionHandler::RectangleCorners(_)
+                | ActionHandler::RepeatShape
+                | ActionHandler::CameraViews
+                    if context.tool_active =>
+                {
                     Some(ActionDisabled::ActiveTool)
                 }
                 ActionHandler::Symbol(SymbolOperation::Close) if draft.is_dirty() => {
@@ -175,6 +181,7 @@ impl ActionRegistry {
                 | ActionHandler::ToggleExplorer
                 | ActionHandler::WorkspaceLayout(_)
                 | ActionHandler::AppearanceSettings
+                | ActionHandler::RectangleCorners(_)
                 | ActionHandler::RepeatShape
                 | ActionHandler::CameraViews
                 | ActionHandler::ToggleProperties
@@ -318,6 +325,9 @@ impl ActionDispatcher {
             }
             (ActionHandler::Editor(operation), ActionParameters::None) => {
                 Ok(SymbolActionOutcome::Editor(operation))
+            }
+            (ActionHandler::RectangleCorners(tool), ActionParameters::None) => {
+                Ok(SymbolActionOutcome::RectangleCorners(tool))
             }
             (ActionHandler::RepeatShape, ActionParameters::None) => {
                 Ok(SymbolActionOutcome::RepeatShape)

@@ -38,6 +38,8 @@ pub fn copy_symbol(
         .artwork()
         .iter()
         .map(|a| SymbolArtwork {
+            corner_radii: a.corner_radii,
+            line_pattern: a.line_pattern,
             id: artwork[&a.id],
             shape: a.shape.clone(),
         })
@@ -47,7 +49,10 @@ pub fn copy_symbol(
         .iter()
         .map(|(id, p)| (pins[id], *p))
         .collect();
-    SymbolRevision::from_artwork(reference, name, new_art, new_pins, presentation)
+    SymbolRevision::from_content(
+        SymbolContent::from_artwork(reference, name, new_art, new_pins, presentation)?
+            .with_connector_contacts(source.connector_contacts())?,
+    )
 }
 /// Explicit owning destination for a new immutable symbol definition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -4,6 +4,11 @@ use ecad_domain::*;
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct SymbolRow {
     pub device: String,
+    pub connector: Option<String>,
+    pub cable_attachment: bool,
+    pub single_contact: bool,
+    pub overview_device: Option<String>,
+    pub mirrored: [bool; 2],
     pub source: String,
     pub strokes: Vec<Vec<[f64; 2]>>,
     pub artwork: Vec<crate::symbol_artwork::ArtworkRow>,
@@ -63,11 +68,14 @@ pub(crate) fn symbol(project: &Project, item: &SymbolRepresentation) -> SceneRow
     let (colour, width) = properties::stroke(project, target);
     let body = project.symbol_revision(item.symbol).expect("bundled body");
     let mut row = SceneRow {
+        corner_radii: None,
         rectangle_vertices: None,
         route_mode: None,
         route_free_ends: None,
         route_terminals: None,
         route_cable: None,
+        cable_symbols: None,
+        terminal_unused: false,
         route_wire_number: None,
         route_core_mark: None,
         junction_attached_ends: None,
@@ -76,6 +84,11 @@ pub(crate) fn symbol(project: &Project, item: &SymbolRepresentation) -> SceneRow
         symbol_pin: None,
         symbol: Some(SymbolRow {
             device: item.device.to_string(),
+            connector: item.connector.map(|id| id.to_string()),
+            single_contact: item.pins.len() == 1,
+            overview_device: item.overview_device.map(|id| id.to_string()),
+            cable_attachment: body.connector_contacts().is_some(),
+            mirrored: [false; 2],
             source: crate::symbol_workspace::key(item.symbol),
             strokes: body
                 .strokes()
@@ -107,17 +120,17 @@ pub(crate) fn symbol(project: &Project, item: &SymbolRepresentation) -> SceneRow
         target: target.into(),
         view: item.view.to_string(),
         label: project
-            .device(item.device)
-            .expect("mapped device")
-            .designation()
-            .into(),
+            .object_label_text(ObjectLabelOwner::Symbol(item.id))
+            .expect("valid symbol label"),
         shape: "symbol".into(),
         points: vec![[item.origin.x as f64 / 1000.0, item.origin.y as f64 / 1000.0]],
         colour,
+        line_pattern: crate::properties::line_pattern(project, ObjectRef::Symbol(item.id)),
         width,
         text_height: 2.5,
         font: String::new(),
     };
+    crate::symbol_reflection_rows::symbol(&mut row, item.mirrored);
     text(project, target, &mut row);
     row
 }
@@ -138,6 +151,10 @@ pub(crate) fn pin(project: &Project, anchor: &TerminalAnchor, mut row: SceneRow)
             body.content(),
             body.pin(*pin).expect("local pin"),
         ));
+        crate::symbol_reflection_rows::pin(
+            row.symbol_pin.as_mut().expect("projected pin"),
+            representation.mirrored,
+        );
         let device = project
             .device(
                 project
@@ -169,15 +186,22 @@ pub(crate) fn anchor(project: &Project, a: &TerminalAnchor) -> SceneRow {
         .terminals()
         .find(|t| t.id() == a.terminal)
         .expect("validated terminal");
+    let unused = device
+        .terminal_connector(a.terminal)
+        .and_then(|id| device.connector(id))
+        .is_some_and(|g| g.unused.contains(&a.terminal));
     pin(
         project,
         a,
         SceneRow {
+            corner_radii: None,
             rectangle_vertices: None,
             route_mode: None,
             route_free_ends: None,
             route_terminals: None,
             route_cable: None,
+            cable_symbols: None,
+            terminal_unused: unused,
             route_wire_number: None,
             route_core_mark: None,
             junction_attached_ends: None,
@@ -200,6 +224,7 @@ pub(crate) fn anchor(project: &Project, a: &TerminalAnchor) -> SceneRow {
             .into(),
             points: vec![[a.position.x as f64 / 1000.0, a.position.y as f64 / 1000.0]],
             colour: "#344454".into(),
+            line_pattern: "solid",
             width: 0.25,
             text_height: 2.3,
             font: "sans-serif".into(),

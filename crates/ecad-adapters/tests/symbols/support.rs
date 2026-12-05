@@ -38,11 +38,15 @@ pub fn device(id: u128) -> Device {
 }
 pub fn representation(id: u128, device: u128, origin: DrawingPoint) -> SymbolRepresentation {
     SymbolRepresentation {
+        overview_device: None,
+        label_offset: Default::default(),
+        connector: None,
         id: SymbolRepresentationId::new(id).unwrap(),
         symbol: pin(),
         device: DeviceId::new(device).unwrap(),
         view: ViewId::new(1).unwrap(),
         origin,
+        mirrored: [false; 2],
         pins: [1, 2]
             .map(|n| {
                 (

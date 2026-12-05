@@ -256,7 +256,10 @@ const document = { body: new Node('body') };
 const { NamedViewsDialog } = await compile(
   'named-views-dialog',
   {
-    '../shared/controls/ui': { element: (tag, cls, text) => new Node(tag, text) },
+    '../shared/controls/ui': {
+      element: (tag, cls, text) => new Node(tag, text),
+      closeButton: (label = 'Close') => new Node('button', label),
+    },
     '../shared/controls/dialog-frame': { dialogFrame: () => {} },
     './camera-views-store': storeModule,
   },

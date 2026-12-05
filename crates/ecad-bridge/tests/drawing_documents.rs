@@ -31,6 +31,7 @@ fn bridge_projects_packages_and_preserves_nondefault_ownership_during_sheet_edit
     let owner = DrawingDocumentId::new(2).unwrap();
     p.insert_drawing_document(
         ProjectDrawingDocument {
+            folders: Default::default(),
             id: owner,
             number: "WIRING".into(),
             title: "Harness\nDrawings".into(),
@@ -43,6 +44,7 @@ fn bridge_projects_packages_and_preserves_nondefault_ownership_during_sheet_edit
     p.insert_sheet_in_document(
         DrawingSheet {
             entries: Default::default(),
+            folder: String::new(),
             inherited_variant: None,
             kind: ecad_domain::SheetKind::Schematic,
             template: None,

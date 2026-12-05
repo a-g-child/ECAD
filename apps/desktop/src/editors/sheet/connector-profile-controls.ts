@@ -1,8 +1,13 @@
 /** Immutable profile copies with explicit schematic contact and alternate-face geometry. */
 import type { ConnectorProfile, LabelReview } from '../../bridge/connection-label-types';
 import { element } from '../../shared/controls/ui';
-import { dimension, readDimension, writeDimension } from '../../shared/controls/dimensions';
-import { field, options } from '../../shared/controls/form-fields';
+import {
+  dimension,
+  dimensionPaths,
+  readDimension,
+  writeDimension,
+} from '../../shared/controls/dimensions';
+import { field, onFieldEdit, options } from '../../shared/controls/form-fields';
 export { field, options } from '../../shared/controls/form-fields';
 export class ConnectorProfileControls {
   readonly root = element('section', 'settings-form');
@@ -33,6 +38,16 @@ export class ConnectorProfileControls {
     this.oppositeOutlines.rows = 3;
     field(this.root, 'Reference outlines (µm; x,y; x,y on each line)', this.outlines);
     field(this.root, 'Opposite outlines (µm; x,y; x,y on each line)', this.oppositeOutlines);
+    dimensionPaths(
+      this.outlines,
+      'Reference outlines (µm; x,y; x,y on each line)',
+      this.outlines.parentElement!.firstElementChild as HTMLElement,
+    );
+    dimensionPaths(
+      this.oppositeOutlines,
+      'Opposite outlines (µm; x,y; x,y on each line)',
+      this.oppositeOutlines.parentElement!.firstElementChild as HTMLElement,
+    );
     this.root.append(this.contacts);
     const add = element('button', 'plain', 'Add profile contact');
     add.type = 'button';
@@ -56,8 +71,7 @@ export class ConnectorProfileControls {
       });
     this.root.append(add, this.error);
     this.error.setAttribute('role', 'alert');
-    this.root.addEventListener('input', () => this.changed());
-    this.root.addEventListener('change', () => this.changed());
+    onFieldEdit(this.root, this.changed);
     this.alternate.onchange = () =>
       this.change(() => {
         if (!this.data || !this.row) return;
@@ -105,8 +119,8 @@ export class ConnectorProfileControls {
     this.alternate.checked = !!this.data.opposite;
     const paths = (p: [string, string][][]) =>
       p.map((path) => path.map((p) => p.join(',')).join('; ')).join('\n');
-    this.outlines.value = paths(this.data.outlines);
-    this.oppositeOutlines.value = paths(this.data.opposite?.outlines ?? []);
+    writeDimension(this.outlines, paths(this.data.outlines));
+    writeDimension(this.oppositeOutlines, paths(this.data.opposite?.outlines ?? []));
     this.oppositeOutlines.parentElement!.hidden = !this.data.opposite;
     this.contacts.replaceChildren();
     this.readers = [];
@@ -123,7 +137,7 @@ export class ConnectorProfileControls {
           `Contact ${i + 1} ${['X', 'Y', 'radius'][j]} (µm)`,
         );
         writeDimension(n, v);
-        field(box, n.getAttribute('aria-label')!, n);
+        field(box, `Contact ${i + 1} ${['X', 'Y', 'radius'][j]} (µm)`, n);
         return n;
       });
       const kind = element('select', 'property-input');
@@ -148,7 +162,7 @@ export class ConnectorProfileControls {
             `Contact ${i + 1} opposite ${j ? 'Y' : 'X'} (µm)`,
           );
           writeDimension(n, v);
-          field(box, n.getAttribute('aria-label')!, n);
+          field(box, `Contact ${i + 1} opposite ${j ? 'Y' : 'X'} (µm)`, n);
           return n;
         });
         this.oppositeReaders.push(() => [
@@ -190,7 +204,9 @@ export class ConnectorProfileControls {
               line.split(';').map((v) => {
                 const p = v.split(',').map((v) => v.trim());
                 if (p.length !== 2 || !p.every((n) => /^[+-]?\d+$/.test(n)))
-                  throw new Error('Outline coordinates require integer µm pairs');
+                  throw new Error(
+                    'Enter valid coordinate pairs using the selected measurement unit',
+                  );
                 return [p[0], p[1]];
               }),
             )
@@ -201,12 +217,12 @@ export class ConnectorProfileControls {
       source: this.source.value,
       reference_face: this.face.value,
       contacts: this.readers.map((r) => r()),
-      outlines: paths(this.outlines.value),
+      outlines: paths(readDimension(this.outlines)),
       opposite:
         includeAlternate && this.data?.opposite
           ? {
               positions: this.oppositeReaders.map((r) => r()),
-              outlines: paths(this.oppositeOutlines.value),
+              outlines: paths(readDimension(this.oppositeOutlines)),
             }
           : null,
     };

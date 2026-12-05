@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct SheetRow {
     #[serde(default)]
     pub entries: Option<Vec<crate::sheet_fields::EntryRow>>,
+    #[serde(default)]
+    pub folder: String,
     pub id: String,
     #[serde(default = "schematic_kind")]
     pub kind: String,
@@ -41,6 +43,7 @@ impl From<&DrawingSheet> for SheetRow {
         let p = s.placement.as_ref();
         Self {
             entries: Some(s.entries.iter().map(Into::into).collect()),
+            folder: s.folder.clone(),
             id: s.id.to_string(),
             kind: s.kind.key().into(),
             template: s.template.map(|t| t.key()),
@@ -75,7 +78,7 @@ impl SheetRow {
     }
     fn sheet(self) -> Result<DrawingSheet, BridgeError> {
         fn parse<T: std::str::FromStr>(s: &str) -> Result<T, BridgeError> {
-            s.parse().map_err(|_|BridgeError::new("sheet","Use integer micrometres and positive integer scale terms within the supported range"))
+            s.parse().map_err(|_|BridgeError::new("sheet","Use lengths within the supported range and positive whole numbers for scale terms"))
         }
         let placement = self
             .view
@@ -96,6 +99,7 @@ impl SheetRow {
             })
             .transpose()?;
         Ok(DrawingSheet {
+            folder: self.folder,
             entries: crate::sheet_fields::entries(self.entries.unwrap_or_default())?,
             inherited_variant: self
                 .inherited_variant
@@ -264,10 +268,27 @@ impl DesktopBridge {
                 self.sheet_tool.entry_pending = None;
                 Ok(response)
             }
+            Request::CreatePageFolder {
+                context,
+                path,
+                input,
+            } => {
+                let context = self.context(context)?;
+                let command = self.page_folder_command(&context, path, true)?;
+                self.invoke(ActionInvocation {
+                    input_id: input_id(&input)?,
+                    action: ActionId::new("drawing.documents.edit").expect("builtin"),
+                    source: InvocationSource::Toolbar,
+                    repeat: false,
+                    context,
+                    parameters: ActionParameters::DrawingDocument(command),
+                })
+            }
             Request::ChangeSheet {
                 context,
                 id,
                 operation,
+                folder,
                 index,
                 input,
             } => {
@@ -275,6 +296,19 @@ impl DesktopBridge {
                 let context = self.context(context)?;
                 let id = id.parse().map_err(|e| BridgeError::new("sheet", e))?;
                 let command = match operation.as_str() {
+                    "folder" => {
+                        let mut sheet = self
+                            .document
+                            .session()
+                            .project()
+                            .sheet(id)
+                            .filter(|s| Some(s.id) == context.sheet)
+                            .ok_or_else(|| BridgeError::new("sheet", "Choose an existing sheet"))?
+                            .clone();
+                        sheet.folder =
+                            folder.ok_or_else(|| BridgeError::new("sheet", "Choose a folder"))?;
+                        SheetCommand::Replace(sheet)
+                    }
                     "remove" => SheetCommand::Remove(id),
                     "move" => SheetCommand::Move { id, index },
                     _ => return Err(BridgeError::new("sheet", "Unknown sheet operation")),

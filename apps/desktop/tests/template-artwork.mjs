@@ -134,12 +134,11 @@ export function registerTemplateArtworkTests({ page, button, until }) {
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
     await editor.waitFor();
-    const select = editor.getByRole('combobox', { name: 'Saved template variants', exact: true });
-    const value = await select
-      .locator('option')
-      .evaluateAll((os) => os.find((o) => o.textContent.includes('Artwork regression'))?.value);
-    assert.ok(value);
-    await select.selectOption(value);
+    await editor
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Artwork regression' })
+      .first()
+      .click();
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     assert.equal(await art.count(), 4);

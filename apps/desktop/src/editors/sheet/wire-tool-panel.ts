@@ -77,56 +77,69 @@ export class WireToolPanel {
     const checking = s.pending || s.previewing;
     this.panel.update({
       active: s.active,
-      stage: !s.row
-        ? 'Preparing wire tool'
-        : s.committing
-          ? 'Finishing connection'
+      hint: s.row?.cable
+        ? 'Click: bend · Click connector: connect cable · Backspace: Back · Escape: Cancel'
+        : 'Click: bend · Double-click / Enter: Finish · Backspace: Back · Escape: Cancel · Alt: no snap',
+      stage:
+        s.row?.cable && !s.error
+          ? s.source
+            ? 'Choose destination cable connector'
+            : 'Choose source cable connector'
+          : !s.row
+            ? 'Preparing wire tool'
+            : s.committing
+              ? 'Finishing connection'
+              : s.error
+                ? 'Check the connection'
+                : choosing
+                  ? '1 · Choose conductor'
+                  : !s.source
+                    ? s.routing
+                      ? '2 · Choose source pin'
+                      : '1 · Choose start position'
+                    : ambiguous
+                      ? '3 · Choose connection'
+                      : s.destination
+                        ? 'Review connection'
+                        : `${s.routing ? 3 : 2} · Choose destination`,
+      instruction:
+        s.row?.cable && !s.error
+          ? 'Click empty space to add a bend. Click the destination connector to finish.'
           : s.error
-            ? 'Check the connection'
+            ? 'Choose a valid terminal or connection, or cancel.'
             : choosing
-              ? '1 · Choose conductor'
+              ? 'Choose a real conductor. An existing route is selected without an edit.'
               : !s.source
                 ? s.routing
-                  ? '2 · Choose source pin'
-                  : '1 · Choose start position'
+                  ? 'Click either placed endpoint pin of the selected conductor.'
+                  : 'Click a terminal pin, cable connector, or empty position. The target determines wire or cable.'
                 : ambiguous
-                  ? '3 · Choose connection'
+                  ? 'These pins are already connected. Choose an existing conductor or explicitly create another, then Finish.'
                   : s.destination
-                    ? 'Review connection'
-                    : `${s.routing ? 3 : 2} · Choose destination`,
-      instruction: s.error
-        ? 'Choose a valid terminal or connection, or cancel.'
-        : choosing
-          ? 'Choose a real conductor. An existing route is selected without an edit.'
-          : !s.source
-            ? s.routing
-              ? 'Click either placed endpoint pin of the selected conductor.'
-              : 'Click anywhere to start. Terminal pins are optional; empty positions create floating ends.'
-            : ambiguous
-              ? 'These pins are already connected. Choose an existing conductor or explicitly create another, then Finish.'
-              : s.destination
-                ? 'Review the current connection choice, then Finish. Back changes the destination.'
-                : `${s.bends} accepted bends. Click to add bends; Enter or double-click finishes floating. Click a terminal pin to connect.`,
+                    ? 'Review the current connection choice, then Finish. Back changes the destination.'
+                    : `${s.bends} accepted bends. Click to add bends; Enter or double-click finishes floating. Click a terminal pin to connect.`,
       error: s.error,
       feedback: checking ? 'Checking the latest connection…' : (s.row?.message ?? ''),
     });
     this.finish.title =
       s.error ||
-      (s.committing
-        ? 'Finishing the captured connection'
-        : checking
-          ? 'Checking the latest connection'
-          : choosing
-            ? 'Choose an existing conductor first'
-            : !s.source
-              ? 'Choose a starting position or terminal pin'
-              : !s.destination
-                ? 'Finish at the current preview position, including a floating end'
-                : ambiguous
-                  ? 'Choose an existing conductor or Create another conductor'
-                  : !s.row?.valid
-                    ? 'Prepare a valid connection first'
-                    : 'Finish the captured connection preview');
+      (s.row?.cable && !s.destination
+        ? 'Click a destination cable connector'
+        : s.committing
+          ? 'Finishing the captured connection'
+          : checking
+            ? 'Checking the latest connection'
+            : choosing
+              ? 'Choose an existing conductor first'
+              : !s.source
+                ? 'Choose a starting position, terminal pin or cable connector'
+                : !s.destination
+                  ? 'Finish at the current preview position, including a floating end'
+                  : ambiguous
+                    ? 'Choose an existing conductor or Create another conductor'
+                    : !s.row?.valid
+                      ? 'Prepare a valid connection first'
+                      : 'Finish the captured connection preview');
     if (!s.join && s.row?.connector?.target.kind === 'route')
       this.finish.title =
         s.row.connector.available === false

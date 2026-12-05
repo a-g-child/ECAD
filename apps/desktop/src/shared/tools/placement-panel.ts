@@ -1,5 +1,6 @@
 /** Presentation for text/symbol placement. The retained tool owns every preview and commit. */
 import { CanvasToolPanel, exactPositionFields } from './canvas-tool-panel';
+import { element } from '../controls/ui';
 export interface PlacementPanelState {
   active: boolean;
   ready: boolean;
@@ -34,7 +35,8 @@ export function placementGuidance(state: PlacementPanelState, symbol: boolean): 
   ];
 }
 export class PlacementPanel {
-  private panel: CanvasToolPanel;
+  private panel?: CanvasToolPanel;
+  private error?: HTMLElement;
   constructor(
     bar: HTMLElement,
     text: HTMLElement,
@@ -45,6 +47,21 @@ export class PlacementPanel {
     private symbol: boolean,
     another?: HTMLButtonElement,
   ) {
+    if (symbol) {
+      for (const [caption, field] of [
+        ['ID', text],
+        ['X', x],
+        ['Y', y],
+      ] as const) {
+        const label = element('label');
+        label.append(element('span', '', caption), field);
+        bar.append(label);
+      }
+      this.error = element('span', 'placement-error');
+      this.error.setAttribute('role', 'alert');
+      bar.append(apply, cancel, this.error);
+      return;
+    }
     this.panel = new CanvasToolPanel(bar, {
       content: [text, exactPositionFields(x, y)],
       fields: [text, x, y],
@@ -53,8 +70,13 @@ export class PlacementPanel {
     });
   }
   update(state: PlacementPanelState) {
+    if (this.error) {
+      if (this.error.textContent !== state.error) this.error.textContent = state.error;
+      this.error.hidden = !state.error;
+      return;
+    }
     const [stage, instruction] = placementGuidance(state, this.symbol);
-    this.panel.update({
+    this.panel?.update({
       active: state.active,
       stage,
       instruction,

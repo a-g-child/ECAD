@@ -108,12 +108,21 @@ export function registerCableParts({ page, until, project, replaceProject, basel
       await field(p, `Part core ${i} maximum voltage (mV)`).fill('18446744073709551615');
       await field(p, `Part core ${i} maximum current (mA)`).fill('1000');
       await field(p, `Part core ${i} nominal area (mm²)`).fill('0.75');
-      assert.equal(await field(p, `Map part core P${i}`).inputValue(), '');
+      assert.match(await button(p, `Part core P${i}`).innerText(), /Unmapped/);
     }
+    await dialog(p)
+      .locator('summary')
+      .filter({ hasText: /^Core requirements$/ })
+      .click();
     assert.equal(await field(p, 'Core C1 required role').inputValue(), '');
-    await field(p, 'Map part core P1').selectOption(cores[1]);
-    await field(p, 'Map part core P2').selectOption(cores[0]);
-    await field(p, 'Map part core P3').selectOption(cores[2]);
+    for (const [part, real] of [
+      [1, 2],
+      [2, 1],
+      [3, 3],
+    ]) {
+      await button(p, 'Part core P' + part).click();
+      await button(p, 'Cable conductor C' + real).click();
+    }
     for (let i = 1; i <= 3; i++) {
       await field(p, `Core C${i} required role`).selectOption('signal');
       await field(p, `Core C${i} required voltage (mV)`).fill('24000');
@@ -169,7 +178,7 @@ export function registerCableParts({ page, until, project, replaceProject, basel
       await p.reload();
       await open(p);
       assert.equal(await field(p, 'Cable manufacturer').isDisabled(), true);
-      assert.equal(await field(p, 'Map part core P1').inputValue(), cores[1]);
+      assert.match(await button(p, 'Part core P1').innerText(), /C2/);
       await field(p, 'Cable part selection').selectOption('');
       await preview(p);
       await button(p, 'Apply part mapping').click();
@@ -251,6 +260,73 @@ export function registerCableParts({ page, until, project, replaceProject, basel
       await replaceProject(original);
     }
   });
+  test('Cable mapper pairs 24 physical cores by keyboard and persists each exact conductor', async () => {
+    const original = JSON.parse(await readFile(project(), 'utf8'));
+    const seeded = seed();
+    const target = seeded.cables.find((c) => c.id === cable);
+    delete target.structure;
+    target.conductors = [...target.conductors];
+    for (let n = 4; n <= 24; n++) {
+      const conductor = id(0xec1200 + n);
+      seeded.conductors.push({
+        id: conductor,
+        a: null,
+        b: null,
+        physical: { core_mark: 'C' + n, colours: ['blue'], nominal_area_um2: '750000' },
+      });
+      target.conductors.push(conductor);
+    }
+    await replaceProject(seeded);
+    const p = await page();
+    try {
+      await open(p);
+      await field(p, 'Cable part selection').selectOption({ label: 'New local part declaration' });
+      await field(p, 'Cable manufacturer').fill('Fixture');
+      await field(p, 'Cable order code').fill('24-core');
+      await field(p, 'Cable declaration source').fill('Local fixture');
+      for (let n = 1; n <= 24; n++) {
+        await button(p, 'Add part core').click();
+        await field(p, `Part core ${n} reference`).fill('P' + n);
+        await field(p, `Part core ${n} supports Signal`).check();
+        await field(p, `Part core ${n} nominal area (mm²)`).fill('0.75');
+      }
+      await dialog(p).getByText('Part declaration', { exact: true }).click();
+      for (let n = 1; n <= 24; n++) {
+        await button(p, 'Part core P' + n).press('Enter');
+        const destination = button(p, 'Cable conductor C' + (25 - n));
+        await destination.press('Enter');
+        assert.equal(await destination.evaluate((node) => document.activeElement === node), true);
+      }
+      assert.match(await dialog(p).locator('.reference-mapping legend').innerText(), /24 of 24/);
+      await field(p, 'Accept unverified declarations').check();
+      await preview(p);
+      assert.equal(
+        await button(p, 'Apply part mapping').isEnabled(),
+        true,
+        await dialog(p)
+          .locator('[role=alert]')
+          .allTextContents()
+          .then((v) => v.join(' ')),
+      );
+      await button(p, 'Apply part mapping').click();
+      await dialog(p).waitFor({ state: 'hidden' });
+      const saved = await save(p);
+      const declaration = saved.cable_parts.sources[0];
+      const pairs = saved.cable_parts.cables.find((c) => c.cable === cable).assignment.cores;
+      assert.equal(pairs.length, 24);
+      await open(p);
+      for (let n = 1; n <= 24; n++)
+        assert.equal(await button(p, 'Part core P' + n).innerText(), `P${n} · C${25 - n}`);
+      assert.equal(declaration.cores.length, 24);
+      assert.deepEqual(
+        saved.conductors,
+        seeded.conductors.toSorted((a, b) => a.id.localeCompare(b.id)),
+      );
+    } finally {
+      await p.close();
+      await replaceProject(original);
+    }
+  });
   test('Cable source construction retains deleted-core references instead of silently retargeting them', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));
     await replaceProject(seed());
@@ -266,7 +342,7 @@ export function registerCableParts({ page, until, project, replaceProject, basel
         await field(p, 'Declared pair 1 core 1').locator('option:checked').textContent(),
         'Removed part core — choose again',
       );
-      assert.equal(await field(p, 'Map part core Replacement').inputValue(), '');
+      assert.match(await button(p, 'Part core Replacement').innerText(), /Unmapped/);
       await preview(p);
       assert.equal(await button(p, 'Apply part mapping').isDisabled(), true);
       await button(p, 'Cancel').click();

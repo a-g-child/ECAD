@@ -30,7 +30,7 @@ export class TemplateFieldDraft {
     void send({ type: 'template_pending', context: this.captured, input: inputId() }).catch((e) =>
       this.owner.status(errorText(e), true),
     );
-    document.title = `● ${this.owner.name()} — Template — ECAD`;
+    document.title = `● ${this.owner.name()} — Template — ŒCAD`;
     this.owner.changed();
   }
   commit(): Promise<void> {

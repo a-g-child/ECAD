@@ -1,12 +1,12 @@
 # Manufacturer parts
 
-R6 has project-local device/connector parts with bounded desktop authoring, plus captured cable-part mapping. It supports generic-first design, immutable offline declarations, independent requirements, explicit terminal maps, closed application previews, exact command history, and a revision-bound device BOM/CSV. No manufacturer catalogue is supplied.
+R6 has project-local device/connector parts with bounded desktop authoring, plus captured cable-part mapping. It supports generic-first design, immutable offline declarations, independent requirements, explicit terminal maps, closed application previews, exact command history, and a revision-bound device BOM/CSV. No manufacturer data is supplied. The reusable cross-project catalogue is described below.
 
 A part reference combines definition and immutable revision identities. Manufacturer, order code, provenance/source text, classification, optional connector interface and identified terminal declarations belong to that revision. Equal references cannot acquire different content. Order codes and printed contact identifiers are display data, never identity keys. A project bundles sources for offline reopening; bundling an unused source adds no physical object.
 
 Occurrence requirements belong to the existing real device independently of its selected part. Classification, connector family/keying/contact gender, terminal roles, voltage demand and current demand are explicit. Roles currently distinguish passive, signal, supply, return, protective earth and shield. This bounded comparison uses exact integer millivolts and milliamperes. Source capacities must be positive; an explicit zero demand is permitted. A missing demand or capacity is unknown, not zero or unlimited. Connector interface equality describes the chosen component requirement, not automatic mate discovery.
 
-Selection maps every part-local terminal identity explicitly to one distinct real terminal of that exact device or to an explicit spare (`None`). Every real device terminal must occur exactly once. No matching by contact count, printed numbering or geometry occurs. Extra physical contacts may be spare; selecting a part never creates, removes or rewires electrical terminals, conductors, routes or drawing labels. Schematic connector profiles and footprint geometry remain independent.
+Selection maps every part-local terminal identity explicitly to one distinct real terminal of that exact device or to an explicit spare (`None`). For a checked contact declaration, every real device terminal must occur exactly once. Catalogue-only parts with no checked contacts may be selected as explicitly Unverified; their informational connection references do not establish electrical capabilities. No matching by contact count, printed numbering or geometry occurs. Extra physical contacts may be spare; selecting a part never creates, removes or rewires electrical terminals, conductors, routes or drawing labels. Schematic connector profiles and footprint geometry remain independent.
 
 Malformed maps and missing references reject before mutation. Kind, interface, unsupported role and exceeded rating mismatches are hard failures. Missing modeled declarations produce typed findings. An assignment must explicitly accept unverified data before committing such findings; this never suppresses findings or upgrades the report status. “Checked declarations” means only that all modeled declared values satisfy requirements. It is not a verification of provenance, environmental derating, regulatory compliance, mating suitability or engineering safety.
 
@@ -18,17 +18,35 @@ Project v29 adds a strict device manufacturer-parts envelope; v30 adds the cable
 
 ## Desktop mapping review
 
-Edit → Manufacturer part mapping… (also command search and remappable action) captures actual devices and bundled source revisions. Choose a real device and either an existing immutable source, a new local declaration, or Unassigned. New declarations require manufacturer, order code, provenance, classification and up to 256 explicitly added physical contacts with supported roles and optional exact capacities. Existing source bodies are read-only; modifying or copying catalogue bodies is not supplied by this slice.
+The symbol/MFP mapper contains a target symbol, an MFP choice with **Browse MFP
+library…**, and Automatic/Custom mapping. Browse shares the library’s category
+tree, column filters, search and list/thumbnail views, and returns a selected exact
+revision. Cancel preserves the current selection and mapping. Schematic browsing
+uses captured catalogue metadata and never edits or re-queries the library. A schematic or symbol-library target is fixed and shown
+as readable text. The generic entry point selects a placed symbol. Requirements,
+source authoring, BOM and diagnostic lists have their own owners and are absent
+from this dialog. MFP authoring remains in the manufacturer library.
 
-Device classification/interface and real-terminal role/voltage/current requirements are separate fields. Source selection does not fill them. Every physical contact needs an explicit real-terminal or Spare choice; printed identifiers and row order never establish the map. Unassigning retains independent requirements and unused bundled sources. Source-owned devices show their status and require a separate Make local operation before editing.
+Existing occurrence bindings take precedence; otherwise a saved library map for the
+exact pair is reused, including Custom intent. New pairs use unique exact reference
+strings automatically, including catalogue-only connections. `01` and `1` remain distinct. Custom reveals compact two-sided lists
+supporting click, keyboard or drag links. Switching modes retains the custom draft.
+Every symbol pin needs a distinct connection; unused MFP connections are allowed.
+The application composes pins through existing real-terminal bindings, preserves
+undrawn terminals and refuses assignments requiring a separate topology edit.
 
-Preview displays the before/after selection and every modeled compatibility finding with real and physical contact labels. Hard incompatibilities block Apply. Unknowns require Accept unverified declarations and remain visible after acceptance and in the current device BOM. The BOM lists actual devices once, including unassigned equipment. It is an observation at review capture, not purchasing data. Standalone current BOM views and guarded file exports are implemented below; historical encoders remain explicit headless operations.
-
-Unfinished form values are retained by the bridge, independently of document storage/history. Draft changes immediately clear the local accepted token and are sent in order through the shared preview queue; the bridge invalidates its token on receipt. A webview reload restores exact unfinished values, requires a fresh preview and preserves the original review/revision. This is live-process reload recovery, not durable recovery after application exit. Apply and Cancel drain queued draft work. During IME composition, typing remains enabled while preview/commit/cancel shortcuts are suppressed; Ctrl/Cmd+Enter previews or applies only outside composition. Escape cancels only outside composition and pending operations.
+Unknown electrical data stays Unverified in reports without a mapper acknowledgement.
+Known incompatibilities still reject atomically. Unassigning preserves requirements
+and unused bundled sources. Source-owned devices require Make local separately.
+Projects using reference assignments save v36 snapshots of exact source identities,
+connection references, terminal bindings, mode and links for offline reopen. Legacy
+physical mappings retain Custom intent when composed into this interface; missing
+catalogue evidence is not invented. Closed previews, ordered drafts, IME protection,
+original revisions and exact command undo remain in force.
 
 The native close/quit and chooser revision guards treat the review as unfinished work, and other project tools, undo, save and editor switching are blocked until it is finished or cancelled. Commit uses the registered action and one application command batch. Invalid/stale/replaced proposals preserve document history; cancellation commits nothing. See [ADR 0110](decisions/0110-captured-manufacturer-part-mapping.md).
 
-Standalone BOM views and guarded CSV exports are now implemented below. Remaining slices: reusable catalogue browsing/import/placement; catalogue copies/import/shared publication and intentional revision replacement. Hosted catalogues, purchasing and automatic substitution remain outside the initial scope. See [ADR 0109](decisions/0109-project-local-manufacturer-parts.md).
+Standalone BOM views and guarded CSV exports are now implemented below. Remaining slices: cable manufacturer catalogues, external exchange/import formats and shared network publication. Saved symbol mappings now support automatic default manufacturer assignment on new device placement. Hosted catalogues, purchasing and automatic substitution remain outside the initial scope. See [ADR 0109](decisions/0109-project-local-manufacturer-parts.md).
 
 ## Desktop bills of materials and current exports
 
@@ -94,3 +112,72 @@ Part references cannot identify conflicting bodies or different declaration kind
 Edit → Review subsystem revision… captures one real pinned occurrence and exact same-lineage revisions already bundled in the project. The current revision is initially selected; no latest/default recommendation is inferred. Local variants show their historical ancestry and remain read-only. Preview shows added/removed/modified source values, part declarations, independent requirements and explicit maps, plus affected real occurrence compatibility, retained identities and wire-number effects. Unknown acknowledgements stay visible. Generic/empty cables remain physical report observations.
 
 Conflicting interfaces or other core validation failures keep the source comparison visible and disable Apply. Resolve external references outside the review. A successful preview captures its exact mapping at the original revision; Apply commits that closed proposal through one registered action/transaction without allocating another mapping. Undo restores exact state/catalogue history and other occurrences retain their pins. Submitted choices recover after live webview reload with a fresh-preview requirement; this is not durable recovery. Native lifecycle/chooser guards, tool exclusion, replay protection and IME controls apply. Source import/publication/placement, local merge and multi-occurrence desktop adoption remain extensions. See [ADR 0114](decisions/0114-captured-subsystem-revision-review.md).
+
+## Reusable manufacturer library
+
+**Library → Manufacturer parts**, **Edit → Manufacturer parts library…** and command search open the independent, resizable three-pane catalogue. Native storage is `manufacturer-parts.json` in application configuration; it is shared across projects on this installation. Browser workflows use an isolated catalogue next to the harness project. No manufacturer data is supplied.
+
+Search manufacturer, series, order code, description and provenance; filter Devices, Connectors, Removed parts or Project declarations and a manufacturer-specific series, and sort by manufacturer, series, order code or classification. Inspect every exact revision, including contact roles and exact integer capacities. New manufacturer part, Duplicate part and New part revision start explicit drafts. Publish freezes a new immutable body; historical bodies remain read-only. Publish project declaration preserves the exact bundled body and identity. Remove/restore hides a whole lineage from new imports without deleting revisions or changing existing projects.
+
+Search results and preview cards show **one entry per part definition**. The **Manufacturer part revision** selector above the picture exposes every revision of the selected item, newest first. A chosen matching revision stays visible; otherwise results use the newest matching revision. Searching an old series, model or order number still finds its part without showing all revisions as separate results. Opening the library initially selects the newest revision of the first part family. Selecting an older revision updates the result, fields and reference picture; Edit creates a new revision from that exact body. Pending edits and image imports lock revision selection. Distinct duplicate definitions remain separate even when their names match. Browsing revisions does not change any project pin or mapping. This follows the symbol and cable library inspector selectors.
+
+Manufacturer, order code (the manufacturer's part number) and declaration source are required to publish. New manual declarations start with **Manual entry** as their source; replace it with a datasheet or catalogue reference when appropriate. A failed publication names and focuses missing fields while retaining the form. Declaring a connector interface requires family and keying; leave the interface undeclared when those values are unknown. Ratings and physical contacts retain the existing validation contract.
+
+**Catalogue reference** adds an optional Series and one PNG/JPEG reference picture. The picture is embedded, limited to 4 MiB/4 megapixels, and remains available if the original file moves. New revisions and duplicates copy these fields; changing/removing a picture affects only the new revision. Search/filter choices keep manufacturer and series together to distinguish equal series names. The catalogue shares the existing image-table bound of 64 unique assets/24 MiB encoded; identical pictures are stored once across revisions. Failed imports retain the previous picture and fields, and publication/closing wait for picture validation.
+
+Series and reference pictures are library-only information. They do not become checked electrical requirements, drawing assets, BOM fields or project-bundled declarations. The library freezes them with each exact revision and preserves them through reload and project Undo. Plain catalogues retain canonical v1 storage; catalogues with reference information use a strict v2 details/asset envelope. Earlier catalogues reopen without modification, while downgrades, changed historical metadata, foreign references, missing/corrupt images and unknown fields reject. Projects keep their existing schema.
+
+**Add part to project** bundles the exact selected revision through a normal undoable command. It does not assign a part, create equipment, copy requirements, map contacts or change drawings. Use Electrical → Parts → Device for the existing independent requirements and explicit terminal/spare mapping review. Projects retain offline bodies and remain pinned when the catalogue gains another revision. Project Undo removes an unused imported body while leaving the reusable library intact.
+
+Publication uses an observed location/content version, shared cooperative writer lock and staged replacement. Conflicting writes, malformed data and retained locks preserve the observed catalogue and unfinished form. Revert releases unfinished input; Reload explicitly observes external changes. Native close/quit and choosers protect unfinished catalogue fields. Webview reload retains the interrupted-field guard and offers Revert; exact draft values are not recovered. Publication is outside project undo. Native desktop opens one detached modeless manufacturer window; browser hosts retain the in-app catalogue. User-defined categories, recommendations, catalogue-driven placement, cable manufacturer declarations and external catalogue exchange remain extensions. See [ADR 0157](decisions/0157-reusable-manufacturer-library.md).
+
+## Detached desktop window
+
+**Library → Manufacturer parts**, Edit and command search open or focus a separate manufacturer window, matching symbols and cables. Move it beside the drawing or onto another display. Its bounds are remembered independently and clamped to the available monitor work area. Reopening an existing window preserves unfinished fields, search, tree scope and selection.
+
+The window shares the main Rust controller; it never loads a second project. Its authenticated role permits manufacturer operations, reference-picture imports and read-only symbol choices for the default-symbol picker. Publication/import requests retain the current captured main context, observed catalogue token, page identity and globally allocated input order. Stale or busy destinations reject without discarding fields. **Add part to project** bundles the exact chosen revision into the shared project and reconciles the result in the drawing window. The catalogue stays open. Queries do not broadcast refreshes back into themselves, and read projections never replace unfinished edits.
+
+Native close and quit protect unpublished catalogue fields. Publish or Revert before closing; a webview reload keeps the existing interrupted-edit guard. The browser fallback still protects its in-app workspace and returns focus on close. This hosting change does not alter publication schemas, exact project pins, mapping or undo ownership.
+
+## Catalogue organisation and linked representations
+
+The manufacturer list now uses the same `CatalogueGrid` controls as cable and symbol lists. Manufacturer, Series, Model, Part number, Connections and Revision are initially visible. Choose visible columns, drag/right-click headers to reorder, resize/reset widths, sort or type per-column filters. Visibility, order and widths persist as workspace preferences (`ecad.manufacturer-columns.v1`), independently of published part data. Optional columns include internal identifiers/details, supplier information, datasheets, default symbol, 2D/3D references and provenance.
+
+The sidebar is a **category → manufacturer → series → model → part tree**. Select Devices, Connectors, Project declarations or Removed parts, then any child to scope results to its descendants. All parts resets that scope. Search reveals matching branches; counts represent distinct definitions, including historical matches, rather than counting every revision. Blank family/model data uses No series/No model. Arrow keys and Home/End navigate the tree; Enter selects a scope. Pending edits lock tree navigation. There is no separate series selector.
+
+Column predicates combine with **AND**, global search and the selected tree scope. For example, Manufacturer = a maker, Series = a family and Connections = a count narrow results together. Matching remains case-insensitive text containment. Use the small **×** in a column input or its labelled filter chip to remove only that predicate; Escape clears the current input. Sorting/reordering retains other filters; hiding a filtered column removes that column's filter. The shared symbol and cable controls have the same behaviour. Filter chips remain visible and removable in thumbnail views. Filters are session presentation state and do not mark parts or projects as edited.
+
+**List view** and **Thumbnail view** provide searchable table and preview-grid presentations, matching the symbol catalogue controls. Cards show the displayed revision's embedded picture or connector/device placeholder, manufacturer, series/model, part number and revision. Search, tree scope and column predicates apply in both views. Switching views retains the selected revision, sort and table preferences. Arrow keys and Home/End browse preview cards; unfinished edits prevent selecting another part in either view. The view preference (`ecad.manufacturer-library.view`) survives reload, independently of document/library data. Embedded thumbnails load lazily; reference links and CAD models are not fetched to generate previews.
+
+The inspector starts with a reference-picture slot. Compact Add/Replace and Remove buttons overlay its upper corner; when empty it shows a device or connector placeholder matching the part classification. Reference pictures retain their existing embedded-image contract. The **Properties** section below can be collapsed while the picture remains visible. Its expanded state belongs to the current workspace, not the published part. Starting an edit or focusing an invalid field opens the necessary section.
+
+Select an existing revision and choose **Edit manufacturer part** to unlock its fields. **Publish part revision** saves the changes as a new revision of that part; existing revisions and project assignments remain pinned. **Revert part fields** discards the edit. The same Edit action on a project-only declaration starts an independent reusable copy; the bundled project declaration is unchanged. Removed parts must be restored before editing.
+
+Properties groups manufacturer, series, model and manufacturer order number together. Internal identification records an organisation's own part number and details. Datasheets and supplier rows retain separate labelled links, supplier order codes and notes; no prices or availability are inferred. Compatibility declarations are a separate optional advanced section, preserving all existing role/interface/rating checks.
+
+**Number of connections** is available for every supported part class. Blank is unknown; zero is explicit. A known count has stable catalogue reference rows with printed identifiers and free text such as **1 — 24V**. Shrinking/regrowing a draft retains the surviving reference values; duplication creates independent reference identities and new revisions preserve them. These are catalogue/mapping notes, distinct from the existing checked physical-contact declarations and real device terminals. They never create wiring, infer ratings/roles, match by position or silently change an accepted electrical assignment.
+
+A part can retain an exact **Default symbol** reference with its last-known engineering label. Choices come from observed project/library symbols; removed/unavailable references remain labelled when already selected. Saving a default does not place, import or replace a sheet symbol. Additional typed symbol, **2D CAD drawing** and **3D model** references are fixed to the part revision. In particular the 2D link is constant for that part, not an occurrence/sheet override. Locations may be web/file references, relative paths or exact `ecad-symbol:` references. These links are retained reference information; the CAD resources are not embedded, fetched or rendered by this slice.
+
+On a sheet, right-click a symbol and choose **Manufacturer part mapping…**. The existing action captures that symbol's real device. Select a project or catalogue MFP; matching reference pins map automatically. Custom enables explicit reference connections. Applying bundles the captured exact electrical declaration and mapping in one normal project transaction; the current symbol, its pin-to-terminal representation and all routes remain unchanged. Undo restores the previous state and removes only a newly bundled source. Default-symbol differences never cause automatic replacement. Closed proposals retain their original body even if the external catalogue disappears before Apply. Failed catalogue lookup retains bundled choices with an advisory warning.
+
+Structured identity/sourcing/reference information uses a strict optional **v3** catalogue record. v1/v2 remain readable and keep their canonical envelopes until the new information is used. Unknown fields, duplicate connection identities, unsupported resource kinds/URI schemes and downgraded envelopes reject. Existing published records remain immutable and project schemas remain unchanged. Catalogue information/default-symbol references are not silently converted into project requirements, drawings or BOM fields.
+
+
+## Reusable symbol mappings and defaults
+
+Use **Assign to symbol** in the manufacturer library or **Assign manufacturer part**
+in the symbol library. Both use the same minimal mapper. A symbol-library target is
+fixed to its captured revision; the MFP library lets you choose a symbol. Automatic
+is the default for new pairs; saved legacy/custom maps reopen intact in Custom.
+Apply captures the resolved links and mode, without rematching during commit.
+
+Assigned MFPs appear beneath their symbol in the library tree. Select one to edit
+its exact pair. Default manufacturer part is managed in the symbol inspector,
+outside the mapper. Existing recommendations are preserved; the first assignment
+may establish a default where no previous pair exists. New placements use that
+default, including undrawn actual terminals; existing occurrences stay pinned.
+Library v5 saves Automatic intent; legacy Custom-only catalogues keep v4 canonical
+encoding. Connection labels/pinout association beneath MFPs remains future work.
+
+Publication retains mapping history and changes no existing sheet. Part selection, exact source bundling and placement commit together, so a single undo/redo restores the complete result. Missing electrical declarations stay visibly Unverified, never inferred from reference notes. The old per-revision **Symbol reference** preselects the mapper; saved mapping recommendations control placement defaults. Fixed 2D and 3D references keep their existing ownership. See [ADR 0158](decisions/0158-symbol-manufacturer-mappings.md).

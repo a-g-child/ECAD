@@ -9,19 +9,26 @@ export function actionReason(reason: string | null) {
     UnsavedTemplate: 'Save a revision or discard the template draft first',
     TemplateSelection: 'Select compatible cells for this command',
     NoDocument: 'Open an applicable editor first',
+    RouteSegmentsSelected: 'Clear the segment selection before editing or deleting whole objects',
     NoSelection: 'Select an object first',
     PinnedOccurrenceRequired: 'Select one pinned subsystem occurrence root',
     LocalAncestryRequired: 'Select one local subsystem root with historical ancestry',
     PhysicalTraceTargetRequired: 'Select a terminal, wire, terminal anchor or wire path',
     SingleSelectionRequired: 'Select exactly one object',
+    SingleContactConnectionRequired:
+      'Choose a wire or overview cable between two single-contact symbols',
     DrawingRepresentationRequired: 'This object has no drawing representation on an attached sheet',
+    NoCopiedSheet: 'Copy a sheet first',
+    NoSheet: 'Open a sheet first',
     NoDrawingView: 'Open an editable drawing sheet first',
     NoActiveTool: 'No active tool',
+    ProjectTreeRequired: 'Use the Pages tree to copy or paste a sheet',
     CanvasRequired: 'Focus the drawing canvas first',
     TextEditorOwnsUndo: 'Text editing owns undo here',
     StaleContext: 'Refresh the editor before using this command',
   };
   if (reason.startsWith('Layout(')) return 'Select compatible drawing objects in the current view';
+  if (reason.startsWith('DrawingDelete: ')) return reason.slice('DrawingDelete: '.length);
   if (reason.startsWith('DrawingDelete('))
     return 'Only supported drawing representations can be deleted here';
   return labels[reason] ?? 'Unavailable in the current editor';
@@ -35,10 +42,19 @@ export function updateActionControls(
   symbol = false,
   composing = false,
   reason: (id: string, fallback: string | null) => string | null = (_, fallback) => fallback,
+  activeTool: string | null = 'select',
 ) {
   const definitions = new Map(rows.map((row) => [row.id, row]));
   for (const button of root.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
     const id = button.dataset.action!;
+    if (
+      button.classList.contains('ribbon-command') &&
+      (id === activeTool || button.hasAttribute('aria-pressed'))
+    ) {
+      const active = id === activeTool;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
     const definition = definitions.get(id);
     button.dataset.actionLabel ??=
       button.getAttribute('aria-label') || button.title || button.textContent || id;
@@ -56,13 +72,19 @@ export function updateActionControls(
       locked ||
       (composing && id === 'workspace.ribbon.customize') ||
       !enabled(id, definition?.enabled ?? false);
+    const templateDelete = template && id === 'drawing.selection.delete';
     const explanation = [
       shortcuts,
-      button.dataset.controlHelp || definition?.description,
+      button.dataset.controlHelp ||
+        (templateDelete
+          ? 'Remove the selected artwork or whole table from this template. Undo restores it.'
+          : definition?.description),
       button.disabled
         ? locked
           ? 'Finish the active operation first'
-          : actionReason(reason(id, definition?.reason ?? null))
+          : templateDelete
+            ? 'Select artwork or a whole table'
+            : actionReason(reason(id, definition?.reason ?? null))
         : '',
     ]
       .filter(Boolean)
@@ -82,14 +104,27 @@ export function updateActionControls(
     button.disabled = locked || template || symbol;
   for (const trigger of root.querySelectorAll<HTMLButtonElement>('[data-command-menu]')) {
     const menu = document.getElementById(trigger.dataset.commandMenu!);
+    const active = menu?.querySelector<HTMLButtonElement>('button.ribbon-command.active');
+    if (trigger.classList.contains('ribbon-command')) {
+      trigger.classList.toggle('active', !!active);
+      const caption = trigger.querySelector('.ribbon-caption');
+      if (caption) {
+        trigger.dataset.menuCaption ??= caption.textContent ?? '';
+        caption.textContent =
+          active?.querySelector('.ribbon-caption')?.textContent ?? trigger.dataset.menuCaption;
+      }
+    }
     trigger.disabled =
       locked ||
       (trigger.dataset.customizableGroup
         ? composing
         : !menu?.querySelector('button[data-action]:not(:disabled)'));
   }
-  for (const select of root.querySelectorAll<HTMLButtonElement>('[data-tool="select"]'))
+  for (const select of root.querySelectorAll<HTMLButtonElement>('[data-tool="select"]')) {
     select.disabled = locked;
+    select.classList.toggle('active', activeTool === 'select');
+    select.setAttribute('aria-pressed', String(activeTool === 'select'));
+  }
 }
 
 /** Arrangement availability shares one set across workspace action surfaces. */

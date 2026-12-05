@@ -19,7 +19,7 @@ use std::{
 };
 
 /// Encode canonical JSON using the earliest compatible project envelope.
-/// Current readers support through v33 (sheet ellipses); local device/cable parts require v29/v30,
+/// Current readers support through v46 (placed global labels); local device/cable parts require v29/v30,
 /// and bundled part-bearing electrical bodies require v31.
 /// Records use identity order, two-space indentation and a final LF.
 ///
@@ -46,6 +46,100 @@ pub fn decode_project(text: &str) -> Result<Project, ProjectFileError> {
         return Err(ProjectFileError::MigrationRequired(1));
     }
     let raw: serde_json::Value = serde_json::from_str(text)?;
+    if envelope.schema_version < 46 && raw.get("global_labels").is_some() {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 45 && raw.get("named_nets").is_some() {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 44
+        && raw["drawing"]["polylines"]
+            .as_array()
+            .is_some_and(|paths| paths.iter().any(|p| p.get("arc").is_some()))
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 42
+        && (raw["drawing"]["polylines"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r.get("corner_radii_um").is_some()))
+            || raw["template_revisions"].as_array().is_some_and(|rows| {
+                rows.iter().any(|r| {
+                    r["variants"].as_array().is_some_and(|vs| {
+                        vs.iter().any(|v| {
+                            v["graphics"].as_array().is_some_and(|gs| {
+                                gs.iter().any(|g| g.get("corner_radii_um").is_some())
+                            })
+                        })
+                    })
+                })
+            }))
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    let captions = [
+        &raw["drawing"]["anchors"],
+        &raw["symbols"]["representations"],
+        &raw["symbol_cables"],
+    ]
+    .into_iter()
+    .any(|rows| {
+        rows.as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r.get("caption_offset_um").is_some()))
+    });
+    if envelope.schema_version < 41
+        && (raw["symbols"]["representations"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r.get("overview_device").is_some()))
+            || raw["symbol_cables"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|r| r.get("overview").is_some())))
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 40 && captions {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 39
+        && raw["symbol_cables"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r.get("appearance").is_some()))
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 38
+        && raw["symbol_cables"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r.get("points_um").is_some()))
+    {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 37 && crate::connector_data::fields(&raw) {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
+    if envelope.schema_version < 36 && raw.get("part_mappings").is_some() {
+        return Err(ProjectFileError::UnsupportedVersion(
+            envelope.schema_version,
+        ));
+    }
     let classified = crate::schema_structure::has_class_field(&raw)
         || raw["definitions"].as_array().is_some_and(|ds| {
             ds.iter()
@@ -54,8 +148,22 @@ pub fn decode_project(text: &str) -> Result<Project, ProjectFileError> {
     let round = raw["drawing"]["polylines"]
         .as_array()
         .is_some_and(|rows| rows.iter().any(|p| p["ellipse"] == true));
-    if round != (envelope.schema_version == 33)
-        || (!round && classified != (envelope.schema_version == 32))
+    let mirrored = raw["symbols"]["representations"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|r| r.get("mirrored").is_some()));
+    if ([
+        "drawing",
+        "symbols",
+        "template_revisions",
+        "connection_labels",
+    ]
+    .iter()
+    .any(|key| crate::line_pattern_data::contains(&raw[*key]))
+        && envelope.schema_version < 35)
+        || (mirrored && envelope.schema_version < 34)
+        || (envelope.schema_version < 34
+            && (round != (envelope.schema_version == 33)
+                || (!round && classified != (envelope.schema_version == 32))))
     {
         return Err(ProjectFileError::UnsupportedVersion(
             envelope.schema_version,
@@ -188,7 +296,8 @@ pub fn decode_project(text: &str) -> Result<Project, ProjectFileError> {
         ));
     }
     if [
-        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+        36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
     ]
     .contains(&envelope.schema_version)
     {

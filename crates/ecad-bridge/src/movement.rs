@@ -21,6 +21,10 @@ impl Movement {
     ) -> Result<Self, BridgeError> {
         let drawing = session.project().drawing();
         let position = match reference {
+            ObjectRef::ObjectLabel(owner)=>session.project().object_label_position(owner).ok(),
+            ObjectRef::Cable(id) => context.view.and_then(|view| session.project().symbol_cable_link(view, id))
+                .and_then(|link| session.project().cable_attachment_position(link.a)),
+            ObjectRef::Route(id) => drawing.route(id).and_then(|r| r.points.first().copied()),
             ObjectRef::Symbol(id) => session.project().symbol_representation(id).map(|r| r.origin),
             ObjectRef::Anchor(id) => drawing.terminal_anchor(id).map(|a| a.position),
             ObjectRef::Picture(id) => drawing.picture(id).map(|a| a.position),
@@ -86,7 +90,7 @@ impl Movement {
             text.parse::<i64>().map_err(|_| {
                 BridgeError::new(
                     "coordinate",
-                    "Enter an integer micrometre coordinate within the signed 64-bit range",
+                    "Enter a valid coordinate within the supported range",
                 )
             })
         };

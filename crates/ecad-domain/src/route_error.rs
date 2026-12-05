@@ -8,6 +8,8 @@ use std::{error::Error, fmt};
 pub enum RouteError {
     /// A layout restoration omits, duplicates, or adds touching route records.
     LayoutRouteSetMismatch,
+    /// The local corridor cannot retain separate parallel-wire bend channels.
+    ParallelClearance,
     /// Internal derived route ownership indexes disagree with stored records.
     InvalidIndexState,
     /// Placed anchor is unavailable.
@@ -43,7 +45,13 @@ pub enum RouteError {
 }
 impl fmt::Display for RouteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "route/layout conflict: {self:?}")
+        if matches!(self, Self::ParallelClearance) {
+            f.write_str(
+                "Move the devices farther apart to keep separate bends for the parallel wires",
+            )
+        } else {
+            write!(f, "route/layout conflict: {self:?}")
+        }
     }
 }
 impl Error for RouteError {}

@@ -44,10 +44,9 @@ export function registerProjectPageTests({
     const menu = await rootMenu(p);
     await menu.getByRole('button', { name: label, exact: true }).click();
     await sheetDialog(p).waitFor();
-    await until(async () => !(await control(p, 'Preview sheet').isDisabled()));
+    await until(async () => !(await control(p, 'Close').isDisabled()));
   }
   async function applySheet(p) {
-    await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
     const committed = p.waitForResponse(
       (response) =>
@@ -168,7 +167,6 @@ export function registerProjectPageTests({
       .getByRole('combobox', { name: 'Placed drawing view', exact: true })
       .inputValue();
     assert.ok(!original.drawing.views.some((v) => v.id === cancelledView));
-    await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
     await control(p, 'Close').click();
     await sheetDialog(p).waitFor({ state: 'hidden' });
@@ -243,7 +241,13 @@ export function registerProjectPageTests({
       if (small)
         await sheetDialog(p)
           .getByRole('combobox', { name: 'Sheet template', exact: true })
-          .selectOption({ label: 'Small drawing list saved layout' });
+          .selectOption(
+            key({
+              saved: templates.revisions
+                .flatMap((r) => r.variants)
+                .find((v) => v.name === 'Small drawing list saved layout'),
+            }),
+          );
       return applySheet(p);
     };
     const two = await make('Cover sheet…', '2', 'Two\nLines'),
@@ -300,6 +304,9 @@ export function registerProjectPageTests({
     assert.equal(await activeSheetId(p), two);
     assert.doesNotMatch(await p.title(), /^●/);
     await p.locator(`.tree button[data-sheet="${ten}"]`).click({ button: 'right' });
+    const sheetMenu = p.getByRole('dialog', { name: 'Sheet menu', exact: true });
+    assert.equal(await p.getByRole('dialog', { name: 'Sheets and paper' }).isVisible(), false);
+    await sheetMenu.getByRole('button', { name: 'Sheet properties…' }).click();
     await sheetDialog(p).waitFor();
     await field(p, 'Drawing number').fill('1');
     await field(p, 'Sheet title').fill('Renamed\nTarget');

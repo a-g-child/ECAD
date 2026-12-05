@@ -107,6 +107,11 @@
     padding-inline: 3px;
   }
 }
+.ribbon-command.active:disabled {
+  background: var(--selection);
+  color: var(--selection-text);
+  border-color: var(--accent);
+}
 .ribbon-command:disabled {
   color: var(--disabled);
   opacity: 1;

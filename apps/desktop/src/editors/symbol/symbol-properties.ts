@@ -1,4 +1,6 @@
+import { rectangleCorners } from '../../shared/controls/rectangle-corners';
 /** Definition and selected-geometry fields use shared content, units and inspector sections. */
+import { lineStyle } from '../../shared/controls/line-style';
 import { FontPalette } from '../../shared/controls/font-palette';
 import type { FontProperties } from '../../shared/text/font-properties';
 import type { SymbolArtwork } from '../../bridge/types';
@@ -13,6 +15,8 @@ import { vertexSelection } from '../../shared/drawing/vertex-selection';
 import { ellipseGeometry, pathGeometry } from '../../shared/controls/path-geometry';
 export interface SymbolFields {
   name: HTMLTextAreaElement;
+  connectionMode?: HTMLSelectElement;
+  contactCount?: HTMLInputElement;
   label?: HTMLTextAreaElement;
   x?: HTMLInputElement;
   y?: HTMLInputElement;
@@ -50,6 +54,34 @@ export function renderSymbolProperties(
   field(group.body, 'Name', name);
   host.append(group.root);
   const fields: SymbolFields = { name };
+  if (view.connector_contacts) {
+    const mode = element('select', 'property-input');
+    mode.setAttribute('aria-label', 'Symbol connections');
+    mode.append(
+      new Option('Single cable attachment', 'cable'),
+      new Option('Individual terminals', 'detailed'),
+    );
+    const count = element('input', 'property-input');
+    count.type = 'number';
+    count.min = '1';
+    count.max = '256';
+    count.value = String(view.connector_contacts);
+    count.setAttribute('aria-label', 'Connector contact count');
+    mode.onchange = () => {
+      count.disabled = mode.value !== 'cable';
+    };
+    field(group.body, 'Connections', mode);
+    field(group.body, 'Contacts', count);
+    fields.connectionMode = mode;
+    fields.contactCount = count;
+  }
+  group.body.append(
+    element(
+      'p',
+      'inspector-note',
+      'A symbol with one pin can be used for either Wire or Cable on the drawing. Assign its detailed connector on the sheet.',
+    ),
+  );
   if (selected?.kind === 'pin') {
     const id = selected.id,
       pin = view.pins.find((p) => p.id === id)!;
@@ -128,8 +160,13 @@ export function renderSymbolProperties(
     const item = artworkFor(view, selected)!;
     const editor = pathGeometry(view.strokes[selected.index], vertices);
     const geometry = sections.section('symbol-path', editor.title);
+    const corners = rectangleCorners(view.strokes[selected.index], item.corner_radii);
     geometry.body.append(editor.root);
-    fields.artwork = () => ({ ...item, shape: { kind: 'path', points: editor.read() } });
+    if (corners) geometry.body.append(corners.root);
+    fields.artwork = () => {
+      const points = editor.read();
+      return { ...item, corner_radii: corners?.read(points), shape: { kind: 'path', points } };
+    };
     const remove = commandButton('Remove path', 'delete');
     remove.addEventListener('click', () => actions.remove());
     geometry.body.append(remove);
@@ -217,5 +254,26 @@ export function renderSymbolProperties(
   apply.addEventListener('click', () => actions.apply());
   buttons.append(revert, apply);
   host.append(buttons);
+  const artwork = selected ? artworkFor(view, selected) : undefined;
+  if (artwork && artwork.shape.kind !== 'text' && fields.artwork) {
+    const read = fields.artwork;
+    let pattern = artwork.line_pattern;
+    const appearance = sections.section('symbol-line-appearance', 'Appearance');
+    field(
+      appearance.body,
+      'Line style',
+      lineStyle(
+        pattern,
+        (value) => {
+          pattern = value;
+        },
+        () => {
+          pattern = undefined;
+        },
+      ),
+    );
+    fields.artwork = () => ({ ...read(), line_pattern: pattern });
+    host.append(appearance.root);
+  }
   return fields;
 }

@@ -5,6 +5,7 @@ use ecad_domain::*;
 pub(crate) fn caption(project: &Project, target: ObjectRef) -> String {
     let drawing = project.drawing();
     match target {
+        ObjectRef::ObjectLabel(owner) => format!("{} label", caption(project, owner.target())),
         ObjectRef::Subsystem(id) => project
             .subsystem(id)
             .map(|s| s.name().into())
@@ -24,7 +25,7 @@ pub(crate) fn caption(project: &Project, target: ObjectRef) -> String {
             .symbol_representation(id)
             .map(|s| caption(project, ObjectRef::Device(s.device)))
             .unwrap_or_else(|| "Symbol".into()),
-        ObjectRef::Cable(id) => project
+        ObjectRef::CablePath { cable: id, .. } | ObjectRef::Cable(id) => project
             .cable(id)
             .map(|c| c.designation().into())
             .unwrap_or_else(|| "Cable".into()),

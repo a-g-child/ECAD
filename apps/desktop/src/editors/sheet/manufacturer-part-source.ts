@@ -26,7 +26,7 @@ export class ManufacturerSource {
   private kind = element('select', 'property-input');
   private connector: PartInterfaceFields;
   private add = element('button', 'plain', 'Add part contact');
-  private row: PartReview | null = null;
+  private row: Pick<PartReview, 'new_contacts'> | null = null;
   private data: ManufacturerPart | null = null;
   private readers: (() => PartContact)[] = [];
   constructor(
@@ -38,6 +38,22 @@ export class ManufacturerSource {
     this.code = text(this.metadata, 'Order code', '', changed);
     this.description = text(this.metadata, 'Part description', '', changed);
     this.source = text(this.metadata, 'Declaration source', '', changed);
+    for (const input of [this.maker, this.code, this.source]) input.required = true;
+    this.code.placeholder = "Manufacturer's part number (required)";
+    this.source.placeholder = 'Datasheet, catalogue or Manual entry';
+    this.metadata.append(
+      element(
+        'p',
+        'settings-note',
+        'Manufacturer, order code and declaration source are required. Leave the connector interface undeclared when its family or keying is unknown.',
+      ),
+    );
+    this.root.addEventListener('input', (event) => {
+      if (event.target instanceof HTMLInputElement) {
+        event.target.setCustomValidity('');
+        event.target.removeAttribute('aria-invalid');
+      }
+    });
     options(this.kind, kinds, 'device');
     field(this.metadata, 'Part classification', this.kind);
     this.kind.onchange = changed;
@@ -54,7 +70,17 @@ export class ManufacturerSource {
     };
     this.root.append(this.metadata, this.connector.root, this.contacts, this.add);
   }
-  bind(row: PartReview, part: ManufacturerPart, editable: boolean) {
+  /** Reuse ordinary identity fields in a catalogue group while leaving compatibility fields separate. */
+  catalogueLayout(identity: HTMLElement) {
+    identity.insertBefore(this.maker.parentElement!, identity.children[1]);
+    identity.append(
+      this.code.parentElement!,
+      this.description.parentElement!,
+      this.kind.parentElement!,
+      this.source.parentElement!,
+    );
+  }
+  bind(row: Pick<PartReview, 'new_contacts'>, part: ManufacturerPart, editable: boolean) {
     this.row = row;
     this.data = structuredClone(part);
     this.root.disabled = !editable;
@@ -77,6 +103,7 @@ export class ManufacturerSource {
         this.changed();
         this.contactsChanged();
       });
+      designation.required = true;
       const checks = roles.map((r) => {
         const box = element('input');
         box.type = 'checkbox';
@@ -118,6 +145,42 @@ export class ManufacturerSource {
   setDisabled(disabled: boolean) {
     this.root.disabled = disabled;
     this.add.disabled = this.readers.length >= (this.row?.new_contacts.length ?? 0);
+  }
+  /** Explain and focus missing declaration fields before attempting publication. */
+  validationError(): string | null {
+    const inputs = [
+      ...new Set([
+        this.maker,
+        this.code,
+        this.source,
+        ...this.root.querySelectorAll<HTMLInputElement>('input'),
+      ]),
+    ];
+    for (const input of inputs) {
+      input.setCustomValidity('');
+      input.removeAttribute('aria-invalid');
+    }
+    for (const input of inputs.filter((input) => input.required)) {
+      if (!input.value.trim()) {
+        const label = input.getAttribute('aria-label') ?? 'This field';
+        const message =
+          label === 'Order code'
+            ? "Enter an order code (the manufacturer's part number) before publishing."
+            : `Enter ${label.toLocaleLowerCase()} before publishing.`;
+        for (
+          let parent: HTMLElement | null = input.parentElement;
+          parent;
+          parent = parent.parentElement
+        )
+          if (parent instanceof HTMLDetailsElement) parent.open = true;
+        input.setAttribute('aria-invalid', 'true');
+        input.setCustomValidity(message);
+        input.focus();
+        input.reportValidity();
+        return message;
+      }
+    }
+    return null;
   }
   value(): ManufacturerPart {
     if (!this.data) throw new Error('Choose a part');

@@ -31,6 +31,10 @@ pub struct DrawingLabel {
 /// One retained graphical path; it does not establish electrical connectivity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawingPolyline {
+    /// Circular arc through three ordered controls: start, point on the curve, end.
+    pub arc: bool,
+    /// Circular corner radii in micrometres, in outline vertex order (templates start at top left clockwise).
+    pub corner_radii: [u32; 4],
     /// Stable graphical path identity.
     pub id: PolylineId,
     /// Existing drawing view.
@@ -51,7 +55,34 @@ impl DrawingLabel {
     }
 }
 impl DrawingPolyline {
+    /// Three distinct, noncollinear integer points define one directed circular arc.
+    pub fn valid_arc(points: &[DrawingPoint]) -> bool {
+        let [a, b, c] = points else { return false };
+        let dx = i128::from(b.x) - i128::from(a.x);
+        let dy = i128::from(b.y) - i128::from(a.y);
+        let ex = i128::from(c.x) - i128::from(a.x);
+        let ey = i128::from(c.y) - i128::from(a.y);
+        // Compare the signed cross products without overflowing even at opposite i64 extremes.
+        (
+            dx.signum() * ey.signum(),
+            dx.unsigned_abs() * ey.unsigned_abs(),
+        ) != (
+            dy.signum() * ex.signum(),
+            dy.unsigned_abs() * ex.unsigned_abs(),
+        )
+    }
     pub(crate) fn validate(&self) -> Result<(), DrawingError> {
+        if self.arc
+            && (self.ellipse || self.corner_radii != [0; 4] || !Self::valid_arc(&self.points))
+        {
+            return Err(DrawingError::InvalidPath);
+        }
+        if self.corner_radii != [0; 4]
+            && (self.ellipse
+                || !crate::DrawingRectangle::fits_corner_radii(&self.points, self.corner_radii))
+        {
+            return Err(DrawingError::InvalidPath);
+        }
         if self.ellipse && !matches!(self.points.as_slice(), [a,b] if a.x != b.x && a.y != b.y) {
             return Err(DrawingError::InvalidPath);
         }

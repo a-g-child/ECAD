@@ -1,8 +1,8 @@
-//! Wire segment transport delegates geometry and command ownership to the headless application.
+//! Wire and cable path transport delegates geometry and command ownership to the headless application.
 use crate::{
     controller::{DesktopBridge, input_id},
     dto::*,
-    route_segment_draft::RouteSegmentDraft,
+    path_edit_draft::PathEditDraft,
 };
 use ecad_app::*;
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,9 @@ pub enum RouteSegmentRequest {
         context: serde_json::Value,
         /// Captured pointer position in micrometres.
         start: Option<[String; 2]>,
+        /// Explicit grabbed route for a selected group.
+        #[serde(default)]
+        reference: Option<String>,
         /// Explicit original interior vertex index; absence edits a segment.
         #[serde(default)]
         vertex: Option<usize>,
@@ -50,6 +53,8 @@ pub enum RouteSegmentRequest {
 }
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct RouteSegmentRow {
+    pub cable: bool,
+    pub group_count: usize,
     pub session: String,
     pub token: String,
     pub segment: usize,
@@ -69,6 +74,7 @@ impl DesktopBridge {
             RouteSegmentRequest::Begin {
                 context,
                 start,
+                reference,
                 vertex,
                 tolerance_um,
             } => {
@@ -91,10 +97,11 @@ impl DesktopBridge {
                     .move_serial
                     .checked_add(1)
                     .ok_or_else(|| BridgeError::new("route_segment", "Tool identity exhausted"))?;
-                let draft = RouteSegmentDraft::begin(
+                let draft = PathEditDraft::begin(
                     self.document.session(),
                     context,
                     start,
+                    reference,
                     vertex,
                     tolerance_um,
                     self.move_serial,
@@ -110,18 +117,18 @@ impl DesktopBridge {
             } => self
                 .route_segment_draft
                 .as_mut()
-                .ok_or_else(|| BridgeError::new("route_segment", "No active wire edit"))?
+                .ok_or_else(|| BridgeError::new("route_segment", "No active path edit"))?
                 .choose(self.document.session(), &session, index, vertex),
             RouteSegmentRequest::Preview { session, placement } => self
                 .route_segment_draft
                 .as_mut()
-                .ok_or_else(|| BridgeError::new("route_segment", "No active wire edit"))?
+                .ok_or_else(|| BridgeError::new("route_segment", "No active path edit"))?
                 .update(self.document.session(), &session, placement),
             RouteSegmentRequest::Commit { token, input } => {
                 let (context, preview) = self
                     .route_segment_draft
                     .as_mut()
-                    .ok_or_else(|| BridgeError::new("route_segment", "No active wire edit"))?
+                    .ok_or_else(|| BridgeError::new("route_segment", "No active path edit"))?
                     .take(&token)?;
                 let result = self.invoke(ActionInvocation {
                     input_id: input_id(&input)?,
@@ -129,7 +136,7 @@ impl DesktopBridge {
                     source: InvocationSource::Toolbar,
                     repeat: false,
                     context,
-                    parameters: ActionParameters::RouteSegment(Box::new(preview)),
+                    parameters: preview,
                 });
                 self.route_segment_draft = None;
                 result
@@ -147,7 +154,11 @@ impl DesktopBridge {
             "drawing.selection.rotate",
             "drawing.selection.mirror",
             "drawing.selection.delete",
+            "drawing.selection.remove_from_drawing",
             "drawing.route.edit_segment",
+            "drawing.selection.copy",
+            "drawing.selection.paste",
+            "drawing.connection.convert",
             "drawing.symbol.update",
             "drawing.conductor.termination",
             "project.wires.number",
@@ -167,7 +178,16 @@ impl DesktopBridge {
                 .state(&id, &context, Some(self.document.session()));
             reasons.insert(
                 name.into(),
-                state.disabled.as_ref().map(|r| format!("{r:?}")),
+                state.disabled.as_ref().map(|r| match r {
+                    ActionDisabled::DrawingDelete(error) => format!("DrawingDelete: {error}"),
+                    ActionDisabled::ClipboardEmpty => "Copy drawing objects first".into(),
+                    ActionDisabled::DrawingRepresentationRequired
+                        if name == "drawing.selection.copy" =>
+                    {
+                        "Select objects on this sheet to copy".into()
+                    }
+                    other => format!("{other:?}"),
+                }),
             );
             (name.into(), state.enabled())
         })

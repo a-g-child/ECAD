@@ -86,6 +86,8 @@ export class SheetWorkspace {
       list,
       this.snapshot?.hierarchy.find((h) => h.sheet === this.current) ?? null,
       this.snapshot?.connection_labels?.filter((l) => l.sheet === this.current) ?? [],
+      this.snapshot?.global_labels.filter((l) => l.view === sheet?.view) ?? [],
+      this.snapshot?.named_nets ?? [],
     );
     this.drawing.render(
       this.snapshot?.scene.filter((r) => r.view === sheet?.view) ?? [],

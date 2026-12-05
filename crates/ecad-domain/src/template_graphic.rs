@@ -18,6 +18,8 @@ pub enum TemplateGraphicShape {
 /// One retained template object. Text uses an anchor and renderer-derived visible bounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateGraphic {
+    /// Circular corner radii in micrometres, in outline vertex order (templates start at top left clockwise).
+    pub corner_radii: [u32; 4],
     /// Shared text emphasis and paragraph anchors; ignored for non-text geometry.
     pub text_format: crate::TextFormat,
     /// Stable identity independent of geometry or content.
@@ -33,6 +35,8 @@ pub struct TemplateGraphic {
     pub text_height: u32,
     /// Positive outline width in micrometres.
     pub stroke_width: u32,
+    /// Retained outline pattern.
+    pub line_pattern: crate::LinePattern,
     /// RGB colour shared by text and outlines.
     pub colour: [u8; 3],
 }
@@ -43,7 +47,23 @@ impl TemplateGraphic {
         {
             return Err(TemplateError::Graphic);
         }
+        if matches!(
+            self.shape,
+            TemplateGraphicShape::Text(_) | TemplateGraphicShape::Picture(_)
+        ) && self.line_pattern != crate::LinePattern::Solid
+        {
+            return Err(TemplateError::Graphic);
+        }
         let b = self.bounds;
+        if self.corner_radii != [0; 4] {
+            let [nw, ne, se, sw] = self.corner_radii.map(u64::from);
+            if self.shape != TemplateGraphicShape::Rectangle
+                || (nw + ne).max(sw + se) > u64::from(b.width)
+                || (nw + sw).max(ne + se) > u64::from(b.height)
+            {
+                return Err(TemplateError::Graphic);
+            }
+        }
         let text = matches!(self.shape, TemplateGraphicShape::Text(_));
         let outside = if text {
             b.x >= paper.width || b.y >= paper.height

@@ -15,7 +15,25 @@ struct LibraryData {
     schema_version: u32,
     revisions: Vec<RevisionData>,
     recommended: Vec<PinData>,
+    #[serde(
+        default,
+        deserialize_with = "publication_order",
+        skip_serializing_if = "Option::is_none"
+    )]
+    publication_order: Option<Vec<PinData>>,
 }
+fn publication_order<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<PinData>>, D::Error> {
+    let order = Vec::<PinData>::deserialize(deserializer)?;
+    if order.is_empty() {
+        return Err(serde::de::Error::custom(
+            "A recorded publication sequence is empty",
+        ));
+    }
+    Ok(Some(order))
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PinData {
@@ -55,7 +73,19 @@ pub fn encode_template_library(
 ) -> Result<String, TemplateLibraryFileError> {
     let data = LibraryData {
         kind: Kind::TemplateLibrary,
-        schema_version: 1,
+        schema_version: if catalog.publication_order().is_empty() {
+            1
+        } else {
+            2
+        },
+        publication_order: (!catalog.publication_order().is_empty()).then(|| {
+            catalog
+                .publication_order()
+                .iter()
+                .copied()
+                .map(Into::into)
+                .collect()
+        }),
         revisions: catalog.revisions().map(RevisionData::from).collect(),
         recommended: catalog
             .recommendations()
@@ -70,7 +100,7 @@ pub fn encode_template_library(
 /// Rejects future/wrong-kind/unknown data, duplicates, invalid bodies and dangling pointers.
 pub fn decode_template_library(text: &str) -> Result<TemplateLibrary, TemplateLibraryFileError> {
     let envelope: crate::schema::VersionEnvelope = serde_json::from_str(text)?;
-    if envelope.schema_version != 1 {
+    if !matches!(envelope.schema_version, 1 | 2) {
         return Err(TemplateFileError::Version(envelope.schema_version).into());
     }
     let data: LibraryData = serde_json::from_str(text)?;
@@ -82,6 +112,15 @@ pub fn decode_template_library(text: &str) -> Result<TemplateLibrary, TemplateLi
             return Err(TemplateLibraryError::DuplicateRevision(pin).into());
         }
         catalog.publish(Arc::new(revision))?;
+    }
+    if (data.schema_version == 2) != data.publication_order.is_some() {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "Publication order requires template library version 2",
+        )
+        .into());
+    }
+    for pin in data.publication_order.unwrap_or_default() {
+        catalog.record_publication(pin.try_into()?)?;
     }
     let mut seen = BTreeSet::new();
     for pin in data.recommended {

@@ -170,6 +170,8 @@ export function registerPhysicalConductors({ page, until, project, replaceProjec
           .locator('.menubar .menu')
           .filter({ has: reopened.locator('summary', { hasText: /^Reports$/ }) });
         await menu.locator('summary').click();
+        await menu.getByRole('button', { name: 'Export CSV', exact: true }).click();
+        await menu.getByRole('button', { name: 'Wire list', exact: true }).click();
         const next = reopened.waitForEvent('download');
         await menu
           .getByRole('button', { name: 'Export wire list CSV with physical fields', exact: true })

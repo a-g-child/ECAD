@@ -161,6 +161,20 @@ impl DrawingDocument {
         for line in self.polylines().filter(|p| {
             p.view == query.view && !query.excluded.contains(&ObjectRef::Polyline(p.id))
         }) {
+            if line.arc {
+                if query.settings.endpoints {
+                    for (end, i) in [(SnapEnd::First, 0), (SnapEnd::Last, 2)] {
+                        offer(
+                            SnapTarget::PolylineEndpoint {
+                                polyline: line.id,
+                                end,
+                            },
+                            line.points[i],
+                        );
+                    }
+                }
+                continue;
+            }
             if line.ellipse {
                 let a = line.points[0];
                 let b = line.points[1];
@@ -184,6 +198,49 @@ impl DrawingDocument {
                             },
                             position,
                         );
+                    }
+                }
+                continue;
+            }
+            if let Some(sides) = DrawingRectangle::rounded_sides(&line.points, line.corner_radii) {
+                if query.settings.centres {
+                    offer(
+                        SnapTarget::ArtworkCentre(line.id),
+                        line.points[0].midpoint(line.points[2]),
+                    );
+                }
+                for (side, (straight, arc)) in sides.into_iter().enumerate() {
+                    let SnapPrimitive::Segment(a, b) = straight else {
+                        unreachable!()
+                    };
+                    if query.settings.endpoints {
+                        for (end, point) in [(SnapEnd::First, a), (SnapEnd::Last, b)] {
+                            offer(
+                                SnapTarget::ArtworkSideEnd {
+                                    polyline: line.id,
+                                    side,
+                                    end,
+                                },
+                                point,
+                            );
+                        }
+                    }
+                    if query.settings.midpoints && a != b {
+                        offer(
+                            SnapTarget::PolylineMidpoint {
+                                polyline: line.id,
+                                segment: side,
+                            },
+                            a.midpoint(b),
+                        );
+                    }
+                    if query.settings.intersections {
+                        if a != b {
+                            crossings.add((ObjectRef::Polyline(line.id), side), straight, query);
+                        }
+                        if let Some(arc) = arc {
+                            crossings.add((ObjectRef::Polyline(line.id), 4 + side), arc, query);
+                        }
                     }
                 }
                 continue;

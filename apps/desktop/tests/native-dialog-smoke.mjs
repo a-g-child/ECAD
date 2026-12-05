@@ -7,11 +7,26 @@ const root = resolve(import.meta.dirname, '../../..');
 const directory = await mkdtemp(resolve(tmpdir(), 'ecad-native-dialog-'));
 const executable = resolve(
   root,
-  'apps/desktop/src-tauri/target/debug',
+  process.env.CARGO_TARGET_DIR ?? 'apps/desktop/src-tauri/target',
+  'debug',
   process.platform === 'win32' ? 'ecad-desktop.exe' : 'ecad-desktop',
 );
+const mode = process.argv[2] ?? 'dialogs';
+if (!['dialogs', 'close-save', 'close-discard', 'projects'].includes(mode))
+  throw new Error('Unknown dialog smoke mode');
+if (mode === 'projects') {
+  await writeFile(
+    resolve(directory, 'projects.json'),
+    JSON.stringify({ folders: [directory], recent: [] }),
+  );
+  const project = await readFile(
+    resolve(root, 'crates/ecad-adapters/tests/fixtures/minimal-v13.json'),
+  );
+  await writeFile(resolve(directory, 'Sample.ecad'), project);
+  await writeFile(resolve(directory, 'Broken.ecad'), 'invalid project');
+}
 const app = spawn(executable, [], {
-  env: { ...process.env, ECAD_NATIVE_SMOKE_DIR: directory, ECAD_NATIVE_SMOKE_MODE: 'dialogs' },
+  env: { ...process.env, ECAD_NATIVE_SMOKE_DIR: directory, ECAD_NATIVE_SMOKE_MODE: mode },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let output = '';
@@ -29,16 +44,23 @@ const code = await new Promise((resolve, reject) => {
   app.on('error', reject);
   app.on('exit', resolve);
 }).finally(() => clearTimeout(timer));
-const result = await readFile(resolve(directory, 'result.txt'), 'utf8').catch(
+let result = await readFile(resolve(directory, 'result.txt'), 'utf8').catch(
   () => 'No native smoke result',
 );
+if (mode.startsWith('close-') && code === 0) {
+  const trace = await readFile(resolve(directory, 'trace.txt'), 'utf8');
+  const project = JSON.parse(await readFile(resolve(directory, 'project.ecad'), 'utf8'));
+  if (
+    trace.includes('confirming ' + mode) &&
+    (project.metadata['project.title'] === 'Close regression') === (mode === 'close-save')
+  )
+    result = 'passed';
+}
 await mkdir(resolve(root, 'target'), { recursive: true });
 await writeFile(
-  resolve(root, 'target/native-dialog-smoke.log'),
+  resolve(root, `target/native-${mode === 'dialogs' ? 'dialog' : mode}-smoke.log`),
   `${result}\n${output}\nTemporary preferences: ${directory}\n`,
 );
 if (code !== 0 || result !== 'passed')
   throw new Error(`${result}\n${output}\nPreferences: ${directory}`);
-console.log(
-  `Native dialog smoke passed (${process.platform}/${process.arch}); chooser outcomes were scripted.`,
-);
+console.log(`Native ${mode} smoke passed (${process.platform}/${process.arch}).`);

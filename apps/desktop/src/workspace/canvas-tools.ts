@@ -5,7 +5,6 @@ const titles: [string, string][] = [
   ['symbol-bar', 'Place symbol'],
   ['layout-bar', 'Arrange selection'],
   ['path-bar', 'Draw path'],
-  ['primitive-bar', 'Draw shape'],
   ['wire-bar', 'Draw wire'],
   ['route-segment-bar', 'Edit wire segment'],
   ['route-cut-bar', 'Delete wire section'],
@@ -21,7 +20,8 @@ export function attachCanvasTools(center: HTMLElement) {
         bar.setAttribute('role', 'dialog');
         bar.setAttribute('aria-label', title);
         bar.setAttribute('aria-modal', 'false');
-        bar.prepend(element('strong', 'canvas-tool-title', title));
+        if (!bar.classList.contains('symbol-bar'))
+          bar.prepend(element('strong', 'canvas-tool-title', title));
       }
     };
     prepare();

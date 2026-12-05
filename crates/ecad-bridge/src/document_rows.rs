@@ -13,6 +13,7 @@ pub(crate) struct DrawingDocumentRow {
     revision: String,
     default_template: String,
     sheets: Vec<String>,
+    folders: Vec<String>,
 }
 impl DrawingDocumentRow {
     fn new(layout: DrawingDocumentLayout, initial: &ProjectDrawingDocument) -> Self {
@@ -25,6 +26,7 @@ impl DrawingDocumentRow {
             title: d.title,
             revision: d.revision,
             default_template: d.default_template.key(),
+            folders: d.folders.into_iter().collect(),
             sheets: layout.sheets.into_iter().map(|id| id.to_string()).collect(),
         }
     }
@@ -36,6 +38,7 @@ pub(crate) fn project(project: &Project) -> Vec<DrawingDocumentRow> {
         .into_iter()
         .map(|layout| {
             let mut initial = initial.clone();
+            initial.folders.clone_from(&layout.document.folders);
             if let SheetTemplate::Saved(pin) = layout.document.default_template
                 && Some(pin.definition) == SheetTemplate::StandardV1.preserved_definition()
                 && project.saved_template(pin).is_ok_and(|v| {

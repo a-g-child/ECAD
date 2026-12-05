@@ -10,7 +10,6 @@ ecad-app.workspace = true
 ecad-adapters = { path = "../ecad-adapters" }
 serde.workspace = true
 serde_json.workspace = true
-[dev-dependencies]
 tempfile.workspace = true
 [lints]
 workspace = true

@@ -2,6 +2,48 @@
 use super::*;
 impl DesktopBridge {
     pub(super) fn guard_request(&self, request: &Request) -> Result<(), BridgeError> {
+        if matches!(
+            request,
+            Request::LoadUserDefaults {} | Request::SaveUserDefaults { .. }
+        ) {
+            return Ok(());
+        }
+        if self.line_tool.is_some()
+            && !matches!(
+                request,
+                Request::PreviewLineModification { .. }
+                    | Request::CommitLineModification { .. }
+                    | Request::Snapshot {}
+                    | Request::Action { .. }
+                    | Request::Key { .. }
+                    | Request::DrawingActions { .. }
+                    | Request::Inspect { .. }
+            )
+        {
+            return Err(BridgeError::new(
+                "line",
+                "Finish or cancel the active line tool.",
+            ));
+        }
+        if (self.manufacturer_library.pending || self.manufacturer_library.mapping_pending)
+            && !matches!(
+                request,
+                Request::SymbolLibrary {
+                    request: crate::SymbolLibraryRequest::Query {}
+                } | Request::ManufacturerLibrary { .. }
+                    | Request::ImportPicture { .. }
+                    | Request::Snapshot {}
+                    | Request::Action { .. }
+                    | Request::Key { .. }
+                    | Request::DrawingActions { .. }
+                    | Request::Inspect { .. }
+            )
+        {
+            return Err(BridgeError::new(
+                "manufacturer_library",
+                "Publish or revert manufacturer library fields first",
+            ));
+        }
         if self.cable_library.pending
             && !matches!(
                 request,

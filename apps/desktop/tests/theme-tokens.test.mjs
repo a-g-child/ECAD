@@ -38,6 +38,7 @@ function contrast(a, b) {
 }
 for (const palette of [
   'charcoal',
+  'prism',
   'verdant',
   'harbour',
   'kiln',
@@ -90,14 +91,15 @@ for (const palette of [
         );
       }
       check('selection-text', 'selection');
-      if (mode === 'dark' && palette !== 'charcoal')
+      const subdued = ['charcoal', 'prism'].includes(palette);
+      if (mode === 'dark' && !subdued)
         assert.ok(luminance(t['selection-text']) < 0.05, 'vivid dark-mode selections use dark ink');
       const selection = t.selection
         .slice(1)
         .match(/../g)
         .map((x) => parseInt(x, 16));
       const saturation = (Math.max(...selection) - Math.min(...selection)) / Math.max(...selection);
-      if (palette === 'charcoal') assert.ok(saturation < 0.5, 'selection stays subdued');
+      if (subdued) assert.ok(saturation < 0.5, 'selection stays subdued');
       else assert.ok(saturation >= 0.6, 'selection fill remains saturated');
       for (const role of ['connectivity', 'annotation', 'error']) check(role, 'ribbon', 3);
       check('accent-ink', 'accent-solid');

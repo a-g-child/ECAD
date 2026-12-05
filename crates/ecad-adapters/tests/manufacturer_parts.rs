@@ -428,6 +428,7 @@ fn assignments_preserve_live_label_membership_and_unused_sources_do_not_add_bom_
         DevicePartState {
             requirements: Default::default(),
             assignment: Some(PartAssignment {
+                selection_only: false,
                 part: reference(),
                 terminals: (1..=7)
                     .map(|n| (contact(n + 100), Some(labels::terminal(n))))
@@ -446,4 +447,100 @@ fn assignments_preserve_live_label_membership_and_unused_sources_do_not_add_bom_
     assert_eq!(r.rows().len(), 2);
     assert_eq!(r.quantities().len(), 1);
     assert_eq!(r.quantities()[&reference()], 1);
+}
+
+#[test]
+fn structural_evidence_is_localized_atomic_and_restored_by_legacy_state_undo() {
+    use std::collections::BTreeMap;
+    let mut p = selected();
+    let symbol = Arc::new(
+        SymbolRevision::generic_two_pin(
+            SymbolRef {
+                definition: SymbolDefinitionId::new(90).unwrap(),
+                revision: SymbolRevisionId::new(91).unwrap(),
+            },
+            [SymbolPinId::new(92).unwrap(), SymbolPinId::new(93).unwrap()],
+        )
+        .unwrap(),
+    );
+    p.insert_symbol_revision(symbol.clone()).unwrap();
+    let mapping = OccurrencePartMapping {
+        mapping: SymbolPartMapping {
+            mode: MappingMode::Custom,
+            symbol: symbol.reference(),
+            part: reference(),
+            links: BTreeMap::from([
+                (
+                    SymbolPinId::new(92).unwrap(),
+                    PartConnectionRef::Terminal(contact(101)),
+                ),
+                (
+                    SymbolPinId::new(93).unwrap(),
+                    PartConnectionRef::Terminal(contact(102)),
+                ),
+            ]),
+        },
+        connections: (101..=103)
+            .map(|n| {
+                (
+                    PartConnectionRef::Terminal(contact(n)),
+                    PartReferenceBinding {
+                        reference: format!("P{n}"),
+                        terminal: state().assignment.unwrap().terminals[&contact(n)],
+                    },
+                )
+            })
+            .collect(),
+    };
+    p.set_device_part_choice(device(), state(), Some(mapping.clone()))
+        .unwrap();
+    let before = p.clone();
+    assert!(p.remove_symbol_revision(symbol.reference()).is_err());
+    let mut incompatible = state();
+    incompatible
+        .requirements
+        .terminals
+        .get_mut(&terminal(1))
+        .unwrap()
+        .voltage_mv = Some(24001);
+    assert!(
+        p.set_device_part_choice(device(), incompatible, Some(mapping.clone()))
+            .is_err()
+    );
+    assert_eq!(p, before);
+    let mut bad = mapping.clone();
+    bad.connections
+        .get_mut(&PartConnectionRef::Terminal(contact(102)))
+        .unwrap()
+        .terminal = Some(terminal(2));
+    assert!(
+        p.set_device_part_choice(device(), state(), Some(bad))
+            .is_err()
+    );
+    assert_eq!(p, before);
+    let mut s = Session::new(p);
+    let clear = Command::DevicePartState {
+        device: device(),
+        state: DevicePartState::default(),
+    };
+    assert!(
+        s.execute_batch(
+            s.revision(),
+            vec![
+                clear.clone(),
+                Command::RemoveManufacturerPart(ManufacturerPartRef {
+                    definition: ManufacturerPartId::new(99).unwrap(),
+                    revision: ManufacturerPartRevisionId::new(99).unwrap()
+                })
+            ]
+        )
+        .is_err()
+    );
+    assert_eq!(s.project(), &before);
+    s.execute(s.revision(), clear).unwrap();
+    assert!(s.project().part_reference_mapping(device()).is_none());
+    s.undo(s.revision()).unwrap();
+    assert_eq!(s.project(), &before);
+    s.redo(s.revision()).unwrap();
+    assert!(s.project().part_reference_mapping(device()).is_none());
 }

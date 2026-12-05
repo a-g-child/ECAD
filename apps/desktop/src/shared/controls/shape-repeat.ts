@@ -1,20 +1,3 @@
-import { element } from './ui';
-
-/** Each drafting workspace remembers its own two-point placement preference. */
-export function shapeRepeat(workspace: 'sheet' | 'symbol' | 'template', focus: () => void) {
-  const key = 'ecad.' + workspace + '.repeat-shape-placement';
-  const label = element('label', 'shape-repeat');
-  const input = element('input');
-  input.type = 'checkbox';
-  input.checked = localStorage.getItem(key) === 'true';
-  input.addEventListener('change', () => {
-    localStorage.setItem(key, String(input.checked));
-    focus();
-  });
-  label.append(input, 'Keep placing');
-  return { label, input };
-}
-
 type Workspace = 'sheet' | 'symbol' | 'template';
 type Shape = 'rectangle' | 'line' | 'ellipse' | 'circle' | 'polygon';
 

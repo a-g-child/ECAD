@@ -228,10 +228,13 @@ test('right-clicking a selected canvas member preserves the whole group and expo
     h.dialog.children.slice(1).map((row) => row.dataset.action),
     [
       'selection.properties',
+      'drawing.selection.copy',
+      'drawing.selection.paste',
       'drawing.selection.move',
       'drawing.selection.rotate',
       'drawing.selection.mirror',
       'drawing.selection.delete',
+      'drawing.selection.remove_from_drawing',
       'drawing.selection.other',
     ],
   );

@@ -153,11 +153,10 @@
 
 /* Placement keeps native form submission and a bounded pin-mapping list. */
 .settings-dialog.symbol-placement-dialog {
-  height: min(680px, calc(100dvh - 48px));
+  width: min(480px, calc(100vw - 32px));
 }
-.review-dialog.symbol-placement-dialog .review-dialog-body {
-  flex: 1 1 auto;
-  overflow: hidden;
+.symbol-placement-details > summary {
+  cursor: pointer;
 }
 .review-dialog .symbol-revision-mappings {
   overflow-x: auto;

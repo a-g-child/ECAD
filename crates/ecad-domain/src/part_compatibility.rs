@@ -28,6 +28,10 @@ pub(crate) fn findings(
             _ => item(InterfaceUnknown, false),
         }
     }
+    if a.selection_only {
+        item(MappingUnknown, false);
+        return result;
+    }
     for terminal in &p.terminals {
         let Some(real) = a.terminals[&terminal.id] else {
             continue;

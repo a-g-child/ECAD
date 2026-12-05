@@ -5,6 +5,9 @@ use ecad_domain::{ObjectRef, Project, SheetId, ViewId};
 pub(crate) fn drawing_view(project: &Project, target: ObjectRef) -> Option<ViewId> {
     let drawing = project.drawing();
     match target {
+        ObjectRef::ObjectLabel(owner) => {
+            project.object_label_base(owner).ok().map(|(view, _)| view)
+        }
         ObjectRef::Label(id) => drawing.label(id).map(|o| o.view),
         ObjectRef::Polyline(id) => drawing.polyline(id).map(|o| o.view),
         ObjectRef::Picture(id) => drawing.picture(id).map(|o| o.view),

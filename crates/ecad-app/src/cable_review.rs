@@ -188,6 +188,7 @@ pub fn preview_cable_assignment_with_area(
             source.conductors().filter(|core| !moved.contains(core)),
         )?
         .with_class(source.class().to_owned())?
+        .with_connectors([End::A, End::B].map(|e| source.connector(e)))
         .with_structure(source.structure().clone())?;
         edits.insert(id, Some(revised));
     }

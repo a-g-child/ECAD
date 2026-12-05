@@ -77,6 +77,7 @@ impl TryFrom<SheetData> for DrawingSheet {
             .transpose()?;
         let sheet = Self {
             entries: Default::default(),
+            folder: String::new(),
             inherited_variant: None,
             kind: SheetKind::Schematic,
             template: None,

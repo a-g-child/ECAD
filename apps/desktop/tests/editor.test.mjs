@@ -1,3 +1,12 @@
+import { registerObjectLabels } from './object-labels.mjs';
+import { registerCableConnectors } from './cable-connectors.mjs';
+import { registerLineModifications } from './line-modifications.mjs';
+import { registerRoundedRectangles } from './rounded-rectangles.mjs';
+import { registerLineStyles } from './line-styles.mjs';
+import { registerSymbolPartMapping } from './symbol-part-mapping.mjs';
+import { registerManufacturerLibraryFilters } from './manufacturer-library-filters.mjs';
+import { registerManufacturerLibraryMapping } from './manufacturer-library-mapping.mjs';
+import { registerManufacturerLibrary } from './manufacturer-library.mjs';
 import { registerCableLibrary } from './cable-library.mjs';
 import { registerNamedViews } from './named-views.mjs';
 import { registerRepeatedPlacement } from './repeated-placement.mjs';
@@ -174,7 +183,10 @@ before(async () => {
     ['build', '--offline', '--locked', '-p', 'ecad-bridge', '--example', 'browser_host'],
     { cwd: root },
   );
-  backendLog = start(hostBinary, [], root, { ECAD_UI_PROJECT: project });
+  backendLog = start(hostBinary, [], root, {
+    ECAD_UI_PROJECT: project,
+    ECAD_UI_DEFAULTS: resolve(directory, 'object-defaults.json'),
+  });
   // macOS may hold a newly linked executable in dyld before its main function starts.
   // Bound server startup separately from the shorter editor-interaction waits.
   await backendReady();
@@ -215,7 +227,8 @@ async function page({ electrical = true, units = 'um' } = {}) {
   page.setDefaultTimeout(10000);
   if (units)
     await page.addInitScript((unit) => localStorage.setItem('ecad.length-unit', unit), units);
-  await page.goto('http://127.0.0.1:1421');
+  // Navigation can contend with native/Rust builds; keep editor interaction waits separate.
+  await page.goto('http://127.0.0.1:1421', { timeout: 30000 });
   try {
     await page.waitForFunction(() =>
       document.querySelector('.status-message')?.textContent?.startsWith('Ready'),
@@ -680,7 +693,10 @@ registerSheetEditingTests({ page, button, until, bounds, project: () => project,
 async function replaceProject(data) {
   await backendLog.stop();
   await writeFile(project, JSON.stringify(data, null, 2) + '\n');
-  backendLog = start(hostBinary, [], root, { ECAD_UI_PROJECT: project });
+  backendLog = start(hostBinary, [], root, {
+    ECAD_UI_PROJECT: project,
+    ECAD_UI_DEFAULTS: resolve(directory, 'object-defaults.json'),
+  });
   await backendReady();
 }
 registerExplorerTests({
@@ -1033,6 +1049,16 @@ registerConnectionLabels({
   baseline: () => initialProject,
 });
 
+registerManufacturerLibraryMapping({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+registerManufacturerLibrary({ page, until, project: () => project, root });
+registerManufacturerLibraryFilters({ page, until, root });
 registerManufacturerParts({
   page,
   until,
@@ -1118,3 +1144,40 @@ registerDialogReliability({ page, until, root, project: () => project, replacePr
 registerObjectPicking({ page, button, until, project: () => project, replaceProject });
 
 registerCableLibrary({ page, until, project: () => project, root });
+
+registerSymbolPartMapping({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerLineModifications({ page, until, pressAction, project: () => project, replaceProject });
+registerRoundedRectangles({
+  page,
+  until,
+  pressAction,
+  button,
+  project: () => project,
+  replaceProject,
+});
+registerLineStyles({ page, until, pressAction, button, project: () => project, replaceProject });
+
+registerCableConnectors({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+  root,
+});
+
+registerObjectLabels({
+  page,
+  until,
+  project: () => project,
+  replaceProject,
+  baseline: () => initialProject,
+});

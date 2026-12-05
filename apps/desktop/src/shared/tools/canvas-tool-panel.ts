@@ -7,6 +7,7 @@ export interface CanvasToolPanelState {
   instruction: string;
   error: string;
   feedback: string;
+  hint?: string;
 }
 /** Retain supplied fields/buttons, with scrollable content and an always-exposed footer. */
 export class CanvasToolPanel {
@@ -14,6 +15,7 @@ export class CanvasToolPanel {
   private instruction = element('p', 'placement-instruction');
   private error = element('p', 'placement-error');
   private feedback = element('p', 'placement-feedback');
+  private hint = element('span', 'move-note');
   constructor(
     bar: HTMLElement,
     options: {
@@ -37,11 +39,13 @@ export class CanvasToolPanel {
       field.setAttribute('aria-describedby', `${this.instruction.id} ${this.error.id}`);
     this.error.hidden = true;
     const footer = element('div', 'placement-footer');
-    footer.append(...options.actions, element('span', 'move-note', options.hint));
+    this.hint.textContent = options.hint;
+    footer.append(...options.actions, this.hint);
     body.append(guidance, ...options.content, this.feedback, this.error);
     bar.append(body, footer);
   }
   update(state: CanvasToolPanelState) {
+    if (state.hint !== undefined) this.hint.textContent = state.hint;
     for (const [node, text] of [
       [this.stage, state.stage],
       [this.instruction, state.instruction],

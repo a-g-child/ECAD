@@ -1,0 +1,218 @@
+.part-mapping-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: 16px;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.part-mapping-dialog {
+  width: min(1100px, 94vw);
+  max-height: 94vh;
+  padding: 0;
+}
+.part-mapping-sources,
+.part-mapping-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.part-mapping-graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 140px;
+  min-height: 360px;
+}
+.part-mapping-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.part-mapping-side > * {
+  pointer-events: auto;
+}
+.part-mapping-preview,
+.part-mapping-placeholder {
+  width: 100%;
+  height: 160px;
+  object-fit: contain;
+  background: #fafafa;
+  border-radius: 6px;
+}
+.part-mapping-placeholder {
+  display: grid;
+  place-items: center;
+  color: #5d6974;
+}
+.part-mapping-port-row {
+  display: flex;
+  gap: 8px;
+}
+.part-mapping-port {
+  flex: 1;
+  min-height: 36px;
+  text-align: left;
+  user-select: none;
+  touch-action: none;
+}
+.part-mapping-port.selected {
+  outline: 2px solid var(--accent, #4e9ce8);
+}
+.part-mapping-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.part-mapping-links path {
+  fill: none;
+  stroke: var(--accent, #4e9ce8);
+  stroke-width: 2;
+}
+
+.part-mapping-hit {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 0.6;
+  cursor: crosshair;
+  pointer-events: all;
+}
+.part-mapping-hit.selected {
+  stroke: var(--accent, #4e9ce8);
+}
+.part-mapping-sources > * {
+  min-width: 0;
+}
+.part-mapping-dialog {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.part-mapping-editor > * {
+  flex-shrink: 0;
+}
+.part-mapping-editor > p {
+  margin: 0;
+}
+.part-mapping-editor > .settings-error:empty {
+  display: none;
+}
+.part-mapping-editor > .part-mapping-graph {
+  flex: 1 1 auto;
+  min-height: 180px;
+  overflow: auto;
+}
+
+#app.symbol-part-mapping-window {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--panel);
+}
+.symbol-part-mapping-window > .part-mapping-editor {
+  flex: 1 1 0;
+}
+
+.settings-dialog.part-mapping-dialog {
+  width: min(1100px, calc(100vw - 32px));
+}
+.device-part-mapping-dialog .device-part-mapping {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.device-part-mapping-dialog .part-mapping-graph {
+  min-height: 320px;
+}
+.device-part-mapping-dialog .part-mapping-sources .settings-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+@media (max-width: 700px) {
+  .part-mapping-graph {
+    gap: 32px;
+  }
+  .part-mapping-sources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Reference assignment uses a compact form; the graph is an explicit custom-mode tool. */
+.part-mapping-dialog,
+.settings-dialog.part-mapping-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+.reference-mapping {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.reference-mapping .part-mapping-graph {
+  min-height: 0;
+  gap: 80px;
+  padding-block: 8px;
+}
+.part-mapping-dialog [hidden],
+.reference-mapping [hidden] {
+  display: none;
+}
+.mapping-fixed-target {
+  margin: 0;
+  padding-block: 8px;
+}
+@media (max-width: 700px) {
+  .reference-mapping .part-mapping-graph {
+    gap: 32px;
+  }
+}
+.part-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.part-picker > * {
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-dialog.mfp-library-picker {
+  width: min(1100px, calc(100vw - 32px));
+  height: min(700px, calc(100dvh - 32px));
+}
+.mfp-library-picker .review-dialog-body {
+  flex: 1;
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.mfp-picker-content {
+  display: grid;
+  grid-template-columns: minmax(170px, 24%) minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.mfp-picker-content > .symbol-library-tree {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.mfp-library-picker .settings-footer > .settings-note {
+  order: -1;
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .mfp-picker-content {
+    grid-template-columns: minmax(110px, 28%) minmax(0, 1fr);
+  }
+}

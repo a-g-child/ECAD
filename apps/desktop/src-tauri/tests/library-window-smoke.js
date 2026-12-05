@@ -71,10 +71,26 @@
       firstResult.bottom > content.bottom
     )
       throw new Error('Detached library contents are clipped or hidden by the workspace layout');
+    const entry = document.querySelector('[data-result-key]');
+    const x = Math.round(firstResult.left + firstResult.width / 2);
+    const y = Math.round(firstResult.top + firstResult.height / 2);
+    entry.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: x, clientY: y }));
+    const menu = document.querySelector('dialog[open][aria-label="Symbol actions"]');
+    if (!menu) throw new Error('Right-click did not open the symbol menu');
+    const box = menu.getBoundingClientRect();
+    const rowHeight = parseFloat(getComputedStyle(menu).getPropertyValue('--control-height'));
+    if (
+      box.height > menu.children.length * rowHeight + 12 ||
+      Math.abs(box.left - Math.min(x, innerWidth - box.width)) > 1 ||
+      Math.abs(box.top - Math.min(y, innerHeight - box.height)) > 1
+    )
+      throw new Error('Symbol menu did not fit its commands at the pointer');
+    menu.close();
     button('Thumbnail view').click();
     await until(() => document.querySelector('svg[data-thumbnail-revision]'));
     button('List view').click();
-    document.querySelector('[data-result-key]').click();
+    // The main-window phase edits pin 1 of this copy.
+    button('Generic two-pin device').click();
     await until(() => !button('Duplicate').disabled);
     button('Duplicate').click();
     await until(async () => !!(await invoke('probe')).state.reply.snapshot.symbol_editor);

@@ -50,6 +50,8 @@ fn probe(count: u128) -> Result<Value, Box<dyn Error>> {
             },
         })?;
         project.insert_drawing_polyline(DrawingPolyline {
+            arc: false,
+            corner_radii: [0; 4],
             ellipse: false,
             id: line,
             view,

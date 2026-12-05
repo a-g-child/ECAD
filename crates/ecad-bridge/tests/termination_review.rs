@@ -47,6 +47,7 @@ fn setup() -> (tempfile::TempDir, DesktopBridge, ConductorId) {
                 *route.points.last().unwrap()
             };
             p.insert_terminal_anchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id,
                 view,
                 terminal,

@@ -97,6 +97,7 @@ pub fn fixture() -> Project {
             id: SheetId::new(1).unwrap(),
             kind: SheetKind::Schematic,
             template: Some(SheetTemplate::StandardV1),
+            folder: String::new(),
             inherited_variant: None,
             entries: Default::default(),
             number: "1".into(),

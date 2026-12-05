@@ -300,8 +300,7 @@ fn existing_matches_require_a_choice_route_selection_has_no_edit_and_parallel_cr
     );
 }
 #[test]
-fn invalid_preview_and_cancellation_cannot_commit_old_geometry_and_delete_keys_preserve_equipment()
-{
+fn invalid_preview_and_cancellation_cannot_commit_old_geometry_and_delete_keys_remove_equipment() {
     let mut b = setup();
     let session = begin(&mut b);
     let valid = proposal(&mut b, &session, Value::Null);
@@ -339,9 +338,19 @@ fn invalid_preview_and_cancellation_cannot_commit_old_geometry_and_delete_keys_p
             .iter()
             .filter(|r| r["target"]["kind"] == "device")
             .count()
+            - 1
     );
     action(&mut b, "document.undo").unwrap();
     assert_eq!(snap(&b)["scene"], s["scene"]);
+    assert_eq!(snap(&b)["objects"], s["objects"]);
+    action(&mut b, "document.redo").unwrap();
+    assert!(
+        !snap(&b)["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["target"] == symbol)
+    );
 }
 
 #[path = "route_segments/cases.rs"]
@@ -355,3 +364,73 @@ mod floating_wire;
 
 #[path = "wire_joins/cases.rs"]
 mod wire_joins;
+
+#[test]
+fn deleting_existing_equipment_clears_tree_anchors_cables_and_persists_with_exact_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("deleted.json");
+    let mut b = DesktopBridge::demo().unwrap();
+    b.save_as(&path).unwrap();
+    let before = snap(&b);
+    let device = before["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["target"]["kind"] == "device" && r["label"] == "-Controller")
+        .unwrap()["target"]
+        .clone();
+    let terminal_targets: Vec<_> = before["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["parent"] == device)
+        .map(|r| r["target"].clone())
+        .collect();
+    let context = ctx(&b, json!([device]));
+    let available = call(&mut b, json!({"type":"drawing_actions","context":context})).unwrap();
+    assert_eq!(
+        available["drawing_actions"]["drawing.selection.delete"],
+        true
+    );
+    assert_eq!(
+        available["drawing_actions"]["drawing.selection.remove_from_drawing"],
+        false
+    );
+    call(
+        &mut b,
+        json!({"type":"action","context":context,"action":"drawing.selection.delete"}),
+    )
+    .unwrap();
+    let after = snap(&b);
+    assert!(
+        !after["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["target"] == device || terminal_targets.contains(&r["target"]))
+    );
+    let missing = ctx(&b, json!([device]));
+    assert!(call(&mut b, json!({"type":"inspect","context":missing})).is_err());
+    action(&mut b, "document.save").unwrap();
+    let reopened = DesktopBridge::from_path(&path).unwrap();
+    assert_eq!(snap(&reopened)["objects"], after["objects"]);
+    assert_eq!(snap(&reopened)["scene"], after["scene"]);
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(snap(&b)["objects"], before["objects"]);
+    assert_eq!(snap(&b)["scene"], before["scene"]);
+    action(&mut b, "document.redo").unwrap();
+    assert_eq!(snap(&b)["objects"], after["objects"]);
+    assert_eq!(snap(&b)["scene"], after["scene"]);
+    let revision = snap(&b)["revision"].clone();
+    assert!(
+        call(
+            &mut b,
+            json!({"type":"action","context":context,"action":"drawing.selection.delete"})
+        )
+        .is_err()
+    );
+    assert_eq!(snap(&b)["revision"], revision);
+}
+
+#[path = "route_segments/groups.rs"]
+mod segment_groups;

@@ -10,7 +10,9 @@ mod diagnostics;
 mod document_rows;
 mod drawing_list_rows;
 mod dto;
+mod net_labels;
 mod requests;
+mod user_defaults;
 pub use connection_label_rows::ConnectionLabelRequest;
 mod continuity_trace;
 mod design_search;
@@ -20,6 +22,7 @@ mod frame_rows;
 mod layout_tool;
 mod line_dimensions;
 mod line_snap;
+mod line_tool;
 mod metadata;
 mod movement;
 mod object_caption;
@@ -36,6 +39,7 @@ mod property_scope;
 mod rectangle;
 mod saved_template_choices;
 mod sheet_creation;
+mod sheet_folders;
 mod sheets;
 mod text_geometry;
 pub use controller::DesktopBridge;
@@ -56,10 +60,12 @@ mod template_selection;
 
 mod template_text_styles;
 
+mod connector_edits;
 mod picture_rows;
 mod symbol_edits;
 mod symbol_placement;
 mod symbol_pointer;
+mod symbol_reflection_rows;
 mod symbol_rows;
 mod symbol_workspace;
 
@@ -69,6 +75,8 @@ mod inspector;
 mod ownership_review;
 
 pub use symbol_placement::PinBinding;
+mod cable_path_draft;
+mod path_edit_draft;
 mod route_segment_draft;
 mod route_segment_requests;
 mod wire_connector;
@@ -146,9 +154,11 @@ mod hierarchy_scene;
 pub use hierarchy_rows::HierarchyRequest;
 mod connector_profile_rows;
 
+mod manufacturer_part_graph;
 mod manufacturer_part_review;
 mod manufacturer_part_rows;
 mod manufacturer_part_values;
+mod part_reference_review;
 mod part_review_request;
 pub use part_review_request::PartReviewRequest;
 pub use part_review_request::PartReviewRequest as ManufacturerPartRequest;
@@ -172,3 +182,18 @@ mod wire_join_target;
 mod cable_library;
 mod cable_library_operations;
 pub use cable_library::CableLibraryRequest;
+
+mod manufacturer_library;
+pub use manufacturer_library::ManufacturerLibraryRequest;
+
+mod manufacturer_library_details;
+
+mod manufacturer_catalogue_rows;
+
+mod symbol_part_mapping;
+
+mod builtin_symbols;
+
+mod connection_group_draft;
+
+mod object_label_rows;

@@ -161,8 +161,36 @@ fn preview_move_with_hold(
 ) -> Result<MovePreview, MovePreviewError> {
     let (view, origins) =
         crate::layout::layout_origins(session.project(), selection.iter().copied())?;
-    let origin = *origins
+    let origin = origins
         .get(&reference)
+        .copied()
+        .or_else(|| {
+            if !selection.contains(&reference) {
+                return None;
+            }
+            // Internal wires and owned pins are deduplicated from layout origins, but may
+            // still be the explicitly grabbed reference of a validated complete group.
+            match reference {
+                ObjectRef::ObjectLabel(owner) => {
+                    session.project().object_label_position(owner).ok()
+                }
+                ObjectRef::Cable(id) => session
+                    .project()
+                    .symbol_cable_link(view, id)
+                    .and_then(|link| session.project().cable_attachment_position(link.a)),
+                ObjectRef::Anchor(id) => session
+                    .project()
+                    .drawing()
+                    .terminal_anchor(id)
+                    .map(|a| a.position),
+                ObjectRef::Route(id) => session
+                    .project()
+                    .drawing()
+                    .route(id)
+                    .and_then(|r| r.points.first().copied()),
+                _ => None,
+            }
+        })
         .ok_or(MovePreviewError::ReferenceNotSelected(reference))?;
     let (destination, candidates, chosen) = match placement {
         MovePlacement::Exact(position)

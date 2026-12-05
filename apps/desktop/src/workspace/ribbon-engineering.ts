@@ -20,17 +20,20 @@ export const electricalGroups: RibbonGroup[] = [
   ]),
   group('Wiring', 'electrical.wiring', 2, [
     ['Wire', 'Draw wire', 'wire', 'drawing.conductor.create'],
+    ['Cable', 'Draw cable', 'cable', 'drawing.cable.create'],
     ['Endpoints', 'Review wire endpoints', 'endpoints', 'drawing.conductor.termination'],
     ['Route', 'Route existing conductor', 'wire', 'drawing.route.create'],
     ['Edit path', 'Edit wire path', 'path', 'drawing.route.edit_segment'],
     ['Number', 'Number wires', 'numbering', 'project.wires.number'],
   ]),
-  group('Connections', 'electrical.connections', 2, [
+  group('Connections', 'electrical.connections', 3, [
     ['Junction', 'Create junction or splice', 'junction', 'project.junctions.create'],
     ['Bridge', 'Terminal bridges', 'bridge', 'project.terminal_bridges.edit'],
+    ['Global labels', 'Global labels', 'labels', 'drawing.global_label.place'],
   ]),
   group('Cables', 'electrical.cables', 2, [
     ['Cores', 'Cables and cores', 'cable', 'project.cables.edit'],
+    ['Connectors', 'Connectors and cable attachments', 'devicePart', 'drawing.connectors.edit'],
   ]),
   group('Hierarchy', 'electrical.hierarchy', 2, [
     ['Overview', 'Hierarchy overview and detail', 'hierarchy', 'project.hierarchy.edit'],

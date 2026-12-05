@@ -42,7 +42,12 @@ impl DesktopBridge {
         let view = RandomIds::view().map_err(|e| BridgeError::new("identity", e))?;
         let project =
             new_project(id, sheet, view).map_err(|e| BridgeError::new("new_project", e))?;
-        let project = migrate_template_assignments(&project)
+        let mut project = migrate_template_assignments(&project)
+            .map_err(|e| BridgeError::new("new_project", e))?;
+        project
+            .set_drawing_settings(crate::user_defaults::load(
+                self.user_defaults_path.as_deref(),
+            )?)
             .map_err(|e| BridgeError::new("new_project", e))?;
         project
             .validate()

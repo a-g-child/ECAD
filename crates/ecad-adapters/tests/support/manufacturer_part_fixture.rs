@@ -83,6 +83,7 @@ pub fn state() -> DevicePartState {
                 .collect(),
         },
         assignment: Some(PartAssignment {
+            selection_only: false,
             part: reference(),
             terminals: BTreeMap::from([
                 (contact(101), Some(terminal(2))),

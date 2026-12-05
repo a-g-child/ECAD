@@ -1,3 +1,4 @@
+import { AutomaticPreview } from './shared/tools/automatic-preview';
 import { dialogFrame } from './shared/controls/dialog-frame';
 import { SheetEntries } from './shared/controls/sheet-entries';
 import { SavedTemplateChooser } from './shared/controls/saved-template-chooser';
@@ -43,6 +44,16 @@ export class SheetsDialog {
   private dirty = false;
   private pending = false;
   private proposal: SheetPreview | null = null;
+  private composing = false;
+  private automatic = new AutomaticPreview(
+    (current) => this.preview(current),
+    (error) => {
+      this.proposal = null;
+      this.message.classList.add('error');
+      this.message.textContent = errorText(error);
+    },
+    () => this.controls(),
+  );
   private entryToken: string | null = null;
   private protectEntries = false;
   private entryQueue: Promise<void> = Promise.resolve();
@@ -93,7 +104,6 @@ export class SheetsDialog {
       'Move up',
       'Move down',
       'Remove sheet',
-      'Preview sheet',
       'Apply sheet',
       'Close',
     ]) {
@@ -142,9 +152,18 @@ export class SheetsDialog {
       const row = this.snapshot!.sheets.find((s) => s.id === this.select.value);
       if (row) this.populate(row, false);
     });
+    this.form.addEventListener('compositionstart', () => {
+      this.composing = true;
+      this.automatic.reset();
+      this.invalidate();
+      this.controls();
+    });
+    this.form.addEventListener('compositionend', () => {
+      this.composing = false;
+      this.edited();
+    });
     this.view.addEventListener('change', () => this.edited());
     this.button('New sheet', () => this.newSheet());
-    this.button('Preview sheet', () => this.preview());
     this.button('Apply sheet', () => this.commit());
     this.button('Move up', () => this.change('move', -1));
     this.button('Move down', () => this.change('move', 1));
@@ -189,6 +208,8 @@ export class SheetsDialog {
     this.controlsMap.get(name)!.addEventListener('click', () => void this.work(operation));
   }
   async open(context: Context, snapshot: Snapshot, id: string, kind?: string) {
+    this.automatic.reset();
+    this.composing = false;
     this.context = context;
     this.snapshot = snapshot;
     this.templateChoices = snapshot.template_choices;
@@ -207,7 +228,7 @@ export class SheetsDialog {
     // Install the captured destination before exposing the modal; catalogue IO must
     // never leave a previously edited sheet visible as the current target.
     const initial = snapshot.sheets.find((s) => s.id === id) ?? snapshot.sheets[0];
-    if (!kind && initial) this.populate(initial, false);
+    if (!kind && initial) this.populate(initial, false, false);
     this.dialog.showModal();
     if (kind) {
       await this.work(() => this.newSheet(kind));
@@ -220,6 +241,11 @@ export class SheetsDialog {
       if (row) this.populate(row, false);
       else await this.newSheet();
     });
+  }
+  focusTitle() {
+    const title = this.fields.get('title')!;
+    title.focus();
+    title.select();
   }
   private async newSheet(kind?: string) {
     const reply = await send({
@@ -237,7 +263,7 @@ export class SheetsDialog {
     this.libraryWarning.textContent = reply.project_templates.library_error ?? '';
     this.libraryWarning.hidden = !reply.project_templates.library_error;
   }
-  private populate(row: SheetRow, create: boolean) {
+  private populate(row: SheetRow, create: boolean, refresh = true) {
     this.entryToken = null;
     this.protectEntries = false;
     this.entryFailure = null;
@@ -274,6 +300,7 @@ export class SheetsDialog {
     this.select.value = create ? '' : row.id;
     this.invalidate();
     this.message.textContent = '';
+    if (refresh) this.automatic.refresh();
     this.controls();
   }
   private inheritedKey() {
@@ -326,7 +353,8 @@ export class SheetsDialog {
     this.dirty = true;
     this.message.classList.remove('error');
     this.invalidate();
-    this.message.textContent = 'Preview the updated sheet before applying.';
+    this.message.textContent = '';
+    if (!this.composing) this.automatic.refresh();
     this.controls();
   }
   private markEntries() {
@@ -350,6 +378,7 @@ export class SheetsDialog {
     if (this.entryFailure) throw this.entryFailure;
   }
   private controls() {
+    this.dialog.setAttribute('aria-busy', String(this.automatic.busy));
     for (const input of [...this.fields.values(), this.view]) input.disabled = this.pending;
     for (const input of this.entries.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       'input, textarea',
@@ -373,8 +402,9 @@ export class SheetsDialog {
         (name === 'Move up' && index === 0) ||
         (name === 'Move down' && index === (this.snapshot?.sheets.length ?? 0) - 1);
   }
-  private async preview() {
+  private async preview(current: () => boolean) {
     await this.entriesReady();
+    if (!current()) return;
     const reply = await send({
       type: 'preview_sheet',
       template_catalog: this.catalogToken,
@@ -382,6 +412,7 @@ export class SheetsDialog {
       sheet: this.draft(),
       create: this.create,
     });
+    if (!current()) return;
     if (!reply.sheet_preview) throw new Error('Missing sheet preview');
     this.proposal = reply.sheet_preview;
     renderPaper(
@@ -438,10 +469,12 @@ export class SheetsDialog {
   private async work(operation: () => Promise<void>) {
     if (this.pending) return;
     this.pending = true;
+    this.automatic.reset();
     this.message.classList.remove('error');
     this.message.textContent = '';
     this.controls();
     try {
+      await this.automatic.drain();
       await operation();
     } catch (error) {
       this.invalidate();

@@ -19,6 +19,9 @@ pub(crate) fn apply(
             .ok_or(SymbolError::MissingPath(index))
     };
     match command {
+        SymbolDraftCommand::ConnectorContacts(count) => {
+            return body.clone().with_connector_contacts(count);
+        }
         SymbolDraftCommand::Name(n) => name = n,
         SymbolDraftCommand::AddPin(p) => pins.push(p),
         SymbolDraftCommand::RemovePin(id) => {
@@ -47,6 +50,8 @@ pub(crate) fn apply(
             presentation.insert(id, p);
         }
         SymbolDraftCommand::Primitive(id, primitive, a, b) => artwork.push(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id,
             shape: SymbolArtworkShape::Path(primitive.vertices(a, b)?),
         }),
@@ -241,7 +246,8 @@ pub(crate) fn apply(
             return Ok(next);
         }
     }
-    SymbolContent::from_artwork(body.reference(), name, artwork, pins, presentation)
+    SymbolContent::from_artwork(body.reference(), name, artwork, pins, presentation)?
+        .with_connector_contacts(body.connector_contacts())
 }
 fn checked(
     body: &SymbolContent,

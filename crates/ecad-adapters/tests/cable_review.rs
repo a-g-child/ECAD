@@ -57,6 +57,7 @@ fn fixture() -> Project {
         ];
         for (index, terminal) in [11, 21].into_iter().enumerate() {
             p.insert_terminal_anchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: anchors[index],
                 view,
                 terminal: TerminalId::new(terminal).unwrap(),

@@ -1,3 +1,4 @@
+import { ConnectionMappingGraph } from '../../shared/controls/connection-mapping-graph';
 import { AutomaticPreview } from '../../shared/tools/automatic-preview';
 /** One captured manufacturer review, retaining unfinished values and committing only closed proposals. */
 import { element } from '../../shared/controls/ui';
@@ -37,7 +38,18 @@ export class CablePartTool {
   private pending = false;
   private composing = false;
   private dirty = false;
-  private mappings = new Map<string, HTMLSelectElement>();
+  private mappings = new Map<string, string>();
+  private mappingStatus = element('legend');
+  private declaration = element('details', 'property-section');
+  private required = element('details', 'property-section');
+  private graph = new ConnectionMappingGraph((partCore, conductor) => {
+    if (conductor) {
+      for (const [key, value] of this.mappings) if (value === conductor) this.mappings.delete(key);
+      this.mappings.set(partCore, conductor);
+    } else this.mappings.delete(partCore);
+    this.renderMapping();
+    this.edited();
+  });
   private drafts = new PreviewQueue<{ review: string; edit: CablePartEdit }, Reply>(
     ({ review, edit }) =>
       send({
@@ -109,18 +121,17 @@ export class CablePartTool {
     });
     const actions = element('div', 'settings-actions');
     actions.append(this.applyButton, this.clearButton, this.cancelButton);
+    this.mapping.classList.add('reference-mapping');
+    this.mapping.append(this.mappingStatus, this.graph.root);
+    this.declaration.append(element('summary', '', 'Part declaration'), this.source.root);
+    this.required.append(element('summary', '', 'Core requirements'), this.requirements.root);
     this.dialog.append(
       element('h2', '', 'Cable part mapping'),
-      element(
-        'p',
-        'settings-note',
-        'Declare cable source values and real-core requirements independently. Map every physical part core explicitly to a real cable conductor, including actual spare cores. Unknown declarations remain unverified; checked declarations cover only the modeled requirements.',
-      ),
       form,
-      this.note,
-      this.requirements.root,
-      this.source.root,
       this.mapping,
+      this.note,
+      this.declaration,
+      this.required,
       this.inventory,
       this.summary,
       this.error,
@@ -137,6 +148,7 @@ export class CablePartTool {
     this.automatic.reset();
     this.drafts.reset();
     this.row = row;
+    this.required.open = false;
     this.token = null;
     this.pending = false;
     this.composing = false;
@@ -197,12 +209,12 @@ export class CablePartTool {
     this.mappings.clear();
     if (!d) {
       this.note.textContent = 'Create a real cable before assigning a manufacturer part.';
-      this.requirements.root.hidden = true;
-      this.source.root.hidden = true;
+      this.required.hidden = true;
+      this.declaration.hidden = true;
       this.mapping.hidden = true;
       return;
     }
-    this.requirements.root.hidden = false;
+    this.required.hidden = false;
     this.requirements.bind(d, d.state);
     this.part.value = d.state.assignment?.part ?? '';
     this.note.textContent = d.editable
@@ -217,8 +229,9 @@ export class CablePartTool {
     const old = state ?? d?.state;
     this.acknowledgement.checked =
       old?.assignment?.part === this.part.value && old.assignment.allow_unverified;
-    this.source.root.hidden = !this.part.value;
+    this.declaration.hidden = !this.part.value;
     this.mapping.hidden = !this.part.value;
+    this.declaration.open = this.part.value === row.new_part;
     if (!this.part.value) return;
     const body = source ??
       row.parts.find((p) => p.key === this.part.value) ?? {
@@ -237,26 +250,34 @@ export class CablePartTool {
   }
   private renderMapping(previous?: Map<string, string>) {
     if (!this.row || !this.part.value) return;
-    const values = previous ?? new Map([...this.mappings].map(([id, s]) => [id, s.value]));
-    this.mapping.replaceChildren(element('legend', '', 'Explicit physical core mapping'));
-    this.mappings.clear();
-    for (const [i, c] of this.source.value().cores.entries()) {
-      const select = element('select', 'property-input');
-      options(
-        select,
-        [
-          { id: '', label: 'Choose explicitly' },
-          ...(this.selected()?.cores ?? []).map((c) => ({
-            id: c.id,
-            label: `${c.label}${c.spare ? ' · free-ended spare' : ''}`,
-          })),
-        ],
-        values.get(c.id) ?? '',
-      );
-      field(this.mapping, `Map part core ${c.designation || i + 1}`, select);
-      select.onchange = () => this.edited();
-      this.mappings.set(c.id, select);
-    }
+    const left = this.source.value().cores;
+    const right = this.selected()?.cores ?? [];
+    this.mappings = new Map(
+      [...(previous ?? this.mappings)].filter(
+        ([p, c]) => left.some((core) => core.id === p) && right.some((core) => core.id === c),
+      ),
+    );
+    const legend = `${this.mappings.size} of ${left.length} part cores mapped`;
+    this.mappingStatus.textContent = legend;
+    this.graph.bind(
+      null,
+      right.map((c) => ({ id: c.id, label: c.label, detail: c.spare ? 'Spare' : undefined })),
+      this.mappings,
+      null,
+      {
+        left: left.map((c, i) => ({
+          id: c.id,
+          label: c.designation || String(i + 1),
+          detail: right.find((r) => r.id === this.mappings.get(c.id))?.label ?? 'Unmapped',
+        })),
+        leftTitle: 'Part cores',
+        rightTitle: 'Cable conductors',
+        leftLabel: 'Part core',
+        rightLabel: 'Cable conductor',
+        removeLabel: 'Disconnect part core',
+        showPreviews: false,
+      },
+    );
   }
   private value(): CablePartEdit {
     const row = this.row!;
@@ -268,7 +289,9 @@ export class CablePartTool {
         assignment: this.part.value
           ? {
               part: this.part.value,
-              cores: [...this.mappings].map(([p, s]) => [p, s.value]),
+              cores: this.source
+                .value()
+                .cores.map((core) => [core.id, this.mappings.get(core.id) ?? '']),
               allow_unverified: this.acknowledgement.checked,
             }
           : null,
@@ -301,6 +324,7 @@ export class CablePartTool {
     this.acknowledgement.disabled = this.pending || !this.selected()?.editable;
     this.requirements.root.disabled = this.pending || !this.selected()?.editable;
     this.mapping.disabled = this.pending || !this.selected()?.editable;
+    this.graph.controls(this.mapping.disabled || this.composing);
   }
   private async preview(current: () => boolean) {
     await this.drafts.drain();

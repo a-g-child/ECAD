@@ -197,6 +197,11 @@ button.primary:hover:not(:disabled) {
   --sample-soft: #304658;
   --sample-accent: #5ba4e5;
 }
+.palette-choice [data-palette='prism'] {
+  --sample-surface: #c1a2ff;
+  --sample-soft: #f49bc8;
+  --sample-accent: #91bdff;
+}
 .palette-choice [data-palette='verdant'] {
   --sample-surface: #dde3e7;
   --sample-soft: #dcebe3;

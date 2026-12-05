@@ -1,6 +1,8 @@
+import { distinctChoiceLabels } from '../../shared/controls/choice-labels';
 /** Sheet-local positions and explicit identity links; edits never infer electrical ownership. */
 import type { HierarchyLayout, HierarchyReview } from '../../bridge/hierarchy-types';
 import { element } from '../../shared/controls/ui';
+import { dimension, readDimension } from '../../shared/controls/dimensions';
 export class HierarchyLayoutControls {
   readonly root = element('div', 'settings-form');
   private row: HierarchyReview | null = null;
@@ -46,14 +48,16 @@ export class HierarchyLayoutControls {
   ) {
     const input = element('select', 'property-input');
     input.setAttribute('aria-label', label);
-    for (const item of [
+    const choices = [
       { id: '', label: label === 'Sheet functional scope' ? 'Project root' : 'None' },
       ...options.filter((o) => o.id !== ''),
       ...(value && !options.some((o) => o.id === value)
-        ? [{ id: value, label: `Unavailable · ${value}` }]
+        ? [{ id: value, label: 'Unavailable selection' }]
         : []),
-    ]) {
-      const option = element('option', '', item.id ? `${item.label} · ${item.id}` : item.label);
+    ];
+    const names = distinctChoiceLabels(choices.map((c) => c.label));
+    for (const [i, item] of choices.entries()) {
+      const option = element('option', '', names[i]);
       option.value = item.id;
       input.append(option);
     }
@@ -72,11 +76,13 @@ export class HierarchyLayoutControls {
     input.value = value;
     input.inputMode = 'decimal';
     input.addEventListener('input', () => {
-      change(input.value);
+      change(readDimension(input));
       this.edited();
     });
     const field = element('label', 'settings-field');
-    field.append(element('span', '', label), input);
+    const caption = element('span', '', label);
+    field.append(caption, input);
+    dimension(input, label, caption);
     return field;
   }
   private action(label: string, run: () => void) {
@@ -130,7 +136,13 @@ export class HierarchyLayoutControls {
     );
     d.nodes.forEach((n, index) => {
       const box = element('fieldset');
-      box.append(element('legend', '', choices.find((c) => c.id === n.target)?.label ?? n.target));
+      box.append(
+        element(
+          'legend',
+          '',
+          choices.find((c) => c.id === n.target)?.label ?? 'Unavailable occurrence',
+        ),
+      );
       box.append(
         this.coordinate(`Placement ${index + 1} X µm`, n.position[0], (v) => (n.position[0] = v)),
         this.coordinate(`Placement ${index + 1} Y µm`, n.position[1], (v) => (n.position[1] = v)),
@@ -160,11 +172,13 @@ export class HierarchyLayoutControls {
       this.root.append(box);
     });
     this.root.append(element('h3', '', 'Cable overviews'));
-    for (const [id, name] of row.cable_choices) {
+    const cableLabels = distinctChoiceLabels(row.cable_choices.map(([, name]) => name));
+    for (const [index, [id]] of row.cable_choices.entries()) {
+      const name = cableLabels[index];
       const input = element('input');
       input.type = 'checkbox';
       input.checked = d.cables.some((c) => c.cable === id);
-      input.setAttribute('aria-label', `Overview cable ${id}`);
+      input.setAttribute('aria-label', `Overview cable ${name}`);
       input.addEventListener('change', () => {
         d.cables = input.checked
           ? [...d.cables, { cable: id, bends: [] }]
@@ -172,7 +186,7 @@ export class HierarchyLayoutControls {
         this.edited();
       });
       const label = element('label', 'settings-field');
-      label.append(input, element('span', '', `${name} · ${id}`));
+      label.append(input, element('span', '', name));
       this.root.append(label);
     }
     this.root.append(element('h3', '', 'Interface continuations'));
@@ -202,7 +216,7 @@ export class HierarchyLayoutControls {
         element(
           'legend',
           '',
-          `Continuation ${row.ports.find((p) => p.id === c.port)?.label ?? c.port}`,
+          `Continuation ${row.ports.find((p) => p.id === c.port)?.label ?? 'Unavailable interface'}`,
         ),
       );
       box.append(

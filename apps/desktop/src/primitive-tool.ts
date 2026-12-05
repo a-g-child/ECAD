@@ -1,13 +1,11 @@
 import { paintLineAlignmentGuide } from './shared/drawing/alignment-guide';
-import { rememberShape, shapeRepeat } from './shared/controls/shape-repeat';
+import { rememberShape } from './shared/controls/shape-repeat';
 import type {
   ContinuationCapture,
   PlacementContinuation,
 } from './shared/tools/placement-continuation';
-import { CanvasToolPanel } from './shared/tools/canvas-tool-panel';
 import type { DimensionLocks } from './shared/controls/live-dimensions';
-import { PrimitiveDimensions } from './shared/controls/primitive-dimensions';
-import { element } from './shared/controls/ui';
+import { polygonSidesControl, lineSnapControl } from './shared/controls/primitive-dimensions';
 import { gridInput } from './shared/drawing/grid';
 /** Sheet adapter for the shared gesture and Rust primitive/path proposal pipeline. */
 import { TwoPointTool } from './shared/tools/two-point-tool';
@@ -24,17 +22,15 @@ export class PrimitiveTool {
   private generation = 0;
   private tail: Promise<void> = Promise.resolve();
   private valid = false;
+  get actionId() {
+    return 'drawing.' + this.kind + '.create';
+  }
   private kind: 'line' | 'rectangle' | 'circle' | 'ellipse' | 'polygon' = 'line';
-  private phase: 'start' | 'finish' = 'start';
-  private errorMessage = '';
   private previewMessage = '';
-  private bar = element('div', 'move-bar primitive-bar moving');
-  private cancelButton = element('button', 'plain', 'Cancel');
-  private repeat: HTMLInputElement;
   private capture: ContinuationCapture | null = null;
-  private panel: CanvasToolPanel;
+  private polygonSides = polygonSidesControl();
+  private lineSnap = lineSnapControl();
   private committing = false;
-  private dimensions: PrimitiveDimensions;
   private previews: PreviewQueue<
     PointerPosition & { exact?: boolean; offsets?: DimensionLocks },
     Reply
@@ -62,100 +58,11 @@ export class PrimitiveTool {
       (reply) => this.accept(reply),
       (error) => {
         this.valid = false;
-        this.errorMessage = errorText(error);
         this.drawing.clearPreview();
-        this.report(this.errorMessage, true);
+        this.report(errorText(error), true);
       },
-      () => this.controls(),
+      () => this.changed(),
     );
-    this.cancelButton.addEventListener('click', () => {
-      if (!this.committing) this.cancel();
-    });
-    this.dimensions = new PrimitiveDimensions(
-      () => void this.placeDimensions(),
-      () => this.cancel(),
-      () => this.toggleDimensions(),
-    );
-    const repeat = shapeRepeat('sheet', () => this.shell.canvas.focus());
-    this.repeat = repeat.input;
-    this.panel = new CanvasToolPanel(this.bar, {
-      content: [
-        this.dimensions.polygonSides,
-        this.dimensions.lineSnap,
-        this.dimensions.root,
-        repeat.label,
-      ],
-      actions: [this.dimensions.toggle, this.cancelButton],
-      hint: 'Click–click or drag · Escape: Cancel',
-    });
-    shell.placement.append(this.bar);
-    this.controls();
-  }
-  private controls() {
-    const radial = this.kind === 'circle' || this.kind === 'polygon';
-    this.dimensions.polygonSides.hidden = this.kind !== 'polygon';
-    this.bar.hidden = !this.active;
-    this.repeat.disabled = this.committing;
-    this.cancelButton.disabled = !this.row || this.committing;
-    this.dimensions.lineSnap.hidden =
-      this.kind !== 'line' || !this.dimensions.root.hidden || !this.row?.vertices.length;
-    this.dimensions.toggle.hidden =
-      this.kind === 'line' ||
-      this.kind === 'rectangle' ||
-      this.kind === 'circle' ||
-      this.kind === 'polygon' ||
-      !this.row?.vertices.length;
-    this.dimensions.toggle.disabled = this.committing;
-    this.dimensions.root.inert = this.committing;
-    const name = this.kind[0].toUpperCase() + this.kind.slice(1);
-    const stage = !this.row
-      ? 'Preparing shape'
-      : this.committing
-        ? 'Finishing shape'
-        : this.errorMessage
-          ? 'Check the shape'
-          : this.phase === 'start'
-            ? `1 · ${name} ${radial ? 'centre' : 'start'}`
-            : this.kind === 'line'
-              ? '2 · Line finish'
-              : radial
-                ? '2 · ' + name + ' radius'
-                : '2 · Opposite corner';
-    const instruction = !this.row
-      ? 'Wait for the shape controls.'
-      : this.committing
-        ? 'Checking and placing the final shape…'
-        : !this.dimensions.root.hidden
-          ? this.kind === 'line'
-            ? 'Enter length and angle. Positive angles turn counterclockwise from the right.'
-            : this.kind === 'polygon'
-              ? 'Enter the radius and angle to the first vertex.'
-              : this.kind === 'circle'
-                ? 'Enter the radius from the centre.'
-                : 'Enter width and height. Negative values extend left or up from the first corner.'
-          : this.errorMessage
-            ? 'Cancel and restart if the start point could not be accepted.'
-            : this.phase === 'start'
-              ? radial
-                ? 'Click the centre or drag from centre to rim.'
-                : 'Click the start point, or drag to the finish point.'
-              : this.kind === 'polygon'
-                ? 'Click the first vertex or enter a radius and angle.'
-                : this.kind === 'circle'
-                  ? 'Click the rim or enter a radius.'
-                  : 'Click the finish point or enter dimensions.';
-    this.panel.update({
-      active: this.active,
-      stage,
-      instruction,
-      error: this.errorMessage,
-      feedback: this.previews.busy
-        ? 'Checking the latest point…'
-        : this.row?.snap
-          ? `${this.row.snap} snap`
-          : '',
-    });
-    this.changed();
   }
   private report(message: string, error = false) {
     const key = `${error}:${message}`;
@@ -168,7 +75,7 @@ export class PrimitiveTool {
     session = this.row!.session,
   ): Promise<Reply> {
     if (
-      (this.kind === 'rectangle' || this.kind === 'circle') &&
+      (this.kind === 'rectangle' || this.kind === 'circle' || this.kind === 'ellipse') &&
       point.offsets &&
       this.row?.vertices[0]
     ) {
@@ -187,13 +94,13 @@ export class PrimitiveTool {
       session,
       placement: {
         ...(this.kind === 'line' &&
-        this.dimensions.lineSnap.value &&
+        this.lineSnap.value &&
         !point.suppressed &&
         !point.exact &&
         this.row?.vertices.length
-          ? { line_snap: { mode: this.dimensions.lineSnap.value, tolerance_um: point.tolerance } }
+          ? { line_snap: { mode: this.lineSnap.value, tolerance_um: point.tolerance } }
           : {}),
-        ...(this.kind === 'polygon' ? { sides: Number(this.dimensions.polygonSides.value) } : {}),
+        ...(this.kind === 'polygon' ? { sides: Number(this.polygonSides.value) } : {}),
         ...((this.kind === 'line' || this.kind === 'polygon') && point.offsets
           ? { line_dimensions: point.offsets }
           : {}),
@@ -215,7 +122,7 @@ export class PrimitiveTool {
     this.active = true;
     this.kind = primitive;
     this.capture = this.continuation.capture(context);
-    this.controls();
+    this.changed();
     const generation = this.generation;
     try {
       const reply = await send({ type: 'begin_path', context, primitive });
@@ -223,13 +130,16 @@ export class PrimitiveTool {
       this.row = reply.path;
       this.shell.inspector.inert = true;
       this.gesture = new TwoPointTool(this.shell.svg, {
-        polygonSides: primitive === 'polygon' ? this.dimensions.polygonSides : undefined,
-        dimensionShape: primitive !== 'ellipse' ? primitive : undefined,
-        dimensionPoint: primitive !== 'ellipse' ? (p) => [p.x, p.y] : undefined,
+        parameter:
+          primitive === 'polygon'
+            ? this.polygonSides
+            : primitive === 'line'
+              ? this.lineSnap
+              : undefined,
+        dimensionShape: primitive,
+        dimensionPoint: (p) => [p.x, p.y],
         point: (event) => this.drawing.pointerPosition(event),
         begin: (point) => {
-          this.phase = 'finish';
-          this.errorMessage = '';
           this.tail = this.preview(point)
             .then(async (reply) => {
               if (generation !== this.generation) return;
@@ -240,25 +150,22 @@ export class PrimitiveTool {
             .catch((error) => {
               if (generation !== this.generation || !this.active) return;
               this.valid = false;
-              this.errorMessage = errorText(error);
               this.drawing.clearPreview();
-              this.report(this.errorMessage, true);
-              this.controls();
+              this.report(errorText(error), true);
+              this.changed();
             });
-          this.controls();
+          this.changed();
         },
         preview: (_start, end, offsets) => {
-          if (!this.dimensions.root.hidden || this.committing) return;
+          if (this.committing) return;
           this.valid = false;
           this.previews.propose({ ...end, offsets });
         },
-        finish: () =>
-          this.dimensions.root.hidden ? this.finish(generation) : Promise.resolve(true),
+        finish: () => this.finish(generation),
         cancel: () => {
           if (!this.committing) this.cancel();
         },
         phase: () => {
-          this.phase = 'finish';
           this.report(
             primitive === 'rectangle'
               ? 'Click the opposite corner or type width · Tab for height · Enter places'
@@ -270,12 +177,12 @@ export class PrimitiveTool {
                     ? 'Click the first vertex or type radius · Tab for angle · Enter places'
                     : 'Click the finish point · Tab for dimensions · Escape cancels',
           );
-          this.controls();
+          this.changed();
         },
       });
       this.shell.svg.dataset.primitiveTool = primitive;
       this.status(`Click start, then finish ${primitive} · Drag also works · Escape cancels`);
-      this.controls();
+      this.changed();
       this.shell.canvas.focus();
     } catch (error) {
       if (generation === this.generation) {
@@ -284,32 +191,9 @@ export class PrimitiveTool {
       }
     }
   }
-  private toggleDimensions() {
-    if (!this.row?.vertices[0] || this.committing) return;
-    this.errorMessage = '';
-    if (this.dimensions.root.hidden) {
-      this.dimensions.open(this.kind, this.row.vertices[0], [this.row.x, this.row.y]);
-    } else {
-      this.dimensions.close();
-      this.shell.canvas.focus();
-    }
-    this.controls();
-  }
-  private async placeDimensions() {
-    if (!this.row?.vertices[0] || this.committing) return;
-    try {
-      const [x, y] = this.dimensions.endpoint(this.row.vertices[0]);
-      this.valid = false;
-      this.previews.propose({ x, y, exact: true, tolerance: 0 });
-      await this.finish(this.generation);
-    } catch (error) {
-      this.errorMessage = errorText(error);
-      this.controls();
-    }
-  }
   private async finish(generation: number) {
     this.committing = true;
-    this.controls();
+    this.changed();
     try {
       await this.previews.drain();
       if (!this.active || generation !== this.generation || !this.valid || !this.row?.can_add)
@@ -326,7 +210,6 @@ export class PrimitiveTool {
       });
       if (generation !== this.generation || !this.active) return false;
       rememberShape('sheet', this.kind);
-      const repeat = this.repeat.checked;
       const capture = this.capture;
       this.clear();
       await this.apply(reply);
@@ -335,67 +218,45 @@ export class PrimitiveTool {
       this.status(
         `${this.kind[0].toUpperCase() + this.kind.slice(1)} created · one undo operation`,
       );
-      if (repeat) {
-        const next = this.continuation.resume(capture, reply);
-        if (next) await this.begin(next.context, this.kind);
-      }
+      const next = capture && this.continuation.resume(capture, reply);
+      if (next) await this.begin(next.context, this.kind);
       return true;
     } catch (error) {
       if (generation === this.generation) {
-        this.errorMessage = errorText(error);
-        this.report(this.errorMessage, true);
+        this.report(errorText(error), true);
       }
       return false;
     } finally {
       if (generation === this.generation) {
         this.committing = false;
-        this.controls();
+        this.changed();
       }
     }
   }
   private accept(reply: Reply) {
     if (!this.active || !reply.path) return;
     this.row = reply.path;
-    this.errorMessage = '';
     this.valid = true;
     if (this.row.vertices[0])
       this.gesture?.showDimensions(this.row.vertices[0], [this.row.x, this.row.y]);
     this.drawing.previewPlacement(this.row);
+    if (this.row.snap) this.report(this.row.snap + ' snap');
     if (this.kind === 'line' && this.row.vertices[0]) {
       paintLineAlignmentGuide(this.shell.svg, this.row.vertices[0], [this.row.x, this.row.y]);
     }
-    this.controls();
+    this.changed();
   }
   key(event: KeyboardEvent) {
     if (!this.active) return false;
-    if (
-      this.kind !== 'rectangle' &&
-      this.kind !== 'line' &&
-      this.kind !== 'circle' &&
-      this.kind !== 'polygon' &&
-      event.key === 'Tab' &&
-      !event.shiftKey &&
-      !event.repeat &&
-      this.dimensions.root.hidden &&
-      this.phase === 'finish' &&
-      !this.committing
-    ) {
+    if (event.key === 'Escape') {
       event.preventDefault();
-      const generation = this.generation;
-      void this.tail.then(() => {
-        if (generation === this.generation && this.dimensions.root.hidden) this.toggleDimensions();
-      });
-      return true;
-    }
-    if (event.key === 'Escape' && !this.committing) {
-      event.preventDefault();
-      this.cancel();
+      if (this.committing) this.capture = null;
+      else this.cancel();
     }
     return true;
   }
   clear() {
-    this.dimensions.close();
-    this.dimensions.resetLineSnap();
+    this.lineSnap = lineSnapControl();
     delete this.shell.svg.dataset.primitiveTool;
     this.generation++;
     this.gesture?.close();
@@ -406,8 +267,6 @@ export class PrimitiveTool {
     this.capture = null;
     this.valid = false;
     this.committing = false;
-    this.phase = 'start';
-    this.errorMessage = '';
     this.previewMessage = '';
     this.tail = Promise.resolve();
     this.previews.reset();
@@ -415,6 +274,6 @@ export class PrimitiveTool {
       this.shell.inspector.inert = false;
       this.drawing.clearPreview();
     }
-    this.controls();
+    this.changed();
   }
 }

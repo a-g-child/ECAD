@@ -42,6 +42,7 @@ export function registerSymbolLibraryEntry({
         const d = p.getByRole('dialog', { name: 'Place symbol', exact: true });
         await d.getByRole('textbox', { name: 'Designation', exact: true }).fill(name);
         await d.getByRole('textbox', { name: 'Origin X', exact: true }).fill(x);
+        await d.getByRole('textbox', { name: 'Origin Y', exact: true }).fill('30000');
         await d.getByRole('button', { name: 'Place device', exact: true }).click();
         await d.waitFor({ state: 'hidden' });
         await until(async () => (await snapshot(p)).scene.some((r) => r.label === name));
@@ -77,7 +78,14 @@ export function registerSymbolLibraryEntry({
       await library
         .getByRole('textbox', { name: 'Search symbol library', exact: true })
         .fill(other.name);
-      await library.getByRole('button', { name: other.name, exact: true }).dblclick();
+      const itemMenu = library.getByRole('dialog', { name: 'Symbol actions' });
+      const treeItem = library.getByRole('treeitem', { name: other.name, exact: true });
+      await treeItem.press('Shift+F10');
+      await itemMenu.getByRole('button', { name: 'Add project revision to library' }).waitFor();
+      await p.keyboard.press('Escape');
+      assert.ok(await treeItem.evaluate((el) => el === document.activeElement));
+      await library.locator('tbody tr').first().locator('td').last().click({ button: 'right' });
+      await itemMenu.getByRole('button', { name: 'Edit symbol', exact: true }).click();
       await until(
         async () =>
           (await snapshot(p)).symbol_editor?.published ===
@@ -189,6 +197,32 @@ export function registerSymbolLibraryEntry({
       await p.keyboard.type('no such symbol name');
       assert.equal(await iframe.locator('[data-result-key]').count(), 0);
       await iframe.getByRole('searchbox', { name: 'Filter Name' }).press('Escape');
+      const originalCount = await iframe.locator('[data-result-key]').count();
+      await iframe.getByRole('button', { name: 'Category', exact: true }).click();
+      await iframe
+        .getByRole('searchbox', { name: 'Filter Category', exact: true })
+        .fill('missing category');
+      await iframe.getByRole('button', { name: 'Pins', exact: true }).click();
+      await iframe
+        .getByRole('searchbox', { name: 'Filter Pins', exact: true })
+        .fill('missing pin count');
+      assert.equal(await iframe.locator('[data-result-key]').count(), 0);
+      assert.equal(
+        await iframe
+          .getByRole('group', { name: 'Column filters', exact: true })
+          .getByRole('button')
+          .count(),
+        2,
+      );
+      await iframe.getByRole('button', { name: 'Clear Pins filter', exact: true }).click();
+      assert.equal(await iframe.locator('[data-result-key]').count(), 0);
+      await iframe.getByRole('button', { name: 'Thumbnail view', exact: true }).click();
+      assert.equal(await iframe.locator('[data-result-key]').count(), 0);
+      await iframe.getByRole('button', { name: 'Remove Category filter', exact: true }).click();
+      assert.equal(await iframe.locator('[data-result-key]').count(), originalCount);
+      await iframe.getByRole('button', { name: 'List view', exact: true }).click();
+      await nameHeader.focus();
+      await nameHeader.press('Enter');
       const first = iframe.locator('[data-result-key]').first();
       await first.click();
       const pinsCell = iframe
@@ -242,6 +276,12 @@ export function registerSymbolLibraryEntry({
           .getAttribute('data-result-key'),
         selectedKey,
       );
+      const card = iframe.locator('[data-result-key]').last();
+      await card.click({ button: 'right' });
+      const menu = iframe.getByRole('dialog', { name: 'Symbol actions' });
+      await menu.getByRole('button', { name: 'Duplicate', exact: true }).waitFor();
+      assert.equal(await card.getAttribute('aria-pressed'), 'true');
+      await p.keyboard.press('Escape');
       await iframe.locator('svg[data-thumbnail-revision]').first().waitFor();
       await until(
         async () =>

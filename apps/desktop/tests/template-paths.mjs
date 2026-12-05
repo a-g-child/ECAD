@@ -162,8 +162,10 @@ export function registerTemplatePaths({ page, button, until }) {
     await button(p, 'Drawing templates').click();
     await editor.waitFor();
     await editor
-      .getByRole('combobox', { name: 'Saved template variants', exact: true })
-      .selectOption({ label: 'Path regression' });
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Path regression' })
+      .first()
+      .click();
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     assert.equal(await art.getAttribute('data-template-graphic'), id);

@@ -2,7 +2,7 @@
 use crate::{
     controller::DesktopBridge,
     dto::*,
-    project_templates::{TemplateCatalog, saved_row},
+    project_templates::{TemplateCatalog, name_families, saved_row},
 };
 use ecad_adapters::TemplateLibraryFile;
 use ecad_app::{Revision, VersionedTemplateLibraryStore};
@@ -22,6 +22,7 @@ impl DesktopBridge {
             .map(|body| (body.reference(), Arc::new(body.clone())))
             .collect();
         let mut sources: BTreeMap<_, _> = bodies.keys().map(|pin| (*pin, "Project")).collect();
+        let mut numbers = BTreeMap::new();
         let mut library_error = None;
         if let Some(path) = &self.templates.path {
             match TemplateLibraryFile::new(path).load_snapshot() {
@@ -33,6 +34,12 @@ impl DesktopBridge {
                     }) {
                         library_error = Some("Local library contains a conflicting immutable revision. Showing project copies only.".into());
                     } else {
+                        let mut counts = BTreeMap::new();
+                        for pin in snapshot.catalog.publication_order() {
+                            let count = counts.entry(pin.definition).or_insert(0usize);
+                            *count += 1;
+                            numbers.insert(*pin, count.to_string());
+                        }
                         for body in snapshot.catalog.revisions() {
                             let pin = body.reference();
                             sources.insert(
@@ -70,10 +77,12 @@ impl DesktopBridge {
                 };
                 let mut row = saved_row(v, label);
                 row.source = source.into();
+                row.publication_number = numbers.get(&v.reference().revision_ref()).cloned();
                 row.preview = Some(v.into());
                 row
             })
             .collect();
+        name_families(&mut catalog.saved);
         // Identity breaks ties deterministically; it never implies publication order.
         catalog.saved.sort_by(|a, b| {
             a.label

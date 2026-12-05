@@ -70,7 +70,7 @@ export class TemplateTableInteraction {
       const hit = this.hit(e);
       if (hit && !this.selected?.cells.some((c) => c.id === hit.cell.id))
         this.choose(hit.table, [hit.cell]);
-      if (hit) this.preview.properties();
+      if (hit) this.preview.objectMenu(e);
     });
     svg.addEventListener('keydown', (e) => {
       const control = (e.target as Element).closest<SVGGElement>('[data-control]');

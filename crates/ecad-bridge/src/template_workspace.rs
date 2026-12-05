@@ -63,20 +63,38 @@ impl TemplateWorkspace {
     pub(crate) fn view(&self, project: &Project) -> Option<TemplateView> {
         let doc = self.editor.as_ref()?;
         let (catalog, error) = match self.catalog(project) {
-            Ok(bodies) => (
-                bodies
-                    .values()
-                    .flat_map(|r| {
-                        r.variants().map(|v| {
-                            (
-                                SheetTemplate::Saved(v.reference()).key(),
-                                v.name().to_owned(),
-                            )
-                        })
-                    })
-                    .collect(),
-                None,
-            ),
+            Ok(bodies) => {
+                let library = self.publisher.as_ref().map(TemplatePublisher::catalog);
+                let mut counts = BTreeMap::new();
+                let mut numbers = BTreeMap::new();
+                if let Some(library) = library {
+                    for pin in library.publication_order() {
+                        let count = counts.entry(pin.definition).or_insert(0usize);
+                        *count += 1;
+                        numbers.insert(*pin, count.to_string());
+                    }
+                }
+                let mut rows = Vec::new();
+                for body in bodies.values() {
+                    let pin = body.reference();
+                    for variant in body.variants() {
+                        let mut row =
+                            crate::project_templates::saved_row(variant, variant.name().to_owned());
+                        if library.is_some_and(|lib| lib.revision(pin).is_some()) {
+                            row.source = if project.template_revision(pin).is_some() {
+                                "Project and library"
+                            } else {
+                                "Library"
+                            }
+                            .into();
+                        }
+                        row.publication_number = numbers.get(&pin).cloned();
+                        rows.push(row);
+                    }
+                }
+                crate::project_templates::name_families(&mut rows);
+                (rows, None)
+            }
             Err(e) => (vec![], Some(e.to_string())),
         };
         let mut view = TemplateView::new(
@@ -87,6 +105,31 @@ impl TemplateWorkspace {
         );
         view.catalog_error = error;
         Some(view)
+    }
+    fn new_draft(&mut self, project: &Project) -> Result<(), BridgeError> {
+        let definition =
+            RandomIds::template_definition().map_err(|e| BridgeError::new("template", e))?;
+        let variant = RandomIds::template_variant().map_err(|e| BridgeError::new("template", e))?;
+        if self
+            .catalog(project)?
+            .keys()
+            .any(|p| p.definition == definition)
+        {
+            return Err(BridgeError::new(
+                "template",
+                "Generated template identity already exists; retry",
+            ));
+        }
+        let layout = SheetTemplate::StandardV1
+            .layout(&SheetPaper::default())
+            .map_err(|e| BridgeError::new("template", e))?;
+        self.editor = Some(
+            TemplateDocument::new(definition, variant, "New drawing template".into(), layout)
+                .map_err(|e| BridgeError::new("template", e))?,
+        );
+        self.selected = Some(variant);
+        self.active = true;
+        Ok(())
     }
     fn open(&mut self, project: &Project, pin: TemplateVariantRef) -> Result<(), BridgeError> {
         let catalog = self.catalog(project)?;
@@ -119,6 +162,28 @@ impl DesktopBridge {
         self.templates.publisher = None;
         Ok(())
     }
+    /// Read one immutable paper layout for a detached catalogue selection.
+    /// # Errors
+    /// The exact saved variant must still be present in the project or library.
+    pub fn template_library_preview(&self, key: &str) -> Result<serde_json::Value, BridgeError> {
+        let Some(SheetTemplate::Saved(pin)) = SheetTemplate::from_key(key) else {
+            return Err(BridgeError::new("template", "Select a saved template"));
+        };
+        let variant = self
+            .templates
+            .publisher
+            .as_ref()
+            .and_then(|p| p.catalog().variant(pin))
+            .or_else(|| {
+                self.document
+                    .session()
+                    .project()
+                    .template_revision(pin.revision_ref())?
+                    .variant(pin.variant)
+            })
+            .ok_or_else(|| BridgeError::new("template", "Saved template is unavailable"))?;
+        serde_json::to_value(VariantRow::from(variant)).map_err(|e| BridgeError::new("template", e))
+    }
     pub(crate) fn open_templates(&mut self) -> Result<Response, BridgeError> {
         if self.has_active_tools() {
             return Err(BridgeError::new(
@@ -133,14 +198,12 @@ impl DesktopBridge {
         }
         self.templates.load()?;
         let catalog = self.templates.catalog(self.document.session().project())?;
-        let pin = catalog
-            .values()
-            .flat_map(|r| r.variants())
-            .next()
-            .ok_or_else(|| BridgeError::new("template", "No saved template is available"))?
-            .reference();
-        self.templates
-            .open(self.document.session().project(), pin)?;
+        let project = self.document.session().project();
+        if let Some(variant) = catalog.values().flat_map(|body| body.variants()).next() {
+            self.templates.open(project, variant.reference())?;
+        } else {
+            self.templates.new_draft(project)?;
+        }
         self.router.cancel_pending();
         Ok(self.snapshot())
     }
@@ -249,6 +312,48 @@ impl DesktopBridge {
                     "Template updated"
                 }
             }
+            TemplateActionOutcome::Duplicate(pin) => {
+                return self.copy_template(false, Some(pin));
+            }
+            TemplateActionOutcome::DeleteFamily(pin) => {
+                let project = self.document.session().project();
+                let catalog = self.templates.catalog(project)?;
+                let publisher = self.templates.publisher.as_mut().expect("loaded publisher");
+                if publisher.catalog().variant(pin).is_none() {
+                    return Err(BridgeError::new(
+                        "template",
+                        "Choose a template from My library",
+                    ));
+                }
+                publisher
+                    .delete_family(pin.revision_ref())
+                    .map_err(|e| BridgeError::new("template", e))?;
+                if self
+                    .templates
+                    .editor
+                    .as_ref()
+                    .is_some_and(|doc| doc.definition() == pin.definition)
+                {
+                    let next = catalog
+                        .values()
+                        .filter(|body| {
+                            body.reference().definition != pin.definition
+                                || project.template_revision(body.reference()).is_some()
+                        })
+                        .flat_map(|body| body.variants())
+                        .next()
+                        .map(|v| v.reference());
+                    if let Some(next) = next {
+                        self.templates.open(project, next)?;
+                    } else {
+                        self.templates.editor = None;
+                        self.templates.selected = None;
+                        self.templates.active = false;
+                    }
+                }
+                self.router.cancel_pending();
+                "Template deleted from library"
+            }
             TemplateActionOutcome::Open(pin) => {
                 self.templates
                     .open(self.document.session().project(), pin)?;
@@ -284,47 +389,30 @@ impl DesktopBridge {
                     .map_err(|e| BridgeError::new("template", e))?;
                 "Template library reloaded"
             }
-            TemplateActionOutcome::Request(TemplateOperation::Open) => {
+            TemplateActionOutcome::Request(
+                op @ (TemplateOperation::Open | TemplateOperation::DeleteFamily),
+            ) => {
                 let mut response = self.snapshot();
-                response.request = Some("template_library_focus".into());
+                response.request = Some(
+                    if op == TemplateOperation::DeleteFamily {
+                        "template_library_delete"
+                    } else {
+                        "template_library_focus"
+                    }
+                    .into(),
+                );
                 return Ok(response);
             }
             TemplateActionOutcome::Request(TemplateOperation::New) => {
-                let definition = RandomIds::template_definition()
-                    .map_err(|e| BridgeError::new("template", e))?;
-                let variant =
-                    RandomIds::template_variant().map_err(|e| BridgeError::new("template", e))?;
-                if self
-                    .templates
-                    .catalog(self.document.session().project())?
-                    .keys()
-                    .any(|p| p.definition == definition)
-                {
-                    return Err(BridgeError::new(
-                        "template",
-                        "Generated template identity already exists; retry",
-                    ));
-                }
-                let layout = SheetTemplate::StandardV1
-                    .layout(&SheetPaper::default())
-                    .map_err(|e| BridgeError::new("template", e))?;
-                self.templates.editor = Some(
-                    TemplateDocument::new(
-                        definition,
-                        variant,
-                        "New drawing template".into(),
-                        layout,
-                    )
-                    .map_err(|e| BridgeError::new("template", e))?,
-                );
-                self.templates.selected = Some(variant);
+                self.templates
+                    .new_draft(self.document.session().project())?;
                 "New template draft"
             }
             TemplateActionOutcome::Request(TemplateOperation::Duplicate) => {
-                return self.copy_template(false);
+                return self.copy_template(false, None);
             }
             TemplateActionOutcome::Request(TemplateOperation::SaveAsNew) => {
-                return self.copy_template(true);
+                return self.copy_template(true, None);
             }
             TemplateActionOutcome::Request(
                 TemplateOperation::Close | TemplateOperation::Discard,
@@ -382,6 +470,11 @@ impl DesktopBridge {
             TemplateActionOutcome::Fit => {
                 let mut response = self.snapshot();
                 response.request = Some("template_fit".into());
+                return Ok(response);
+            }
+            TemplateActionOutcome::RectangleCorners(tool) => {
+                let mut response = self.snapshot();
+                response.request = Some(tool.request_name().into());
                 return Ok(response);
             }
             TemplateActionOutcome::RepeatShape => {

@@ -34,17 +34,34 @@ export interface DevicePartState {
     terminals: PartRequirement[];
   };
   assignment: {
+    selection_only?: boolean;
     part: string;
     terminals: [string, string | null][];
     allow_unverified: boolean;
   } | null;
 }
-export interface PartEdit {
+export interface LegacyPartEdit {
   device: string;
   source: ManufacturerPart | null;
   state: DevicePartState;
 }
+export interface ReferencePartEdit {
+  kind: 'reference_mapping';
+  device: string;
+  symbol: string;
+  part: string;
+  mode: 'automatic' | 'custom' | 'selection';
+  links: { pin: string; connection: string }[];
+}
+export type PartEdit = LegacyPartEdit | ReferencePartEdit;
 export interface PartDevice {
+  mapping?: import('./manufacturer-library-types').SymbolPartMap | null;
+  symbol?: {
+    body: import('./types').SymbolBody;
+    terminals: [string, string][];
+    selection_only?: boolean;
+    connector?: string | null;
+  } | null;
   id: string;
   label: string;
   terminals: [string, string][];
@@ -53,6 +70,10 @@ export interface PartDevice {
   status: string;
 }
 export interface PartReview {
+  catalogue_series?: Record<string, string>;
+  catalogue_numbers?: Record<string, string>;
+  mappings?: import('./manufacturer-library-types').SymbolPartMap[];
+  connections: Record<string, { id: string; reference: string }[]>;
   review: string;
   token: string | null;
   new_part: string;
@@ -60,6 +81,13 @@ export interface PartReview {
   selected_device: string | null;
   devices: PartDevice[];
   parts: ManufacturerPart[];
+  catalogue_parts: string[];
+  catalogue_records: Record<
+    string,
+    import('./manufacturer-library-types').ManufacturerCatalogueRecord
+  >;
+  catalogue_pictures?: Record<string, { data: string; mime: string }>;
+  catalogue_warning: string | null;
   draft: PartEdit | null;
   findings: {
     code: string;

@@ -26,6 +26,14 @@ impl Project {
             .ids()
             .devices
             .values()
+            .any(|id| self.part_reference_mapping(*id).is_some())
+        {
+            return Err(mismatch());
+        }
+        if binding
+            .ids()
+            .devices
+            .values()
             .any(|id| self.device_part_state(*id) != plan.parts.device_states.get(id))
             || binding
                 .ids()

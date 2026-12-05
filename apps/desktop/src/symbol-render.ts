@@ -1,3 +1,4 @@
+import { linePattern } from './shared/drawing/line-pattern';
 import { pinMarker, pinLabelOffset } from './symbol-pin-render';
 import type { SymbolPin } from './bridge/types';
 /** Saved body strokes and live designation share the common text appearance contract. */
@@ -10,12 +11,27 @@ const make = (tag: string, attrs: Record<string, string | number>) => {
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
 };
-export function renderSymbol(group: SVGGElement, row: SceneRow) {
+export function renderSymbol(group: SVGGElement, row: SceneRow, caption = true) {
   const [x, y] = row.points[0];
+  if (row.symbol!.cable_attachment)
+    group.append(
+      make('circle', {
+        cx: x,
+        cy: y,
+        r: 0.8,
+        fill: 'white',
+        stroke: row.colour,
+        'stroke-width': row.width,
+        class: 'cable-attachment',
+      }),
+    );
   const strokes = row.symbol!.strokes;
   if (row.symbol!.artwork)
-    renderSymbolArtwork(group, row.symbol!.artwork, x, y, row.colour, row.width);
+    renderSymbolArtwork(group, row.symbol!.artwork, x, y, row.colour, row.width, row.line_pattern);
   for (const points of row.symbol!.artwork ? (row.symbol!.leads ?? []) : strokes) {
+    const pattern = linePattern(row.symbol!.artwork ? 'solid' : row.line_pattern, row.width);
+    if (row.symbol!.artwork || !row.line_pattern || row.line_pattern === 'solid')
+      pattern['stroke-linecap'] = 'square';
     group.append(
       make('polyline', {
         points: points.map(([px, py]) => `${x + px},${y + py}`).join(' '),
@@ -23,7 +39,7 @@ export function renderSymbol(group: SVGGElement, row: SceneRow) {
         stroke: row.colour,
         'stroke-width': row.width,
         'stroke-linejoin': 'round',
-        'stroke-linecap': 'square',
+        ...pattern,
         class: 'symbol-stroke',
       }),
     );
@@ -54,6 +70,7 @@ export function renderSymbol(group: SVGGElement, row: SceneRow) {
       class: 'ink symbol-bounds',
     }),
   );
+  if (!caption) return;
   const appearance = textAppearance(
     row.text_format,
     row.font,
@@ -92,6 +109,8 @@ export function renderSymbolPins(
   selected?: string | string[],
   editableLabels = false,
 ) {
+  // Draw identifiers above every contact so a neighbouring marker cannot intercept a label drag.
+  const labels = document.createDocumentFragment();
   for (const pin of pins) {
     const [x, y] = pin.position;
     const length = Number(pin.lead_length ?? 0) / 1000;
@@ -145,9 +164,10 @@ export function renderSymbolPins(
     if (editableLabels) {
       label.dataset.pinLabel = pin.id;
       label.style.cursor = 'move';
-      label.setAttribute('aria-label', `Move identifier ${pin.label}`);
     }
     renderText(label, pin.label, x + labelX, y + labelY, 2);
-    group.append(label);
+    if (editableLabels) label.setAttribute('aria-label', `Move identifier ${pin.label}`);
+    labels.append(label);
   }
+  group.append(labels);
 }

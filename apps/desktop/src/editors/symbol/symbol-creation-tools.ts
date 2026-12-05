@@ -146,7 +146,6 @@ export class SymbolCreationTools {
     );
   }
   key(event: KeyboardEvent) {
-    if (this.gesture instanceof SymbolShapeTool) return this.gesture.key(event);
     if (!this.path) return false;
     const command = pathCommand(event);
     if (!command) return false;

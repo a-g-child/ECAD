@@ -24,6 +24,16 @@ const command = (
   shortcutLabel = false,
 ): RibbonCommand => ({ caption, label, icon, action, shortcutLabel });
 
+const cornerTools: RibbonCommand = {
+  caption: 'Corners',
+  label: 'Rectangle corner tools',
+  icon: 'fillet',
+  menu: [
+    command('Fillet', 'Fillet rectangle corners', 'fillet', 'drawing.rectangle.fillet'),
+    command('Chamfer', 'Chamfer rectangle corners', 'chamfer', 'drawing.rectangle.chamfer'),
+  ],
+};
+
 function editorGroups(template: boolean): RibbonGroup[] {
   return [
     {
@@ -82,6 +92,23 @@ function editorGroups(template: boolean): RibbonGroup[] {
           'rectangle',
           template ? 'template.draw.rectangle' : 'drawing.rectangle.create',
         ),
+        cornerTools,
+        ...(!template
+          ? [
+              {
+                caption: 'Modify',
+                label: 'Modify lines',
+                icon: 'chamfer' as const,
+                menu: [
+                  command('Trim', 'Trim lines', 'line', 'drawing.line.trim'),
+                  command('Extend', 'Extend lines', 'line', 'drawing.line.extend'),
+                  command('Fillet', 'Fillet lines', 'fillet', 'drawing.line.fillet'),
+                  command('Chamfer', 'Chamfer lines', 'chamfer', 'drawing.line.chamfer'),
+                  command('Offset', 'Offset lines', 'move', 'drawing.line.offset'),
+                ],
+              },
+            ]
+          : []),
         ...(template
           ? [
               command('Polygon', 'Draw template polygon', 'polygon', 'template.draw.polygon'),
@@ -111,7 +138,10 @@ function editorGroups(template: boolean): RibbonGroup[] {
           }
         : {}),
       commands: template
-        ? [command('Move', 'Move template artwork', 'move', 'template.artwork.move')]
+        ? [
+            command('Move', 'Move template artwork', 'move', 'template.artwork.move'),
+            command('Delete', 'Delete selection', 'delete', 'drawing.selection.delete'),
+          ]
         : [
             command('Move', 'Move selection', 'move', 'drawing.selection.move', true),
             command('Rotate', 'Rotate selection', 'rotate', 'drawing.selection.rotate', true),
@@ -144,7 +174,8 @@ function editorGroups(template: boolean): RibbonGroup[] {
               'drawing.symbol.place',
             ),
             command('Wire', 'Draw wire', 'wire', 'drawing.conductor.create'),
-            command('Delete', 'Delete drawing selection', 'delete', 'drawing.selection.delete'),
+            command('Cable', 'Draw cable', 'cable', 'drawing.cable.create'),
+            command('Delete', 'Delete selection', 'delete', 'drawing.selection.delete'),
           ],
     },
     {
@@ -189,6 +220,19 @@ export const ribbonDefinitions: {
     ],
   },
   {
+    id: 'projects',
+    label: 'Projects',
+    groups: [
+      {
+        title: 'Projects',
+        commands: [
+          command('Explore', 'Project explorer', 'folder', 'workspace.projects'),
+          command('New', 'New project', 'document', 'document.new'),
+        ],
+      },
+    ],
+  },
+  {
     id: 'library',
     label: 'Library',
     groups: [
@@ -201,6 +245,12 @@ export const ribbonDefinitions: {
         commands: [
           command('Symbols', 'Symbol library', 'symbols', 'library.symbols.open'),
           command('Cables', 'Cable library', 'cable', 'library.cables.open'),
+          command(
+            'Manufacturer parts',
+            'Manufacturer parts library',
+            'devicePart',
+            'library.manufacturer_parts.open',
+          ),
         ],
       },
     ],
@@ -256,6 +306,7 @@ export const ribbonDefinitions: {
         commands: [
           command('Line', 'Draw symbol line', 'line', 'symbol.draw.line'),
           command('Rectangle', 'Draw symbol rectangle', 'rectangle', 'symbol.draw.rectangle'),
+          cornerTools,
           command(
             'Duplicate',
             'Duplicate symbol selection',

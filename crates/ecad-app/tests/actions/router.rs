@@ -318,6 +318,7 @@ fn sequence_cannot_finish_on_another_sheet_even_when_the_source_view_is_shared()
             .insert_sheet(
                 DrawingSheet {
                     entries: Default::default(),
+                    folder: String::new(),
                     inherited_variant: None,
                     kind: ecad_domain::SheetKind::Schematic,
                     template: None,

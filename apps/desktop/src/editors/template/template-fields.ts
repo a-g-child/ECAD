@@ -68,15 +68,6 @@ export class TemplateFields {
         this.changed();
       });
       add('Required field', required);
-      group.append(
-        element(
-          'p',
-          'settings-note',
-          field.id
-            ? `Stable identity: ${field.id}`
-            : 'Identity is allocated when these properties are applied.',
-        ),
-      );
       const remove = element('button', 'plain', `Remove field ${index + 1}`);
       remove.type = 'button';
       remove.addEventListener('click', () => {
@@ -87,19 +78,43 @@ export class TemplateFields {
       group.append(remove);
       this.root.append(group);
     });
-    const add = element('button', 'plain', 'Add sheet field');
-    add.type = 'button';
-    add.addEventListener('click', () => {
-      this.fields.push({
-        id: null,
-        label: 'New field',
-        kind: 'text',
-        default: null,
-        required: false,
+    const addField = (name: string, fieldLabel: string) => {
+      const button = element('button', 'plain', name);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        this.fields.push({
+          id: null,
+          label: fieldLabel,
+          kind: 'text',
+          default: null,
+          required: false,
+        });
+        this.render();
+        this.changed();
       });
-      this.render();
-      this.changed();
-    });
-    this.root.append(add);
+      return button;
+    };
+    const presets = element('details');
+    presets.append(element('summary', '', 'Common drawing fields'));
+    for (const title of [
+      'Drawing date',
+      'Drawn by',
+      'Checked by',
+      'Check date',
+      'Approved by',
+      'Approval date',
+      'Drawing status',
+      'Scale',
+    ])
+      presets.append(addField(title, title));
+    this.root.append(
+      addField('Add custom text field', 'New field'),
+      presets,
+      element(
+        'p',
+        'settings-note',
+        'Apply the field, then choose it under Insert variable → Sheet entries. Enter its value in Sheets and paper on each drawing.',
+      ),
+    );
   }
 }

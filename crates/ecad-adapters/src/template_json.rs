@@ -147,7 +147,21 @@ impl From<&SavedTemplateVariant> for VariantData {
                 .then(|| value.layout().fields().iter().map(Into::into).collect()),
             assets: (!assets.is_empty()).then_some(assets.clone()),
             text_defaults: styled.then(|| value.layout().text_defaults().into()),
-            schema_version: if !value.layout().fields().is_empty() {
+            schema_version: if value
+                .layout()
+                .graphics()
+                .iter()
+                .any(|g| g.corner_radii != [0; 4])
+            {
+                11
+            } else if value
+                .layout()
+                .graphics()
+                .iter()
+                .any(|g| g.line_pattern != LinePattern::Solid)
+            {
+                10
+            } else if !value.layout().fields().is_empty() {
                 9
             } else if value
                 .layout()
@@ -233,7 +247,12 @@ impl From<&SavedTemplateVariant> for VariantData {
 /// Reading a body has no publication, project migration or filesystem side effects.
 pub fn decode_template_variant(text: &str) -> Result<SavedTemplateVariant, TemplateFileError> {
     let version: crate::schema::VersionEnvelope = serde_json::from_str(text)?;
-    if ![1, 2, 3, 4, 5, 6, 7, 8, 9].contains(&version.schema_version) {
+    if ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].contains(&version.schema_version) {
+        return Err(TemplateFileError::Version(version.schema_version));
+    }
+    if version.schema_version < 10
+        && crate::line_pattern_data::contains(&serde_json::from_str(text)?)
+    {
         return Err(TemplateFileError::Version(version.schema_version));
     }
     let data: VariantData = serde_json::from_str(text)?;
@@ -242,7 +261,23 @@ pub fn decode_template_variant(text: &str) -> Result<SavedTemplateVariant, Templ
 impl TryFrom<VariantData> for SavedTemplateVariant {
     type Error = TemplateFileError;
     fn try_from(data: VariantData) -> Result<Self, Self::Error> {
-        if ![1, 2, 3, 4, 5, 6, 7, 8, 9].contains(&data.schema_version) {
+        if ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].contains(&data.schema_version) {
+            return Err(TemplateFileError::Version(data.schema_version));
+        }
+        if data.schema_version < 11
+            && data
+                .graphics
+                .as_ref()
+                .is_some_and(|gs| gs.iter().any(|g| g.has_rounding()))
+        {
+            return Err(TemplateFileError::Version(data.schema_version));
+        }
+        if data.schema_version < 10
+            && data
+                .graphics
+                .as_ref()
+                .is_some_and(|gs| gs.iter().any(|g| g.has_pattern()))
+        {
             return Err(TemplateFileError::Version(data.schema_version));
         }
         if (data.schema_version < 9 && data.fields.is_some())

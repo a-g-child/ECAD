@@ -19,7 +19,10 @@ export function formatTemplateText(runs: readonly TemplateRun[]): string {
   return text;
 }
 /** Unknown complete tokens stay typed fields for core validation, never silently become literals. */
-export function parseTemplateText(text: string): TemplateRun[] {
+export function parseTemplateText(
+  text: string,
+  fieldAt?: (key: string, start: number, end: number) => void,
+): TemplateRun[] {
   const runs: TemplateRun[] = [];
   let literal = '';
   const flush = () => {
@@ -36,7 +39,9 @@ export function parseTemplateText(text: string): TemplateRun[] {
     } else if (text.startsWith('{{', i) && text.indexOf('}}', i + 2) >= 0) {
       const end = text.indexOf('}}', i + 2);
       flush();
-      runs.push({ kind: 'field', value: text.slice(i + 2, end) });
+      const key = text.slice(i + 2, end);
+      runs.push({ kind: 'field', value: key });
+      fieldAt?.(key, i, end + 2);
       i = end + 2;
     } else {
       literal += text[i];

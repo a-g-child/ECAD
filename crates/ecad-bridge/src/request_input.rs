@@ -122,6 +122,19 @@ impl DesktopBridge {
             }
             self.last_input = id;
         }
+        if let Request::ManufacturerLibrary {
+            request:
+                crate::ManufacturerLibraryRequest::MappingPending { input, .. }
+                | crate::ManufacturerLibraryRequest::Mutate { input, .. }
+                | crate::ManufacturerLibraryRequest::Pending { input, .. },
+        } = request
+        {
+            let id = input_id(input)?.get();
+            if id <= self.last_input {
+                return Err(BridgeError::new("replayed", "Input was already handled"));
+            }
+            self.last_input = id;
+        }
         if let Request::CableLibrary {
             request:
                 crate::CableLibraryRequest::Mutate { input, .. }
@@ -190,20 +203,27 @@ impl DesktopBridge {
         | Request::SymbolPending { input, .. }
         | Request::InspectorPending { input, .. }
         | Request::EditProperties { input, .. }
+        | Request::ConnectorEdit { input, .. }
         | Request::PlaceSymbol { input, .. }
         | Request::EditPicture { input, .. }
         | Request::LocateRepresentation { input, .. }
         | Request::Action { input, .. }
         | Request::Key { input, .. }
+        | Request::CommitLineModification { input, .. }
         | Request::CommitMove { input, .. }
         | Request::CommitTransform { input, .. }
         | Request::CommitAnnotation { input, .. }
         | Request::CommitSymbol { input, .. }
         | Request::CommitSheet { input, .. }
+        | Request::CreatePageFolder { input, .. }
         | Request::ChangeSheet { input, .. }
+        | Request::SaveUserDefaults { input, .. }
         | Request::SaveProfile { input, .. }
         | Request::CommitProfileImport { input, .. }
         | Request::UpdateMetadata { input, .. }
+        | Request::PlaceNamedLabel { input, .. }
+        | Request::EditGlobalLabel { input, .. }
+        | Request::EditNamedNet { input, .. }
         | Request::UpdateDefaults { input, .. }
         | Request::CommitPath { input, .. } = request
         {

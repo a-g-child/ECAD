@@ -35,7 +35,10 @@ export class ConnectorHighlight {
     marker.classList.toggle('connection-blocked', connector.available === false);
     marker.setAttribute('role', 'img');
     let caption = connector.label;
-    if (connector.available !== false && marker.dataset.connectionKind === 'terminal')
+    if (
+      connector.available !== false &&
+      ['terminal', 'global_label'].includes(marker.dataset.connectionKind)
+    )
       caption = (started ? 'Connect to ' : 'Start at ') + caption;
     marker.setAttribute('aria-label', caption);
     this.svg.append(marker);

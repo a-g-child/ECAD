@@ -9,7 +9,7 @@ export function registerDefinitionTrees({ page, until, root }) {
   const glyph = (row) => row.locator('svg.tree-icon').getAttribute('data-icon');
   const pressed = (row) => row.getAttribute('aria-pressed');
   const comfortable = async (p) => {
-    await menuCommand(p, 'View', 'workspace.appearance');
+    await menuCommand(p, 'File', 'workspace.appearance');
     const d = p.getByRole('dialog', { name: 'Preferences', exact: true });
     await d.getByRole('radio', { name: 'Dark', exact: true }).check();
     await d.getByRole('radio', { name: 'Comfortable', exact: true }).check();

@@ -39,6 +39,8 @@ pub struct Device {
     kind: crate::DeviceKind,
     terminals: BTreeMap<TerminalId, Terminal>,
     subsystem: Option<SubsystemId>,
+    pub(crate) connectors: BTreeMap<crate::ConnectorId, crate::Connector>,
+    pub(crate) connector_contacts: BTreeMap<TerminalId, crate::ConnectorId>,
     pub(crate) internal_links: BTreeMap<crate::InternalLinkId, crate::InternalLink>,
 }
 
@@ -72,6 +74,8 @@ impl Device {
             terminals: by_id,
             subsystem: None,
             internal_links: BTreeMap::new(),
+            connectors: BTreeMap::new(),
+            connector_contacts: BTreeMap::new(),
         })
     }
 

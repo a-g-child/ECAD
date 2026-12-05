@@ -208,3 +208,97 @@ fn new_project_cannot_bypass_pending_inspector_or_live_tools_even_with_discard()
     create(&mut b, ctx, false).unwrap();
     assert_ne!(snapshot(&b)["project_handle"], before["project_handle"]);
 }
+
+#[test]
+fn close_save_requires_a_destination_and_preserves_conflicted_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("new.json");
+    let mut b = DesktopBridge::demo().unwrap();
+    let ctx = context(&b);
+    create(&mut b, ctx, false).unwrap();
+    assert!(b.save_for_close(None).is_err());
+    assert!(b.is_dirty());
+    b.save_for_close(Some(&path)).unwrap();
+    assert!(!b.is_dirty());
+    let ctx = context(&b);
+    let input = snapshot(&b)["next_input"].clone();
+    call(&mut b, json!({"type":"update_metadata","context":ctx,"values":{"project.title":"Retained edit"},"input":input})).unwrap();
+    let edited = snapshot(&b);
+    std::fs::write(&path, "external replacement").unwrap();
+    assert!(b.save_for_close(None).is_err());
+    assert!(b.is_dirty());
+    assert_eq!(snapshot(&b)["revision"], edited["revision"]);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "external replacement"
+    );
+}
+
+#[test]
+fn user_defaults_survive_restart_and_seed_independent_new_projects() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("configuration/object-defaults.json");
+    let mut bridge = DesktopBridge::demo().unwrap();
+    bridge.configure_user_defaults(&path);
+    let expected =
+        call(&mut bridge, json!({"type":"load_user_defaults"})).unwrap()["defaults"].clone();
+    let old = action(&mut bridge, "drawing.styles.edit").unwrap()["defaults"].clone();
+    let mut next = expected.clone();
+    next["route_creation"]["stroke_width"] = json!("875");
+    next["text_creation"]["font"] = json!("monospace");
+    let input = snapshot(&bridge)["next_input"].clone();
+    let rev = context(&bridge)["revision"].clone();
+    call(
+        &mut bridge,
+        json!({"type":"save_user_defaults","defaults":next,"expected":expected,"input":input}),
+    )
+    .unwrap();
+    assert_eq!(context(&bridge)["revision"], rev);
+    assert_eq!(
+        action(&mut bridge, "drawing.styles.edit").unwrap()["defaults"],
+        old
+    );
+
+    let mut reopened = DesktopBridge::demo().unwrap();
+    reopened.configure_user_defaults(&path);
+    for _ in 0..2 {
+        let ctx = context(&reopened);
+        create(&mut reopened, ctx, true).unwrap();
+        assert_eq!(
+            action(&mut reopened, "drawing.styles.edit").unwrap()["defaults"],
+            next
+        );
+    }
+    let saved = dir.path().join("independent.json");
+    reopened.save_as(&saved).unwrap();
+    let input = snapshot(&reopened)["next_input"].clone();
+    call(
+        &mut reopened,
+        json!({"type":"save_user_defaults","defaults":expected,"expected":next,"input":input}),
+    )
+    .unwrap();
+    assert_eq!(
+        action(&mut reopened, "drawing.styles.edit").unwrap()["defaults"],
+        next
+    );
+    let mut independent = DesktopBridge::from_path(&saved).unwrap();
+    independent.configure_user_defaults(&path);
+    assert_eq!(
+        action(&mut independent, "drawing.styles.edit").unwrap()["defaults"],
+        next
+    );
+}
+
+#[test]
+fn unreadable_future_defaults_preserve_the_active_project_and_stored_preferences() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("object-defaults.json");
+    let future = br#"{"version":2,"drawing":{}}"#;
+    std::fs::write(&path, future).unwrap();
+    let mut b = DesktopBridge::demo().unwrap();
+    b.configure_user_defaults(&path);
+    let before = context(&b);
+    assert!(create(&mut b, before.clone(), true).is_err());
+    assert_eq!(context(&b), before);
+    assert_eq!(std::fs::read(path).unwrap(), future);
+}

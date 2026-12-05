@@ -4,7 +4,7 @@ use crate::{
     FileVersion, JsonFile, SymbolLibraryFileError, decode_symbol_library, encode_symbol_library,
 };
 use ecad_app::{SymbolLibrarySnapshot, VersionedSymbolLibraryStore};
-use ecad_domain::SymbolLibrary;
+use ecad_domain::{SymbolDefinitionId, SymbolLibrary};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -67,6 +67,24 @@ impl VersionedSymbolLibraryStore for SymbolLibraryFile {
         catalog: &SymbolLibrary,
         expected: Option<&FileVersion>,
     ) -> Result<FileVersion, Self::Error> {
+        self.write_catalog(catalog, expected, None)
+    }
+    fn save_deletion(
+        &self,
+        catalog: &SymbolLibrary,
+        expected: Option<&FileVersion>,
+        id: SymbolDefinitionId,
+    ) -> Result<FileVersion, Self::Error> {
+        self.write_catalog(catalog, expected, Some(id))
+    }
+}
+impl SymbolLibraryFile {
+    fn write_catalog(
+        &self,
+        catalog: &SymbolLibrary,
+        expected: Option<&FileVersion>,
+        deletion: Option<SymbolDefinitionId>,
+    ) -> Result<FileVersion, SymbolLibraryFileError> {
         if self.create_parent
             && let Some(parent) = self.path.parent().filter(|p| !p.as_os_str().is_empty())
         {
@@ -96,6 +114,11 @@ impl VersionedSymbolLibraryStore for SymbolLibraryFile {
         if let Some(bytes) = &bytes {
             let old = decode_bytes(bytes)?;
             for previous in old.revisions() {
+                if deletion == Some(previous.reference().definition)
+                    && catalog.metadata(previous.reference().definition).is_none()
+                {
+                    continue;
+                }
                 if catalog.revision(previous.reference()) != Some(previous)
                     || catalog.revision_number(previous.reference())
                         != old.revision_number(previous.reference())

@@ -184,7 +184,7 @@ export function registerObjectPicking({ page, button, until, project, replacePro
       await p.locator('.canvas').focus();
       await p.keyboard.press('Shift+F10');
       await group.waitFor();
-      const remove = group.getByRole('button', { name: 'Delete drawing objects', exact: true });
+      const remove = group.getByRole('button', { name: 'Remove from drawing', exact: true });
       await until(async () => await remove.isEnabled());
       await remove.click();
       await until(async () => (await objects.count()) === 0);

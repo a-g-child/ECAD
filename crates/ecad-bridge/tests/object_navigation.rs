@@ -42,6 +42,7 @@ fn fixture(duplicate: bool) -> (tempfile::TempDir, DesktopBridge) {
                 paper: SheetPaper::default(),
                 template: None,
                 entries: Default::default(),
+                folder: String::new(),
                 inherited_variant: None,
                 placement: Some(SheetViewPlacement {
                     view: ViewId::new(1).unwrap(),

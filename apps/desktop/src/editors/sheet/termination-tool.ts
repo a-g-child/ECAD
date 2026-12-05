@@ -1,3 +1,4 @@
+import { AutomaticPreview } from '../../shared/tools/automatic-preview';
 /** Explicit all-view electrical review. The core retains the complete validated proposal. */
 import type { Reply, TerminationRow } from '../../bridge/types';
 import { element } from '../../shared/controls/ui';
@@ -12,7 +13,14 @@ export class TerminationTool {
   private routes = element('div', 'settings-form');
   private error = element('p', 'settings-error');
   private summary = element('p', 'settings-note');
-  private previewButton = element('button', 'plain', 'Preview endpoint change');
+  private automatic = new AutomaticPreview(
+    (current) => this.preview(current),
+    (error) => {
+      this.token = null;
+      this.error.textContent = errorText(error);
+    },
+    () => this.controls(),
+  );
   private applyButton = element('button', 'plain', 'Apply endpoint change');
   private cancelButton = element('button', 'plain', 'Cancel');
   private row: TerminationRow | null = null;
@@ -39,7 +47,6 @@ export class TerminationTool {
     }
     this.end.addEventListener('change', () => this.populate());
     this.terminal.addEventListener('change', () => this.routeFields(false));
-    this.previewButton.addEventListener('click', () => void this.work(() => this.preview()));
     this.applyButton.addEventListener('click', () => void this.work(() => this.commit()));
     this.cancelButton.addEventListener('click', () => void this.work(() => this.cancel()));
     this.dialog.addEventListener('cancel', (e) => {
@@ -47,7 +54,7 @@ export class TerminationTool {
       if (!this.pending) void this.work(() => this.cancel());
     });
     const actions = element('div', 'settings-actions');
-    actions.append(this.previewButton, this.applyButton, this.cancelButton);
+    actions.append(this.applyButton, this.cancelButton);
     this.error.setAttribute('role', 'alert');
     this.dialog.append(
       element('h2', '', 'Review wire endpoints'),
@@ -94,7 +101,12 @@ export class TerminationTool {
   }
   private invalidate() {
     this.token = null;
-    this.summary.textContent = 'Preview the complete endpoint and route changes before applying.';
+    this.summary.textContent = '';
+    this.automatic.refresh();
+    for (const m of this.mappings) {
+      const route = this.row?.routes.find((r) => r.id === m.route);
+      if (route) paintAdoptionScene(m.scene, [{ ...route.before, colour: 'var(--muted)' }]);
+    }
     this.error.textContent = '';
     this.controls();
   }
@@ -157,15 +169,17 @@ export class TerminationTool {
     this.controls();
   }
   private controls() {
+    this.dialog.setAttribute('aria-busy', String(this.automatic.busy));
     for (const input of [this.end, this.terminal, ...this.mappings.map((m) => m.input)])
       input.disabled = this.pending;
-    this.previewButton.disabled = this.pending;
     this.applyButton.disabled = this.pending || !this.token;
     this.cancelButton.disabled = this.pending;
   }
-  private async preview() {
+  private async preview(current: () => boolean) {
     if (!this.row) return;
     this.token = null;
+    if (this.mappings.some((mapping) => !mapping.input.value))
+      throw new Error('Choose a disposition for each route to review the endpoint change.');
     const reply = await send({
       type: 'termination',
       request: {
@@ -180,6 +194,7 @@ export class TerminationTool {
         })),
       },
     });
+    if (!current()) return;
     if (!reply.termination?.token) throw new Error('Missing complete endpoint preview');
     this.token = reply.termination.token;
     let removed = 0;
@@ -204,6 +219,8 @@ export class TerminationTool {
     this.owner.status('Wire endpoint updated');
   }
   private async cancel() {
+    this.automatic.reset();
+    await this.automatic.drain();
     if (!this.row) return;
     await send({
       type: 'termination',
@@ -237,6 +254,7 @@ export class TerminationTool {
     return true;
   }
   clear() {
+    this.automatic.reset();
     this.row = null;
     this.token = null;
     this.dialog.close();

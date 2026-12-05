@@ -15,12 +15,17 @@ mod adoption;
 mod cable_parts;
 #[path = "project_cables.rs"]
 mod cables;
+#[path = "project_connectors.rs"]
+mod connectors;
+pub use connectors::SymbolCableLink;
 #[path = "project_conductor_physical.rs"]
 mod conductor_physical;
 #[path = "project_connection_labels.rs"]
 mod connection_labels;
 #[path = "project_drawing.rs"]
 mod drawing;
+#[path = "global_label.rs"]
+pub(crate) mod global_label;
 #[path = "project_hierarchy.rs"]
 mod hierarchy;
 #[path = "project_hierarchy_drawing.rs"]
@@ -37,6 +42,10 @@ mod interfaces;
 mod internal_links;
 #[path = "project_labels.rs"]
 mod labels;
+#[path = "project_object_labels.rs"]
+mod object_labels;
+#[path = "project_part_mapping.rs"]
+mod part_mapping;
 #[path = "project_parts.rs"]
 mod parts;
 #[path = "project_properties.rs"]
@@ -60,10 +69,13 @@ pub use wire_numbers::validate_wire_number_text;
 /// A validated project with electrical identity and separate view-local drawing representations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
+    pub(crate) global_labels: BTreeMap<crate::LabelId, crate::GlobalLabel>,
+    named_nets: BTreeMap<crate::NetId, String>,
     cable_parts: BTreeMap<crate::ManufacturerPartRef, Arc<crate::CablePart>>,
     cable_part_states: BTreeMap<CableId, crate::CablePartState>,
     manufacturer_parts: BTreeMap<crate::ManufacturerPartRef, Arc<crate::ManufacturerPart>>,
     device_part_states: BTreeMap<DeviceId, crate::DevicePartState>,
+    part_reference_mappings: BTreeMap<DeviceId, crate::OccurrencePartMapping>,
     id: ProjectId,
     symbol_revisions: BTreeMap<crate::SymbolRef, Arc<crate::SymbolRevision>>,
     symbols: BTreeMap<crate::SymbolRepresentationId, crate::SymbolRepresentation>,
@@ -83,6 +95,8 @@ pub struct Project {
     ports: BTreeMap<InterfacePortId, InterfacePort>,
     exports: BTreeMap<(SubsystemId, TerminalId), BTreeSet<InterfacePortId>>,
     cables: BTreeMap<CableId, Cable>,
+    connector_cables: BTreeMap<crate::ConnectorRef, (CableId, End)>,
+    symbol_cables: BTreeMap<(crate::ViewId, CableId), crate::SymbolCableLink>,
     conductor_cables: BTreeMap<ConductorId, CableId>,
     wire_numbers: BTreeMap<ConductorId, String>,
     terminal_bridges: BTreeMap<crate::TerminalBridgeId, crate::TerminalBridge>,
@@ -97,10 +111,13 @@ impl Project {
     /// Production callers should supply a generated ID; fixtures may use fixed IDs.
     pub fn new(id: ProjectId) -> Self {
         Self {
+            global_labels: BTreeMap::new(),
+            named_nets: BTreeMap::new(),
             cable_parts: BTreeMap::new(),
             cable_part_states: BTreeMap::new(),
             manufacturer_parts: BTreeMap::new(),
             device_part_states: BTreeMap::new(),
+            part_reference_mappings: BTreeMap::new(),
             id,
             symbol_revisions: BTreeMap::new(),
             symbols: BTreeMap::new(),
@@ -119,6 +136,8 @@ impl Project {
             ports: BTreeMap::new(),
             exports: BTreeMap::new(),
             cables: BTreeMap::new(),
+            connector_cables: BTreeMap::new(),
+            symbol_cables: BTreeMap::new(),
             conductor_cables: BTreeMap::new(),
             wire_numbers: BTreeMap::new(),
             terminal_bridges: BTreeMap::new(),
@@ -127,6 +146,41 @@ impl Project {
             local_origins: BTreeMap::new(),
             instance_owners: BTreeMap::new(),
         }
+    }
+
+    /// Named logical nets in stable identity order.
+    pub fn named_nets(&self) -> &BTreeMap<crate::NetId, String> {
+        &self.named_nets
+    }
+
+    /// Insert or rename a net, or remove its name and identity. Return its previous state.
+    /// # Errors
+    /// Rejects empty and duplicate names before modifying the project.
+    pub fn set_named_net(
+        &mut self,
+        id: crate::NetId,
+        name: Option<&str>,
+    ) -> Result<Option<String>, ModelError> {
+        let Some(name) = name else {
+            if self.global_labels.values().any(|l| l.net == id) {
+                return Err(ModelError::NetAttachment(
+                    "Remove this net’s placed labels first",
+                ));
+            }
+            return Ok(self.named_nets.remove(&id));
+        };
+        let name = name.trim();
+        if name.is_empty() || name.chars().any(char::is_control) {
+            return Err(ModelError::InvalidNetName);
+        }
+        if self
+            .named_nets
+            .iter()
+            .any(|(other, value)| *other != id && value == name)
+        {
+            return Err(ModelError::DuplicateNetName(name.into()));
+        }
+        Ok(self.named_nets.insert(id, name.into()))
     }
 
     /// Return the project lineage identity, preserved by saves and file copies.
@@ -185,6 +239,12 @@ impl Project {
     /// Missing, connected, placed-anchor, or interface/cable-referenced devices are rejected without mutation.
     /// Currently scans conductors; the scale harness should inform a reverse index.
     pub fn remove_device(&mut self, id: DeviceId) -> Result<Device, ModelError> {
+        if self.symbols.values().any(|s| s.overview_device == Some(id)) {
+            return Err(crate::ConnectorError(
+                "Clear overview assignments before removing their detailed connector".into(),
+            )
+            .into());
+        }
         if self.device_part_states.contains_key(&id) {
             return Err(crate::PartError::Invalid("Clear device part requirements and selection explicitly before deleting the device".into()).into());
         }
@@ -325,7 +385,10 @@ impl Project {
     /// # Errors
     /// Returns the first structural/boundary error in deterministic validation order.
     pub fn validate(&self) -> Result<(), ModelError> {
+        self.validate_global_labels()?;
+        self.validate_connectors()?;
         self.validate_parts()?;
+        self.validate_part_mappings()?;
         self.validate_cable_parts()?;
         self.validate_hierarchy()?;
         self.validate_hierarchy_drawings()?;
@@ -356,6 +419,7 @@ impl Project {
         self.validate_drawing_documents()?;
         self.check_drawing_references(&self.drawing)?;
         self.validate_symbols()?;
+        self.validate_object_label_offsets()?;
         Ok(())
     }
 
@@ -371,6 +435,9 @@ impl Project {
     fn check_conductor(&self, conductor: &Conductor) -> Result<(), ModelError> {
         for end in [End::A, End::B] {
             self.check_terminal(conductor.endpoint(end))?;
+            if let Some(t) = conductor.endpoint(end) {
+                self.check_connector_terminal(t)?;
+            }
         }
         self.check_boundaries(conductor.endpoint(End::A), conductor.endpoint(End::B))?;
         self.check_instance_wire(conductor)?;

@@ -1,3 +1,4 @@
+import { LineModifyTool } from './line-modify-tool';
 import { RouteCutTool } from './route-cut-tool';
 import type { PlacementContinuation } from '../../shared/tools/placement-continuation';
 import { SubsystemAdoptionTool } from './subsystem-adoption-tool';
@@ -36,6 +37,7 @@ export class SheetTools {
   readonly path: PathTool;
   readonly primitive: PrimitiveTool;
   readonly wire: WireTool;
+  readonly modify: LineModifyTool;
   readonly routeCut: RouteCutTool;
   readonly routeSegment: RouteSegmentTool;
   readonly revision: SymbolRevisionTool;
@@ -122,6 +124,7 @@ export class SheetTools {
       owner.continuation,
     );
     this.wire = new WireTool(owner);
+    this.modify = new LineModifyTool(owner);
     this.routeCut = new RouteCutTool({
       ...owner,
       cancel: () => {
@@ -137,6 +140,19 @@ export class SheetTools {
       },
     });
   }
+  get activeRibbonTool() {
+    if (this.modify.active) return this.modify.action;
+    if (this.primitive.active) return this.primitive.actionId;
+    if (this.path.active) return 'drawing.polyline.create';
+    if (this.annotation.active) return this.annotation.actionId;
+    if (this.symbol.active) return this.symbol.actionId;
+    if (this.movement.active) return 'drawing.selection.move';
+    if (this.layout.active) return this.layout.actionId;
+    if (this.wire.active) return this.wire.actionId;
+    if (this.routeSegment.active) return 'drawing.route.edit_segment';
+    if (this.junction.active) return 'project.junctions.create';
+    return this.active ? null : 'select';
+  }
   get active() {
     return (
       this.subsystemAdoption.active ||
@@ -148,6 +164,7 @@ export class SheetTools {
       this.layout.active ||
       this.annotation.active ||
       this.symbol.active ||
+      this.modify.active ||
       this.path.active ||
       this.primitive.active ||
       this.wire.active ||
@@ -171,6 +188,7 @@ export class SheetTools {
     this.layout.clear();
     this.annotation.clear();
     this.symbol.clear();
+    this.modify.clear();
     this.path.clear();
     this.primitive.clear();
     this.wire.clear();
@@ -195,6 +213,7 @@ export class SheetTools {
       this.terminalBridges.key(event) ||
       this.cables.key(event) ||
       this.termination.key(event) ||
+      this.modify.key(event) ||
       this.routeCut.key(event) ||
       this.routeSegment.key(event) ||
       this.wire.key(event) ||

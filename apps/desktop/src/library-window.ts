@@ -21,8 +21,8 @@ const browser = new SymbolLibraryBrowser({
   apply: async (_reply: Reply) => {
     /* The host delivers editor/placement replies to the main window. */
   },
-  close: () => {
-    /* Keep this modeless browser open while the main editor receives focus. */
+  close: async (action) => {
+    if (action === 'library.symbols.place') await invoke('close_library_window');
   },
 });
 root.append(header, browser.root);

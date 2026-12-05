@@ -61,11 +61,19 @@ struct MappingData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RepresentationData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    overview_device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    connector: Option<String>,
     id: String,
     symbol: ReferenceData,
     device: String,
     view: String,
     origin_um: [i64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    caption_offset_um: Option<[i64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mirrored: Option<[bool; 2]>,
     pins: Vec<MappingData>,
     appearance: AppearanceData,
     text_appearance: AppearanceData,
@@ -76,7 +84,30 @@ fn point(p: [i64; 2]) -> DrawingPoint {
 impl From<&Project> for SymbolsData {
     fn from(project: &Project) -> Self {
         Self {
-            schema_version: if project.symbol_revisions().any(has_pin_graphics) {
+            schema_version: if project
+                .symbol_revisions()
+                .any(|s| s.artwork().iter().any(|a| a.corner_radii != [0; 4]))
+            {
+                7
+            } else if project
+                .symbol_revisions()
+                .any(|b| b.connector_contacts().is_some())
+                || project
+                    .symbol_representations()
+                    .any(|r| r.connector.is_some())
+            {
+                6
+            } else if project
+                .symbol_revisions()
+                .any(crate::line_pattern_data::symbol_has_patterns)
+            {
+                5
+            } else if project
+                .symbol_representations()
+                .any(|s| s.mirrored != [false; 2])
+            {
+                4
+            } else if project.symbol_revisions().any(has_pin_graphics) {
                 3
             } else if project.symbol_revisions().any(has_rich_artwork) {
                 2
@@ -87,11 +118,16 @@ impl From<&Project> for SymbolsData {
             representations: project
                 .symbol_representations()
                 .map(|r| RepresentationData {
+                    overview_device: r.overview_device.map(|d| d.to_string()),
+                    connector: r.connector.map(|c| c.to_string()),
                     id: r.id.to_string(),
                     symbol: r.symbol.into(),
                     device: r.device.to_string(),
                     view: r.view.to_string(),
                     origin_um: [r.origin.x, r.origin.y],
+                    caption_offset_um: (r.label_offset != DrawingPoint::default())
+                        .then_some([r.label_offset.x, r.label_offset.y]),
+                    mirrored: (r.mirrored != [false; 2]).then_some(r.mirrored),
                     pins: r
                         .pins
                         .iter()
@@ -116,8 +152,22 @@ impl SymbolsData {
     ) -> Result<(), ProjectFileError> {
         if !matches!(
             (self.schema_version, outer_version),
-            (1, 17) | (2, 18) | (3, 19) | (1..=3, 20..=30)
-        ) || (self.schema_version < 3 && self.revisions.iter().any(RevisionData::has_graphics))
+            (1, 17)
+                | (2, 18)
+                | (3, 19)
+                | (1..=3, 20..=46)
+                | (4, 34..=46)
+                | (5, 35..=46)
+                | (6, 37..=46)
+                | (7, 42..=46)
+        ) || (self.schema_version < 7 && self.revisions.iter().any(RevisionData::has_rounding))
+            || (self.schema_version < 6
+                && (self.revisions.iter().any(RevisionData::has_connector)
+                    || self.representations.iter().any(|r| r.connector.is_some())))
+            || (self.schema_version < 5 && self.revisions.iter().any(RevisionData::has_patterns))
+            || (self.schema_version < 4
+                && self.representations.iter().any(|r| r.mirrored.is_some()))
+            || (self.schema_version < 3 && self.revisions.iter().any(RevisionData::has_graphics))
             || (self.schema_version == 1 && self.revisions.iter().any(RevisionData::is_rich))
             || (self.revisions.is_empty() && self.representations.is_empty())
         {
@@ -152,11 +202,15 @@ impl SymbolsData {
                 }
             }
             values.push(SymbolRepresentation {
+                overview_device: r.overview_device.map(|d| d.parse()).transpose()?,
+                label_offset: r.caption_offset_um.map(point).unwrap_or_default(),
+                connector: r.connector.map(|c| c.parse()).transpose()?,
                 id,
                 symbol: r.symbol.try_into()?,
                 device: r.device.parse()?,
                 view: r.view.parse()?,
                 origin: point(r.origin_um),
+                mirrored: r.mirrored.unwrap_or([false; 2]),
                 pins,
                 appearance: r.appearance.try_into()?,
                 text_appearance: r.text_appearance.try_into()?,
@@ -224,6 +278,15 @@ pub(crate) enum RevisionData {
     Rich(artwork::RichRevisionData),
 }
 impl RevisionData {
+    pub(crate) fn has_connector(&self) -> bool {
+        matches!(self,Self::Rich(b) if b.has_connector())
+    }
+    pub(crate) fn has_rounding(&self) -> bool {
+        matches!(self,Self::Rich(b) if b.has_rounding())
+    }
+    pub(crate) fn has_patterns(&self) -> bool {
+        matches!(self, Self::Rich(b) if b.has_patterns())
+    }
     pub(crate) fn has_graphics(&self) -> bool {
         matches!(self, Self::Rich(b) if b.has_graphics())
     }
@@ -235,9 +298,12 @@ pub(crate) fn has_pin_graphics(b: &SymbolRevision) -> bool {
     b.presentation().values().any(|p| p.has_graphics())
 }
 pub(crate) fn has_rich_artwork(b: &SymbolRevision) -> bool {
-    !b.presentation().is_empty()
+    b.connector_contacts().is_some()
+        || !b.presentation().is_empty()
         || b.artwork().iter().enumerate().any(|(i, a)| {
             a.id != SymbolArtworkId::new(i as u128 + 1).expect("nonzero ordinal")
+                || a.corner_radii != [0; 4]
+                || a.line_pattern.is_some()
                 || !matches!(a.shape, SymbolArtworkShape::Path(_))
         })
 }

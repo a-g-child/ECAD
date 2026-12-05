@@ -50,7 +50,12 @@ impl Project {
             replacements.push(next);
         }
         // The drawing operation preflights the whole affected route union before writing.
+        let cables = self.moved_cable_paths(&replacements, &positions)?;
         self.drawing.move_terminal_anchors(positions)?;
+        for link in cables {
+            self.symbol_cables.insert((link.view, link.cable), link);
+        }
+
         for value in replacements {
             self.symbols.insert(value.id, value);
         }
@@ -64,7 +69,9 @@ impl Project {
         layout: SymbolLayout,
     ) -> Result<SymbolLayout, ModelError> {
         let old = self.symbol_layout(layout.representations.iter().map(|r| r.id))?;
-        if old.representations.len() != layout.representations.len() {
+        if old.cables.len() != layout.cables.len()
+            || old.representations.len() != layout.representations.len()
+        {
             return Err(SymbolError::LayoutMismatch.into());
         }
         let mut seen = BTreeSet::new();
@@ -102,10 +109,21 @@ impl Project {
         {
             return Err(SymbolError::LayoutMismatch.into());
         }
-        self.drawing.restore_route_layout(layout.routes)?;
+        let mut candidate = self.clone();
+        candidate.drawing.restore_route_layout(layout.routes)?;
         for value in layout.representations {
-            self.symbols.insert(value.id, value);
+            candidate.symbols.insert(value.id, value);
         }
+        for (old, link) in old.cables.iter().zip(layout.cables) {
+            let mut expected = old.clone();
+            expected.points = link.points.clone();
+            if expected != link {
+                return Err(SymbolError::LayoutMismatch.into());
+            }
+            candidate.set_symbol_cable_link(link.view, link.cable, Some(link))?;
+        }
+        candidate.validate()?;
+        *self = candidate;
         Ok(old)
     }
 }

@@ -18,6 +18,7 @@ fn attach(project: &mut Project, view: ViewId, id: u128) {
                 paper: SheetPaper::default(),
                 template: None,
                 entries: Default::default(),
+                folder: String::new(),
                 inherited_variant: None,
                 placement: Some(SheetViewPlacement {
                     view,

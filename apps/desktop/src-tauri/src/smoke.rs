@@ -22,7 +22,7 @@ pub fn file_choice() -> Option<Result<Option<std::path::PathBuf>, BridgeError>> 
     Some(match FILE_CHOICE.load(Ordering::SeqCst) {
         0 => Ok(None),
         1 => Err(error("Native chooser failure for smoke")),
-        2 => Ok(Some(path.join("project.json"))),
+        2 => Ok(Some(path.join("project.ecad"))),
         _ => Err(error("Invalid smoke chooser outcome")),
     })
 }
@@ -39,8 +39,27 @@ pub fn page(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<
     if directory().is_none() || payload.event() != tauri::webview::PageLoadEvent::Finished {
         return;
     }
-    let script = if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("cables") {
+    let script = if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("projects") {
+        include_str!("../tests/project-browser-smoke.js")
+    } else if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("mapping") {
+        include_str!("../tests/symbol-part-mapping-smoke.js")
+    } else if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("manufacturers") {
+        include_str!("../tests/manufacturer-window-smoke.js")
+    } else if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("templates") {
+        include_str!("../tests/template-window-smoke.js")
+    } else if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("cables") {
         include_str!("../tests/cable-window-smoke.js")
+    } else if std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() == Ok("placement") {
+        if webview.label() == "main" {
+            include_str!("../tests/placement-picker-smoke.js")
+        } else {
+            include_str!("../tests/library-place-smoke.js")
+        }
+    } else if matches!(
+        std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref(),
+        Ok("close-save" | "close-discard")
+    ) {
+        include_str!("../tests/project-close-smoke.js")
     } else if dialog_mode() && webview.label() == "main" {
         include_str!("../tests/dialog-main-smoke.js")
     } else if webview.label() == "main" {
@@ -78,7 +97,7 @@ pub async fn native_smoke(
             let host = app.state::<Host>();
             let host = host.0.lock().map_err(error)?;
             Ok(
-                json!({"stage":STAGE.load(Ordering::SeqCst),"picker_calls":FILE_CALLS.load(Ordering::SeqCst),"cable_pending":host.cable_pending(),"pending":host.library_pending(),"dirty":host.controller().is_dirty(),"state":host.library_state(),"windows":app.webview_windows().keys().collect::<Vec<_>>(),"library_on_screen":library_on_screen(app)}),
+                json!({"stage":STAGE.load(Ordering::SeqCst),"picker_calls":FILE_CALLS.load(Ordering::SeqCst),"manufacturer_opening":host.manufacturer_window_state().opening,"manufacturer_pending":host.manufacturer_pending(),"mapping_pending":host.mapping_pending(),"cable_pending":host.cable_pending(),"pending":host.library_pending(),"dirty":host.controller().is_dirty(),"state":host.library_state(),"windows":app.webview_windows().keys().collect::<Vec<_>>(),"library_on_screen":library_on_screen(app)}),
             )
         }
         "picker-cancel" | "picker-error" | "picker-open" if dialog_mode() => {
@@ -107,7 +126,37 @@ pub async fn native_smoke(
                 .map_err(error)?;
             Ok(Value::Null)
         }
+        "close-choice" => Ok(json!(std::env::var("ECAD_NATIVE_SMOKE_MODE").ok())),
+        "attempt-close" => {
+            window.close().map_err(error)?;
+            Ok(Value::Null)
+        }
         "attempt-exit" => {
+            #[cfg(target_os = "macos")]
+            {
+                let menus = app
+                    .menu()
+                    .ok_or_else(|| error("Missing macOS menu"))?
+                    .items()
+                    .map_err(error)?;
+                let entries = menus
+                    .first()
+                    .and_then(|menu| menu.as_submenu())
+                    .ok_or_else(|| error("Missing application submenu"))?
+                    .items()
+                    .map_err(error)?;
+                let titles = entries
+                    .iter()
+                    .filter_map(|entry| entry.as_predefined_menuitem())
+                    .map(|item| item.text())
+                    .collect::<tauri::Result<Vec<_>>>()
+                    .map_err(error)?;
+                for expected in ["Hide ŒCAD", "Quit ŒCAD"] {
+                    if !titles.iter().any(|title| title == expected) {
+                        return Err(error(format!("Missing {expected} in {titles:?}")));
+                    }
+                }
+            }
             app.exit(0);
             Ok(Value::Null)
         }
@@ -134,7 +183,13 @@ pub async fn native_smoke(
 }
 
 fn library_on_screen(app: &tauri::AppHandle) -> bool {
-    let Some(window) = app.get_webview_window("symbol-library") else {
+    let label = match std::env::var("ECAD_NATIVE_SMOKE_MODE").as_deref() {
+        Ok("manufacturers") => "manufacturer-library",
+        Ok("templates") => "template-library",
+        Ok("cables") => "cable-library",
+        _ => "symbol-library",
+    };
+    let Some(window) = app.get_webview_window(label) else {
         return false;
     };
     let (Ok(p), Ok(s), Ok(monitors)) = (

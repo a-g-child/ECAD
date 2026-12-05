@@ -215,6 +215,7 @@ fn branch(
         Command::Route(RouteCommand::Remove(target.id)),
         Command::InsertDevice(device),
         Command::Route(RouteCommand::InsertAnchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: ids.anchor,
             view: target.view,
             terminal: ids.terminal,

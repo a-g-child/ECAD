@@ -82,6 +82,22 @@ impl SubsystemRevision {
                 Device::new(ids.devices[&device.id()], device.designation(), terminals)?
                     .in_subsystem(ids.subsystems[&owner])
                     .with_kind(device.kind())
+                    .with_connectors(
+                        device
+                            .connectors()
+                            .map(|c| {
+                                let mut c = c.clone();
+                                c.contacts = c
+                                    .contacts
+                                    .into_iter()
+                                    .map(|(t, n)| (ids.terminals[&t], n))
+                                    .collect();
+                                c.unused =
+                                    c.unused.into_iter().map(|t| ids.terminals[&t]).collect();
+                                c
+                            })
+                            .collect(),
+                    )?
                     .with_internal_links(
                         device
                             .internal_links()
@@ -136,6 +152,12 @@ impl SubsystemRevision {
                     cable.conductors().map(|id| ids.conductors[&id]),
                 )?
                 .with_class(cable.class().to_owned())?
+                .with_connectors([End::A, End::B].map(|end| {
+                    cable.connector(end).map(|r| crate::ConnectorRef {
+                        device: ids.devices[&r.device],
+                        connector: r.connector,
+                    })
+                }))
                 .with_structure(
                     cable
                         .structure()

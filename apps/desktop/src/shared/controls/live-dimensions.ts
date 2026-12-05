@@ -2,13 +2,12 @@
 import { formatLength, lengthUnit, parseLength, unitLabel } from './dimensions';
 import { element, icon } from './ui';
 
-export type DimensionShape = 'line' | 'rectangle' | 'circle' | 'polygon';
+export type DimensionShape = 'line' | 'rectangle' | 'circle' | 'polygon' | 'ellipse';
 export type DimensionLocks = [string | null, string | null];
 export class LiveDimensions {
   private root = element('div', 'live-dimensions');
   private unit = lengthUnit();
   private refreshLock = new Map<HTMLInputElement, () => void>();
-  private sidesSlot = document.createComment('Polygon sides');
   private fields: HTMLInputElement[];
   private field(name: string, angle: boolean) {
     const units = angle ? '°' : unitLabel();
@@ -68,16 +67,22 @@ export class LiveDimensions {
     private changed: () => void,
     private confirm: () => void,
     private cancel: () => void,
-    private sides?: HTMLSelectElement,
+    private parameter?: HTMLSelectElement,
   ) {
     const polar = shape === 'line' || shape === 'polygon';
-    if (sides) {
-      sides.replaceWith(this.sidesSlot);
-      this.root.append(sides);
-      sides.addEventListener('change', this.changed);
+    if (this.parameter) {
+      this.root.append(this.parameter);
+      this.parameter.addEventListener('change', this.changed);
     }
     this.fields = [
-      this.field(shape === 'line' ? 'Length' : shape === 'rectangle' ? 'Width' : 'Radius', false),
+      this.field(
+        shape === 'line'
+          ? 'Length'
+          : shape === 'rectangle' || shape === 'ellipse'
+            ? 'Width'
+            : 'Radius',
+        false,
+      ),
       this.field(polar ? 'Angle' : shape === 'circle' ? 'Diameter' : 'Height', polar),
     ];
     this.root.setAttribute('role', 'group');
@@ -97,7 +102,7 @@ export class LiveDimensions {
   show(delta: readonly string[]) {
     const polar = this.shape === 'line' || this.shape === 'polygon';
     let measured = delta;
-    if (this.shape !== 'rectangle') {
+    if (this.shape !== 'rectangle' && this.shape !== 'ellipse') {
       const [dx, dy] = delta.map(Number);
       const distance = Math.round(Math.hypot(dx, dy));
       if (polar) {
@@ -135,6 +140,7 @@ export class LiveDimensions {
             const length = field.dataset.exact ?? parseLength(field.value, this.unit);
             if (
               this.shape !== 'rectangle' &&
+              this.shape !== 'ellipse' &&
               (BigInt(length) <= 0n || !Number.isSafeInteger(Number(length)))
             )
               throw new Error('Enter a positive length within range.');
@@ -163,7 +169,7 @@ export class LiveDimensions {
     const index = this.fields.indexOf(event.target as HTMLInputElement);
     if ((event.target as Element).closest('button') && event.key !== 'Escape') return;
     if (event.key === 'Tab') {
-      const controls = this.sides ? [...this.fields, this.sides] : this.fields;
+      const controls = this.parameter ? [...this.fields, this.parameter] : this.fields;
       const current = controls.findIndex((control) => control === event.target);
       const next =
         current < 0
@@ -172,7 +178,7 @@ export class LiveDimensions {
             : 0
           : (current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
       controls[next].focus();
-    } else if (this.sides && event.target === this.sides && event.key !== 'Escape') return;
+    } else if (this.parameter && event.target === this.parameter && event.key !== 'Escape') return;
     else if (event.key === 'Escape') this.cancel();
     else if (event.key === 'Enter') {
       if (!event.repeat) this.confirm();
@@ -188,9 +194,8 @@ export class LiveDimensions {
   close() {
     if (this.root.contains(document.activeElement)) this.surface.focus();
     this.surface.removeEventListener('keydown', this.key, true);
-    if (this.sides) {
-      this.sides.removeEventListener('change', this.changed);
-      this.sidesSlot.replaceWith(this.sides);
+    if (this.parameter) {
+      this.parameter.removeEventListener('change', this.changed);
     }
     this.root.remove();
   }

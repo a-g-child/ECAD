@@ -286,3 +286,23 @@ fn navigation_projection_retains_real_visit_identity_and_clears_on_project_repla
     b.open(&dir.path().join("hierarchy.json")).unwrap();
     assert!(snap(&b)["hierarchy_trail"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn sheet_copy_retains_hierarchy_layout_and_detail_destinations() {
+    let (_dir, mut b) = setup();
+    let before = snap(&b);
+    let reply = action(&mut b, "drawing.sheet.duplicate").unwrap();
+    let scenes = reply["snapshot"]["hierarchy"].as_array().unwrap();
+    let original = scenes
+        .iter()
+        .find(|s| s["sheet"] == sheet(1).to_string())
+        .unwrap();
+    let copy = scenes
+        .iter()
+        .find(|s| s["sheet"] == reply["activate_sheet"])
+        .unwrap();
+    assert_eq!(copy["nodes"], original["nodes"]);
+    assert_eq!(copy["markers"], original["markers"]);
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(snap(&b)["hierarchy"], before["hierarchy"]);
+}

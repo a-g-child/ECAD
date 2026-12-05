@@ -1,3 +1,9 @@
+import { placeNetLabel } from '../net-label-placement';
+import { openNamedNets } from '../named-nets';
+import { openSheetFolder } from '../sheet-folder';
+import { openConnectorDialog } from '../editors/sheet/connector-dialog';
+import { openSymbolPartMapping } from './symbol-part-mapping';
+import type { ManufacturerLibrary } from './manufacturer-library';
 import { invoke } from '@tauri-apps/api/core';
 import { native, nativeClient } from '../bridge/transport';
 import type { CableLibrary } from './cable-library';
@@ -41,6 +47,7 @@ export class ReplyEffects {
         symbols: SymbolPlacement;
         symbolLibrary: SymbolLibraryDialog;
         cableLibrary: CableLibrary;
+        manufacturerLibrary: ManufacturerLibrary;
         sheets: SheetsDialog;
         templateRevision: TemplateRevisionDialog;
         profiles: ProfilesDialog;
@@ -54,6 +61,7 @@ export class ReplyEffects {
       renderInspector: (rows: PropertyRow[]) => void;
       status: (message: string) => void;
       openAppearance: () => void;
+      openProjectBrowser: () => void;
       openCameraViews: () => void;
       repeatShape: () => Promise<void>;
       openPalette: () => void;
@@ -78,6 +86,16 @@ export class ReplyEffects {
       this.owner.status(
         `${reply.ownership.action.endsWith('make_local') ? 'Occurrence made local' : 'Ancestry forgotten'} · one undo operation`,
       );
+    }
+    if (reply.request === 'rectangle_fillet' || reply.request === 'rectangle_chamfer') {
+      const tool = reply.request === 'rectangle_fillet' ? 'fillet' : 'chamfer';
+      const field = shell.surfaces.rectangleControl(tool);
+      if (field) {
+        shell.panes.show('properties');
+        for (let node = field.parentElement; node; node = node.parentElement)
+          if (node instanceof HTMLDetailsElement) node.open = true;
+        requestAnimationFrame(() => field.focus());
+      } else this.owner.status('Select a rectangle to edit its corners.');
     }
     if (reply.request === 'repeat_shape') await this.owner.repeatShape();
     if (reply.request === 'camera_views') this.owner.openCameraViews();
@@ -128,6 +146,21 @@ export class ReplyEffects {
           reply.request === 'symbol_library_publish',
           reply.request === 'symbol_library_place',
         );
+    if (reply.request === 'symbol_part_mapping') await openSymbolPartMapping(context);
+    if (
+      reply.manufacturer_library &&
+      (reply.request === 'manufacturer_library' ||
+        (!native &&
+          reply.manufacturer_library.pending &&
+          !this.owner.controllers().manufacturerLibrary.active))
+    ) {
+      if (native)
+        await invoke('open_manufacturer_library', {
+          context: { ...context(), focus: 'workspace' },
+          client: await nativeClient(),
+        });
+      else this.owner.controllers().manufacturerLibrary.open(reply.manufacturer_library);
+    }
     if (
       reply.cable_library &&
       ['cable_library', 'cable_library_new'].includes(reply.request ?? '')
@@ -170,17 +203,23 @@ export class ReplyEffects {
     if (reply.request === 'path') await tools.path.begin(context());
     if (reply.request === 'picture') this.openPicture();
     if (
-      (reply.request === 'place_device' || reply.request === 'place_symbol') &&
+      (reply.request === 'place_device' ||
+        reply.request === 'review_device_placement' ||
+        reply.request === 'place_symbol') &&
       this.owner.snapshot()
     )
-      this.owner
+      await this.owner
         .controllers()
         .symbols.open(
           context(),
           this.owner.snapshot()!,
           reply.request === 'place_symbol',
           reply.library_selection,
+          reply.library_revision_number,
+          reply.request === 'place_device' && !!reply.library_selection,
         );
+    if (reply.request === 'connectors' && reply.drawing_context && this.owner.snapshot())
+      openConnectorDialog(this.owner.snapshot()!, reply.drawing_context, this.owner.apply);
     if (reply.request === 'annotation') await tools.annotation.begin(context());
     if (reply.request === 'symbol_revision_review' && reply.symbol_adoption)
       tools.revision.begin(reply.symbol_adoption);
@@ -226,7 +265,7 @@ export class ReplyEffects {
     if (reply.request && ['rotate', 'mirror', 'align', 'distribute'].includes(reply.request))
       await tools.layout.begin(context(), reply.request);
     if (reply.request === 'cancel_move') {
-      drawing.clearRouteSection();
+      drawing.clearRouteSection(true);
       templateRevision.clear();
       tools.clear();
       shell.canvas.focus();
@@ -271,6 +310,9 @@ export class ReplyEffects {
       await this.owner.controllers().symbolEditor.selectLastPath();
     if (reply.request === 'symbol_fit') this.owner.controllers().symbolEditor.fit();
     if (reply.request === 'route_existing') await tools.wire.begin(context(), true);
+    if (reply.line_session && reply.request) tools.modify.begin(reply.request, reply.line_session);
+    if (reply.request === 'draw_cable' && reply.drawing_context)
+      await tools.wire.begin(reply.drawing_context, false, true);
     if (reply.request === 'connect_terminals') await tools.wire.begin(context());
     if (reply.request === 'symbol_cancel') this.owner.controllers().symbolEditor.clearGesture();
     if (reply.request === 'fit') {
@@ -303,7 +345,9 @@ export class ReplyEffects {
     if (reply.request && tableOperations[reply.request])
       templateEditor.tables(tableOperations[reply.request]);
     if (reply.request === 'template_apply_properties') await templateEditor.commitProperties();
-    if (reply.request === 'template_library_focus') templateEditor.focusLibrary();
+    if (reply.request === 'template_library_delete') templateEditor.confirmLibraryDeletion();
+    if (reply.request === 'template_library_focus' || reply.request === 'template_library')
+      await templateEditor.focusLibrary();
     if (reply.activate_sheet) {
       editors.revealSheet(reply.activate_sheet);
       if (this.owner.snapshot()) editors.update(this.owner.snapshot()!);
@@ -313,6 +357,136 @@ export class ReplyEffects {
       }
     }
     if (reply.request?.startsWith('editor_')) await editors.request(reply.request);
+    if (reply.request === 'place_global_label' && reply.snapshot) {
+      const start = (snapshot: Snapshot) => {
+        const captured = {
+          ...context(),
+          revision: snapshot.revision,
+          focus: 'canvas',
+          selection: [],
+        };
+        if (!captured.view) return;
+        placeNetLabel(
+          shell.svg,
+          snapshot,
+          captured.view,
+          null,
+          async (attachment, name) => {
+            await this.owner.apply(
+              await send({
+                type: 'place_named_label',
+                context: captured,
+                name,
+                attachment,
+                input: inputId(),
+              }),
+            );
+          },
+          undefined,
+          () => {
+            const current = this.owner.snapshot();
+            if (
+              current &&
+              current.project_handle === snapshot.project_handle &&
+              context().view === captured.view
+            )
+              start(current);
+          },
+        );
+      };
+      start(reply.snapshot);
+    }
+    if (reply.request === 'named_nets' && reply.snapshot) {
+      const captured = {
+        ...context(),
+        revision: reply.snapshot.revision,
+        selection: [],
+        focus: 'workspace',
+      };
+      openNamedNets(
+        shell.app,
+        shell.svg,
+        reply.snapshot,
+        captured.view,
+        async (id, net, attachment) => {
+          await this.owner.apply(
+            await send({
+              type: 'edit_global_label',
+              context: captured,
+              id,
+              net,
+              attachment,
+              input: inputId(),
+            }),
+          );
+        },
+        async (id, name) => {
+          await this.owner.apply(
+            await send({ type: 'edit_named_net', context: captured, id, name, input: inputId() }),
+          );
+        },
+      );
+    }
+    if (reply.request === 'new_sheet_folder' && reply.folder_target && reply.snapshot) {
+      const captured = {
+        ...context(),
+        revision: reply.snapshot.revision,
+        sheet: null,
+        view: null,
+        selection: [],
+        focus: 'tree',
+        sheet_document: reply.folder_target.document,
+        route_segment: null,
+        route_segments: {},
+        cable_segments: {},
+      };
+      openSheetFolder(shell.app, reply.folder_target, reply.snapshot, async (path) => {
+        await this.owner.apply(
+          await send({ type: 'create_page_folder', context: captured, path, input: inputId() }),
+        );
+      });
+    }
+    if (reply.request === 'sheet_folder' && reply.sheet_draft && reply.snapshot) {
+      const sheet = reply.sheet_draft;
+      const capturedFolderContext = {
+        ...context(),
+        revision: reply.snapshot.revision,
+        sheet: sheet.id,
+        view: sheet.view,
+        selection: [],
+        route_segment: null,
+        route_segments: {},
+        cable_segments: {},
+      };
+      openSheetFolder(shell.app, sheet, reply.snapshot, async (folder) => {
+        await this.owner.apply(
+          await send({
+            type: 'change_sheet',
+            operation: 'folder',
+            index: 0,
+            input: inputId(),
+            id: sheet.id,
+            folder,
+            context: { ...capturedFolderContext, focus: 'tree' },
+          }),
+        );
+      });
+    }
+    if (reply.request === 'rename_sheet' && reply.sheet_draft && reply.snapshot) {
+      const sheet = reply.sheet_draft;
+      await sheets.open(
+        {
+          ...context(),
+          revision: reply.snapshot.revision,
+          sheet: sheet.id,
+          view: sheet.view,
+          selection: [],
+        },
+        reply.snapshot,
+        sheet.id,
+      );
+      sheets.focusTitle();
+    }
     const newKind = sheetKindForRequest(reply.request);
     if (newKind && this.owner.snapshot())
       await sheets.open(context(), this.owner.snapshot()!, '', newKind);
@@ -332,6 +506,7 @@ export class ReplyEffects {
       shell.panes.show('explorer');
     if (reply.request === 'explorer_pages') explorer.show('pages');
     if (reply.request === 'explorer_electrical') explorer.show('electrical');
+    if (reply.request === 'project_catalogue') this.owner.openProjectBrowser();
     if (reply.request === 'palette') this.owner.openPalette();
     if (reply.request === 'profiles' && reply.profiles) profiles.open(context(), reply.profiles);
     if (reply.request === 'metadata' && reply.metadata && reply.project_templates)

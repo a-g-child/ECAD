@@ -274,6 +274,13 @@ impl DesktopBridge {
                                 cores,
                             )
                             .map_err(error)?;
+                            let target = if let Some(old) =
+                                self.document.session().project().cable(target.id())
+                            {
+                                target.with_connectors([End::A, End::B].map(|e| old.connector(e)))
+                            } else {
+                                target
+                            };
                             let target = if id == state.row.new_id {
                                 target
                                     .with_class(state.preset_class.clone())

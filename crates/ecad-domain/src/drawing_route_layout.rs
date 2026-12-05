@@ -46,7 +46,10 @@ impl DrawingDocument {
         // No anchor means no affected routes. Nonempty unexpected routes still fail below.
         for anchor in &old.anchors {
             let new = &moved[&anchor.id];
-            if anchor.view != new.view || anchor.terminal != new.terminal {
+            if anchor.view != new.view
+                || anchor.terminal != new.terminal
+                || anchor.label_offset != new.label_offset
+            {
                 return Err(RouteError::LayoutMismatch(anchor.id).into());
             }
         }
@@ -76,9 +79,13 @@ impl DrawingDocument {
     ///
     /// When both ends move by the same offset, translate the entire route, preserving
     /// every bend. Other moves adjust endpoint legs in A/B order. No electrical data
-    /// changes. The returned layout is the exact inverse, independent of routing rules.
+    /// changes. Parallel simple bank-to-bank paths retain at least their existing
+    /// minimum pin pitch when a moving bank would crowd their bends. Already separate
+    /// authored lanes, free paths and complex detours retain their local edit policy.
+    /// The returned layout is the exact inverse, independent of routing rules.
     /// # Errors
-    /// Rejects unavailable anchors, overflow, or collapsed/invalid local geometry atomically.
+    /// Rejects unavailable anchors, overflow, insufficient parallel-channel space, or
+    /// collapsed/invalid local geometry atomically.
     /// Differential moves that collapse the intermediate path require explicit route replacement.
     pub fn move_terminal_anchors(
         &mut self,
@@ -124,6 +131,7 @@ impl DrawingDocument {
                 }
             }
         }
+        crate::route_parallel_spacing::separate(self, &mut layout, &offsets)?;
         self.restore_route_layout(layout)
     }
     /// Transform selected anchors and each touching route once, without electrical mutation.

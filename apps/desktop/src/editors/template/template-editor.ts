@@ -2,6 +2,8 @@ import type { PictureTarget } from '../../shared/controls/picture-dialog';
 /** Template controller supplies retained content to the shared workspace pane slots. */
 import { editorZoom } from '../../workspace/editor-surfaces';
 import { templatePictureTarget } from './template-picture-target';
+import { menuEntry } from '../../workspace/menu-entry';
+import { objectActionMenu } from '../../shared/controls/catalogue-item-menu';
 import { TemplateNavigator } from './template-navigator';
 import { TemplateFieldDraft } from './template-field-draft';
 import type {
@@ -14,7 +16,8 @@ import type {
 } from '../../bridge/types';
 import type { Shell } from '../../workspace/shell';
 import { element } from '../../shared/controls/ui';
-import { send, inputId, errorText } from '../../bridge/transport';
+import { invoke } from '@tauri-apps/api/core';
+import { native, nativeClient, send, inputId, errorText } from '../../bridge/transport';
 import { templateGridContext, TemplatePreview } from '../../template-preview';
 import {
   selectedTable,
@@ -29,6 +32,7 @@ import { TemplateTableTools } from '../../template-table-tools';
 import { TemplateArtworkInteraction } from '../../template-artwork-interaction';
 import { TemplateTableInteraction } from '../../template-table-interaction';
 export class TemplateEditor {
+  private objectMenu = objectActionMenu('Template object actions');
   private navigator: TemplateNavigator;
   private fields: TemplateFieldDraft;
   private inspectorContent = element('div', 'editor-content');
@@ -45,6 +49,12 @@ export class TemplateEditor {
   private get selection() {
     const found = selectedTable(this.variant, this.selected);
     return found ? { table: found.table, cell: found.cells[0] } : null;
+  }
+  get activeRibbonTool() {
+    return (
+      this.artworkInteraction?.actionId ??
+      (this.gestureActive || this.tableActive ? null : 'select')
+    );
   }
   get gestureActive() {
     return (this.interaction?.active ?? false) || (this.artworkInteraction?.active ?? false);
@@ -76,6 +86,7 @@ export class TemplateEditor {
         kind: 'cells',
         table: this.selected.table,
         cells: this.selected.cells,
+        whole: this.selected.whole,
         variant: this.variant.id,
       };
     return { ...this.selected, variant: this.variant.id };
@@ -110,7 +121,7 @@ export class TemplateEditor {
     private context: () => Context,
     private apply: (r: Reply) => Promise<void>,
     private status: (s: string, error?: boolean) => void,
-    private action: (id: string) => void,
+    private action: (id: string, captured?: Context) => void,
     private controls: () => void,
   ) {
     this.actionState = new TemplateActionState(controls);
@@ -118,7 +129,13 @@ export class TemplateEditor {
     this.canvas.id = 'template-editor-panel';
     this.canvas.setAttribute('role', 'tabpanel');
     this.navigator = new TemplateNavigator({
-      open: (key) => void this.work(() => this.operation('template.open', key)),
+      operation: (id, key) => void this.work(() => this.operation(id, key)),
+      browse: () => void this.work(() => this.focusLibrary()),
+      save: () =>
+        void this.work(async () => {
+          await this.commitProperties();
+          await this.operation('document.save');
+        }),
       paper: () => {
         if (this.clearSelection()) this.focusProperties();
       },
@@ -127,13 +144,13 @@ export class TemplateEditor {
       artwork: (id) => {
         if (!this.fields.pending && !this.working && !this.uiBusy) this.selectArtwork(id, true);
       },
-      properties: () => this.action('selection.properties'),
+      menu: (event) => this.openObjectMenu(event),
     });
     const left = this.navigator.root;
     const center = element('section', 'template-center');
     center.append(this.canvas);
     const right = this.inspectorContent;
-    this.preview = new TemplatePreview(() => this.action('selection.properties'));
+    this.preview = new TemplatePreview((event) => this.openObjectMenu(event));
     this.form = new TemplateProperties(
       this.preview.svg,
       () => this.changed(),
@@ -242,7 +259,7 @@ export class TemplateEditor {
         e.stopPropagation();
       }
     });
-    this.canvas.append(this.preview.svg);
+    this.canvas.append(this.preview.svg, this.objectMenu.menu);
     shell.surfaces.register('template', {
       grid: templateGridContext,
       label: 'Drawing template editor',
@@ -251,6 +268,38 @@ export class TemplateEditor {
       inspector: { title: 'Template properties', label: 'Template properties', body: right },
     });
     new ResizeObserver(() => this.publishStatus()).observe(this.preview.svg);
+  }
+  private openObjectMenu(event: MouseEvent) {
+    event.preventDefault();
+    if (this.fields.pending || this.working || this.uiBusy) return;
+    const captured = structuredClone(this.context());
+    const commands = [['Properties', 'selection.properties']];
+    if (this.selected.kind === 'artwork') {
+      commands.push(
+        ['Move artwork', 'template.artwork.move'],
+        ['Delete artwork', 'drawing.selection.delete'],
+      );
+    } else if (this.selected.kind === 'cells') {
+      commands.push(
+        ['Table layout', 'template.table.layout'],
+        ['Split cell', 'template.cell.split'],
+        ['Merge cells', 'template.cells.merge'],
+      );
+      if (this.selected.whole) commands.push(['Delete table', 'drawing.selection.delete']);
+    }
+    this.objectMenu.menu.replaceChildren(
+      ...commands.map(([label, id]) => {
+        const button = menuEntry(label, id);
+        button.onclick = () => {
+          this.objectMenu.menu.close();
+          this.action(id, captured);
+        };
+        return button;
+      }),
+    );
+    this.focus();
+    this.controls();
+    this.objectMenu.show(event, this.preview.svg.getBoundingClientRect());
   }
   private transferSelection(event: PointerEvent) {
     if (
@@ -341,7 +390,7 @@ export class TemplateEditor {
     this.interaction.update(this.variant, null);
     this.renderProperties();
     this.paintSelection();
-    if (focus) this.focusProperties();
+    if (focus) this.focus();
   }
   private clearSelection() {
     if (this.fields.pending) {
@@ -367,7 +416,9 @@ export class TemplateEditor {
       cells: table.cells.map((cell) => cell.id),
       whole: true,
     };
+    this.focus();
     this.interaction.selection(table, table.cells);
+    this.paintSelection();
     this.renderProperties();
   }
   private selectGroup(table: TemplateTable, cells: TemplateCell[]) {
@@ -421,7 +472,7 @@ export class TemplateEditor {
     this.artworkInteraction.update(this.variant);
     this.preview.render(this.variant, reset);
     this.refreshActions();
-    document.title = `${view.dirty || view.pending || this.fields.pending ? '● ' : ''}${this.variant.name} — Template — ECAD`;
+    document.title = `${view.dirty || view.pending || this.fields.pending ? '● ' : ''}${this.variant.name} — Template — ŒCAD`;
   }
   pictureTarget(): PictureTarget | null {
     if (!this.variant || this.fields.pending || this.working) return null;
@@ -439,8 +490,12 @@ export class TemplateEditor {
   commitProperties(): Promise<void> {
     return this.fields.commit();
   }
-  focusLibrary() {
-    this.navigator.focusCatalog();
+  confirmLibraryDeletion() {
+    this.navigator.confirmLibraryDeletion();
+  }
+  async focusLibrary() {
+    if (native) await invoke('open_template_library', { client: await nativeClient() });
+    else this.navigator.focusCatalog();
   }
   async operation(id: string, source?: string) {
     const reply = await send({
@@ -470,8 +525,13 @@ export class TemplateEditor {
         >('input,textarea,select,button'),
       ),
     ))
-      if (!input.closest('[data-template-text-editor],[data-template-geometry],.shape-repeat'))
+      if (
+        !input.closest(
+          '[data-template-text-editor],[data-template-geometry],.shape-parameter,.live-dimensions',
+        )
+      )
         input.disabled = locked;
+    this.navigator.lockCatalog(locked, !!this.model?.dirty || this.fields.pending);
   }
   focus() {
     this.preview.svg.focus();

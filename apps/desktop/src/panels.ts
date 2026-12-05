@@ -47,7 +47,13 @@ export function renderDiagnostics(
     const row = element('tr');
     row.dataset.diagnostic = `${draft.target.kind}:${draft.target.id}`;
     row.dataset.diagnosticKind = draft.kind;
-    row.append(element('td', '', `Draft · ${draft.message}`));
+    row.append(
+      element(
+        'td',
+        '',
+        draft.kind === 'overview_mismatch' ? draft.message : `Draft · ${draft.message}`,
+      ),
+    );
     const links = element('td');
     for (const location of draft.locations) {
       const button = element('button', 'plain', `Locate on ${location.label}`);

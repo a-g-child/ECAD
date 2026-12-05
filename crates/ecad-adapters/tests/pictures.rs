@@ -42,6 +42,8 @@ fn template_pictures_are_deduplicated_and_survive_partitions_and_old_schema_reje
     let table =
         TemplateTable::new(base.tables()[0].id(), base.tables()[0].bounds(), cells).unwrap();
     let graphic = TemplateGraphic {
+        corner_radii: [0; 4],
+        line_pattern: ecad_domain::LinePattern::Solid,
         text_format: TextFormat::default(),
         id: TemplateGraphicId::new(9).unwrap(),
         bounds: FrameRect {

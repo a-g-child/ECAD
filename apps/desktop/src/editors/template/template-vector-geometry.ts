@@ -1,3 +1,4 @@
+import { rectangleCorners } from '../../shared/controls/rectangle-corners';
 /** Adapt retained template bounds and local vertices to the shared paper-space geometry tools. */
 import type { TemplateGraphic } from '../../bridge/types';
 import { ellipseGeometry, pathGeometry } from '../../shared/controls/path-geometry';
@@ -35,11 +36,18 @@ export function templateGeometryEditor(graphic: TemplateGraphic, svg: SVGSVGElem
     graphic.kind === 'ellipse'
       ? ellipseGeometry(original[0], original[1])
       : pathGeometry(original, selection);
+  const corners =
+    graphic.kind === 'rectangle' ? rectangleCorners(original, graphic.corner_radii) : null;
+  const root = document.createElement('div');
+  root.append(editor.root);
+  if (corners) root.append(corners.root);
   return {
-    root: editor.root,
+    root,
     read(): TemplateGraphic {
       const points = editor.read();
+      const radii = corners?.read(points);
       if (
+        JSON.stringify(radii) === JSON.stringify(graphic.corner_radii) &&
         points.length === original.length &&
         points.every(([x, y], i) => x === original[i][0] && y === original[i][1])
       )
@@ -60,10 +68,22 @@ export function templateGeometryEditor(graphic: TemplateGraphic, svg: SVGSVGElem
         if (y > bounds.s) bounds.s = y;
       }
       const kind = graphic.kind === 'ellipse' ? 'ellipse' : rect ? 'rectangle' : 'polyline';
+      const updatedBounds = [bounds.w, bounds.n, bounds.e - bounds.w, bounds.s - bounds.n].map(
+        String,
+      );
+      // Template rectangles store corners clockwise from the upper left, even after reversing vertices.
+      const canonicalRadii =
+        radii &&
+        (vectorPoints({ ...graphic, bounds: updatedBounds })
+          .slice(0, 4)
+          .map(
+            ([x, y]) => radii[points.findIndex(([px, py]) => x === px && y === py)],
+          ) as TemplateGraphic['corner_radii']);
       return {
         ...graphic,
+        corner_radii: canonicalRadii,
         kind,
-        bounds: [bounds.w, bounds.n, bounds.e - bounds.w, bounds.s - bounds.n].map(String),
+        bounds: updatedBounds,
         points:
           kind === 'polyline'
             ? points.map(([x, y]) => [String(BigInt(x) - bounds.w), String(BigInt(y) - bounds.n)])

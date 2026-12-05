@@ -157,7 +157,7 @@ fn layout_actions_reject_stale_replies_wrong_parameter_kinds_and_invalid_active_
     assert!(matches!(
         dispatcher.invoke(&registry, invalid, Some(&mut document)),
         Err(ActionDispatchError::Disabled(ActionDisabled::Layout(
-            LayoutError::UnsupportedTarget(_)
+            LayoutError::UncarriedRoute(_)
         )))
     ));
     let mut invalid = invocation(

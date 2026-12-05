@@ -57,7 +57,7 @@ export function junctionCaption(row: SceneRow) {
   return `Junction · ${row.label}${connections}`;
 }
 /** Live terminal numbering and text attributes remain occurrence projections. */
-export function renderTerminalAnchor(group: SVGElement, row: SceneRow) {
+export function renderTerminalAnchor(group: SVGElement, row: SceneRow, caption = true) {
   const [x, y] = row.points[0],
     [dx, dy] = pinLabelOffset(row.symbol_pin);
   const junction = row.shape === 'junction';
@@ -70,11 +70,23 @@ export function renderTerminalAnchor(group: SVGElement, row: SceneRow) {
   }))
     marker.setAttribute(key, String(value));
   group.append(marker);
+  if (row.terminal_unused) {
+    const cross = make('path', {
+      d: `M${x - 1.5},${y - 1.5} L${x + 1.5},${y + 1.5} M${x - 1.5},${y + 1.5} L${x + 1.5},${y - 1.5}`,
+      stroke: row.colour,
+      'stroke-width': 0.35,
+      fill: 'none',
+      class: 'terminal-unused',
+    });
+    cross.setAttribute('aria-label', `Contact ${row.label} intentionally unused`);
+    group.append(cross);
+  }
   if (junction) {
     marker.classList.add('junction-dot');
     marker.setAttribute('aria-label', junctionCaption(row));
     return;
   }
+  if (!caption) return;
   const appearance = textAppearance(row.text_format, row.font, row.text_height, row.colour);
   const baseline = textAnchorBaseline(
     row.label,

@@ -1,7 +1,10 @@
+import { confirmSymbolDeletion } from './delete-symbol-dialog';
+import { openSymbolPartMapping } from '../../workspace/symbol-part-mapping';
 import { catalogueInspector } from '../../shared/controls/catalogue-inspector';
 import { CatalogueTags } from '../../shared/controls/catalogue-tags';
 import { catalogueCategories } from '../../shared/controls/catalogue-categories';
 import { resizeCataloguePanes } from '../../shared/controls/catalogue-panes';
+import { catalogueItemMenu } from '../../shared/controls/catalogue-item-menu';
 import { LibraryResults } from './library-results';
 /** Reusable browser content; the first host uses a dialog, and native detachment follows separately. */
 import type {
@@ -36,6 +39,25 @@ export class SymbolLibraryBrowser {
   private message = element('p', 'settings-note');
   private error = element('p', 'settings-error');
   private buttons = new Map<string, HTMLButtonElement>();
+  private itemMenu = catalogueItemMenu<LibraryRevision>(
+    'Symbol actions',
+    (row) => this.selectRow(row),
+    () =>
+      [
+        'library.symbols.place',
+        'library.symbols.edit',
+        'library.symbols.duplicate',
+        'map_part',
+        'library.symbols.import',
+        'library.symbols.recommend',
+        'library.symbols.remove',
+        'library.symbols.restore',
+      ].map((id) => this.buttons.get(id)!),
+  );
+  private revisionActions = propertySection('Revision actions', true);
+  private revision = element('select', 'property-input');
+  private defaultPart = element('select', 'property-input');
+  private assignmentSection = element('section');
   private category = element('select');
   private description = element('textarea');
   private tags = new CatalogueTags(() => this.markPending('details'), 'Symbol tags', true);
@@ -57,7 +79,7 @@ export class SymbolLibraryBrowser {
   constructor(
     private owner: {
       apply: (reply: Reply) => Promise<void>;
-      close: () => void;
+      close: (action: string) => void | Promise<void>;
       context: () => Context;
     },
   ) {
@@ -72,8 +94,16 @@ export class SymbolLibraryBrowser {
       (row) => {
         this.selectRow(row);
       },
+      this.itemMenu.bind,
+      (symbol, part) => {
+        if (this.detailsDirty || this.categoryDirty || this.recoveryPending || this.busy) return;
+        void openSymbolPartMapping(() => this.context, symbol, part).catch((e) => {
+          this.error.textContent = errorText(e);
+        });
+      },
     );
     this.results = new LibraryResults(this.search, {
+      bindMenu: this.itemMenu.bind,
       count: (n) => this.resultCount(n),
       select: (row) => this.selectRow(row),
       edit: (row) => {
@@ -84,15 +114,24 @@ export class SymbolLibraryBrowser {
       },
     });
     const bar = element('div', 'symbol-library-toolbar');
-    const revisions = propertySection('Revision actions', true);
+    const mapping = commandButton('Assign manufacturer part', 'symbols');
+    mapping.onclick = () => {
+      void openSymbolPartMapping(() => this.context, this.selected?.body.key).catch((e) => {
+        this.error.textContent = errorText(e);
+      });
+    };
+    this.buttons.set('map_part', mapping);
+    const symbolActions = element('div', 'symbol-action-row');
     const revisionActions = element('div', 'symbol-action-row');
     const metadataActions = element('div');
     const categoryActions = element('div', 'symbol-action-row');
-    revisions.append(revisionActions);
+    this.revisionActions.append(revisionActions);
     for (const [target, action, label, glyph, caption] of [
-      [bar, 'library.symbols.new', 'New symbol', 'add', ''],
-      [bar, 'library.symbols.edit', 'Edit revision', 'revisions', 'Edit revision'],
-      [bar, 'library.symbols.duplicate', 'Duplicate', 'duplicate', ''],
+      [bar, 'library.symbols.new', 'New symbol', 'add', 'New symbol'],
+      [bar, 'library.symbols.reload', 'Reload library', 'reload', ''],
+      [symbolActions, 'library.symbols.edit', 'Edit symbol', 'revisions', 'Edit symbol'],
+      [symbolActions, 'library.symbols.duplicate', 'Duplicate', 'duplicate', 'Duplicate'],
+      [symbolActions, 'placement_options', 'Place with options…', 'symbols', 'Place with options…'],
       [bar, 'library.symbols.place', 'Place symbol', 'symbols', 'Place symbol'],
       [
         metadataActions,
@@ -115,16 +154,44 @@ export class SymbolLibraryBrowser {
         'revisions',
         'Recommend',
       ],
-      [revisionActions, 'library.symbols.remove', 'Remove symbol', 'delete', 'Remove'],
+      [revisionActions, 'library.symbols.remove', 'Delete symbol', 'delete', 'Delete symbol'],
       [revisionActions, 'library.symbols.restore', 'Restore symbol', 'redo', 'Restore'],
-      [bar, 'library.symbols.reload', 'Reload library', 'reload', ''],
     ] as const) {
       const button = commandButton(label, glyph, caption);
       button.dataset.libraryAction = action;
-      button.addEventListener('click', () => void this.mutate(action));
+      button.addEventListener('click', () => {
+        if (action !== 'library.symbols.remove') {
+          void this.mutate(
+            action === 'placement_options' ? 'library.symbols.place' : action,
+            undefined,
+            action === 'placement_options',
+          );
+          return;
+        }
+        const row = this.selected;
+        const context = this.context;
+        if (!row || !this.data) return;
+        const keys = this.data.revisions
+          .filter((r) => r.source === row.source && r.definition === row.definition)
+          .map((r) => r.body.key);
+        const observed = this.data;
+        confirmSymbolDeletion(this.root, row.body.name, keys.length, () => {
+          if (
+            this.data !== observed ||
+            this.selected !== row ||
+            this.context !== context ||
+            button.disabled
+          ) {
+            this.showError('The library changed. Select the symbol and review deletion again.');
+            return;
+          }
+          void this.mutate(action, keys);
+        });
+      });
       this.buttons.set(action, button);
       target.append(button);
     }
+    symbolActions.append(mapping);
     const field = (name: string, node: HTMLElement) => {
       node.setAttribute('aria-label', name);
       const label = element('label', 'library-field');
@@ -144,6 +211,11 @@ export class SymbolLibraryBrowser {
     const heading = element('div', 'pane-header');
     heading.append(this.detailTitle, this.modified);
     this.modified.setAttribute('role', 'status');
+    this.revision.setAttribute('aria-label', 'Symbol revision');
+    this.revision.onchange = () => {
+      const row = this.data?.revisions.find((r) => rowKey(r) === this.revision.value);
+      if (row) this.selectRow(row);
+    };
     const metadata = propertySection('Symbol details', true);
     metadataActions.append(save, revert);
     metadata.append(
@@ -151,9 +223,20 @@ export class SymbolLibraryBrowser {
       field('Symbol description', this.description),
       this.tags.root,
     );
+    this.defaultPart.setAttribute('aria-label', 'Default manufacturer part');
+    this.defaultPart.onchange = () => void this.setDefaultPart();
+    this.assignmentSection.append(field('Default manufacturer part', this.defaultPart));
     const details = catalogueInspector(
       'symbol-library-details',
-      [heading, this.preview.root, metadata, revisions],
+      [
+        heading,
+        field('Symbol revision', this.revision),
+        this.preview.root,
+        symbolActions,
+        this.assignmentSection,
+        metadata,
+        this.revisionActions,
+      ],
       metadataActions,
     );
     const categories = element('section', 'library-category-editor');
@@ -202,7 +285,7 @@ export class SymbolLibraryBrowser {
     const body = element('div', 'symbol-library-content');
     body.append(side, this.results.root, details);
     resizeCataloguePanes(body, 'symbol');
-    this.root.append(bar, body, this.message, this.error);
+    this.root.append(bar, body, this.message, this.error, this.itemMenu.menu);
   }
   async open(context: Context, snapshot: Snapshot, publish = false, placing = false) {
     this.placing = placing;
@@ -329,6 +412,13 @@ export class SymbolLibraryBrowser {
     }
   }
   private controls() {
+    if (this.itemMenu.menu.open) this.itemMenu.menu.close();
+    this.revision.disabled =
+      !this.selected ||
+      this.busy ||
+      this.detailsDirty ||
+      this.categoryDirty ||
+      this.recoveryPending;
     const r = this.selected,
       library = r?.source === 'library';
     this.detailTitle.textContent = this.publication
@@ -338,11 +428,6 @@ export class SymbolLibraryBrowser {
     this.categoryModified.textContent = this.categoryDirty ? 'Unsaved changes' : '';
     this.categoryModified.hidden = !this.categoryDirty;
     this.buttons.get('symbol.library.publish')!.hidden = !this.publication;
-    const edit = this.buttons.get('library.symbols.edit')!;
-    const editLabel = r?.source === 'builtin' ? 'Edit a copy' : 'Edit revision';
-    edit.lastChild!.textContent = editLabel;
-    edit.setAttribute('aria-label', editLabel);
-    edit.title = r?.source === 'builtin' ? 'Edit your own copy of this built-in symbol' : editLabel;
     this.buttons.get('library.symbols.place')!.classList.toggle('primary', this.placing);
     const allowed = (id: string) => {
       if (
@@ -359,12 +444,13 @@ export class SymbolLibraryBrowser {
         );
       if (id === 'library.symbols.category_remove') return !!this.categoryId.value;
       if (!r) return false;
+      if (id === 'map_part') return !r.removed;
       if (id === 'library.symbols.edit') return true;
-      if (id === 'library.symbols.place')
+      if (id === 'library.symbols.place' || id === 'placement_options')
         return !r.removed && !this.context?.editor && !!this.context?.view;
       if (id === 'library.symbols.import') return r.source === 'project';
       if (id === 'library.symbols.duplicate') return true;
-      if (id === 'library.symbols.remove') return library && !r.removed;
+      if (id === 'library.symbols.remove') return library || r.source === 'builtin';
       if (id === 'library.symbols.restore') return library && r.removed;
       return library;
     };
@@ -382,6 +468,13 @@ export class SymbolLibraryBrowser {
             'library.symbols.import',
           ].includes(id)) ||
         !allowed(id);
+    for (const id of ['import', 'recommend', 'remove', 'restore']) {
+      const action = 'library.symbols.' + id;
+      this.buttons.get(action)!.hidden = !allowed(action);
+    }
+    this.revisionActions.hidden = !r;
+    this.defaultPart.disabled =
+      this.busy || this.detailsDirty || this.categoryDirty || this.recoveryPending;
     this.categoryId.disabled =
       this.busy || this.detailsDirty || this.categoryDirty || this.recoveryPending;
     this.categoryName.disabled = this.categoryParent.disabled =
@@ -438,6 +531,25 @@ export class SymbolLibraryBrowser {
       this.description.value = this.selected.description;
       this.tags.bind(data.revisions, this.selected.tags);
     }
+    if (!this.selected && !this.publication && !this.detailsDirty) {
+      this.category.value = '';
+      this.description.value = '';
+      this.tags.bind(data.revisions, []);
+    }
+    this.revision.replaceChildren();
+    for (const r of data.revisions
+      .filter(
+        (r) => r.source === this.selected?.source && r.definition === this.selected?.definition,
+      )
+      .sort((a, b) => Number(b.number ?? 0) - Number(a.number ?? 0))) {
+      this.revision.append(
+        new Option(
+          `${r.number ? `Revision ${r.number}` : 'Saved revision'}${r.recommended ? ' · Recommended' : ''} · ${r.body.name}`,
+          rowKey(r),
+        ),
+      );
+    }
+    this.revision.value = this.selected ? rowKey(this.selected) : '';
     this.preview.render(
       this.selected?.body,
       false,
@@ -446,10 +558,63 @@ export class SymbolLibraryBrowser {
         : undefined,
     );
 
+    const assignments = (data.assignments ?? []).filter(
+      (a) => a.symbol === this.selected?.body.key,
+    );
+    this.assignmentSection.hidden = !assignments.length;
+    this.defaultPart.replaceChildren(
+      new Option('None', ''),
+      ...assignments.map((a) => new Option(a.label, a.part)),
+    );
+    this.defaultPart.value = assignments.find((a) => a.default)?.part ?? '';
+    this.defaultPart.disabled =
+      this.busy || this.detailsDirty || this.categoryDirty || this.recoveryPending;
     this.message.title = data.path;
     this.controls();
   }
-  private async mutate(action: string) {
+  private async setDefaultPart() {
+    if (
+      this.busy ||
+      !this.context ||
+      !this.selected ||
+      this.detailsDirty ||
+      this.categoryDirty ||
+      this.recoveryPending
+    )
+      return;
+    const symbol = this.selected.body.key;
+    const part = this.defaultPart.value;
+    this.busy = true;
+    this.controls();
+    try {
+      const query = await send({ type: 'manufacturer_library', request: { operation: 'query' } });
+      const library = query.manufacturer_library;
+      const map = library?.mappings.find(
+        (m) => m.symbol === symbol && m.current && (part ? m.part === part : m.symbol_default),
+      );
+      if (!library || !map) throw new Error('Refresh the symbol assignments and try again');
+      await send({
+        type: 'manufacturer_library',
+        request: {
+          operation: 'mutate',
+          context: this.context,
+          action: 'library.manufacturer_parts.save_mapping',
+          expected: library.token,
+          input: inputId(),
+          values: { kind: 'mapping', map: { ...map, symbol_default: !!part } },
+        },
+      });
+      const reply = await send({ type: 'symbol_library', request: { operation: 'query' } });
+      if (reply.symbol_library) this.data = reply.symbol_library;
+      this.error.textContent = '';
+    } catch (e) {
+      this.error.textContent = errorText(e);
+    } finally {
+      this.busy = false;
+      this.render();
+    }
+  }
+  private async mutate(action: string, confirmedRevisions?: string[], placementOptions = false) {
     if (this.busy || !this.context) return;
     if (this.recoveryPending || (this.categoryDirty && action !== 'library.symbols.category')) {
       this.error.textContent = 'Save or revert pending library fields first.';
@@ -466,6 +631,8 @@ export class SymbolLibraryBrowser {
     }
     const r = this.selected;
     let values: Record<string, unknown> = { key: r?.body.key, source: r?.source };
+    if (placementOptions) values.placement_options = true;
+    if (confirmedRevisions) values.confirmed_revisions = confirmedRevisions;
     if (action === 'library.symbols.category')
       values = {
         id: this.categoryId.value || null,
@@ -500,7 +667,7 @@ export class SymbolLibraryBrowser {
       ].includes(action);
       if (handoff) {
         this.publication = false;
-        this.owner.close();
+        await this.owner.close(action);
       }
       if (reply.snapshot) {
         await this.owner.apply(reply);
@@ -512,6 +679,12 @@ export class SymbolLibraryBrowser {
       this.recoveryPending = false;
       if (reply.symbol_library) {
         this.data = reply.symbol_library;
+        if (action === 'library.symbols.remove' && this.scope.definition === r?.definition) {
+          this.scope = { source: this.scope.source };
+        }
+        if (this.scope.source === 'removed' && !this.data.revisions.some((row) => row.removed)) {
+          this.scope = { source: 'library' };
+        }
         this.render();
       }
     } catch (e) {

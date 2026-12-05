@@ -1,7 +1,17 @@
+import { rectangleCorners } from '../../shared/controls/rectangle-corners';
 import { physicalColours } from '../../shared/controls/physical-colours';
 import { controlHelp } from '../../shared/controls/control-help';
 /** Sheet union inspection uses shared sections and field policy without changing property ownership. */
-import { dimension, dimensionSummary, readDimension } from '../../shared/controls/dimensions';
+import {
+  dimension,
+  dimensionPoints,
+  dimensionSummary,
+  readDimension,
+  formatLength,
+  formatCoordinates,
+  unitName,
+  unitPresentation,
+} from '../../shared/controls/dimensions';
 import type { Context, PropertyRow, SceneRow } from '../../bridge/types';
 import { element } from '../../shared/controls/ui';
 import { schematicFonts } from './schematic-font-properties';
@@ -15,7 +25,7 @@ import { PictureFields } from '../../shared/controls/picture-controls';
 import { textPosition } from './text-position';
 import { keyOf } from '../../bridge/types';
 import { vertexSelection } from '../../shared/drawing/vertex-selection';
-import { ellipseGeometry, pathGeometry } from '../../shared/controls/path-geometry';
+import { arcGeometry, ellipseGeometry, pathGeometry } from '../../shared/controls/path-geometry';
 export class SheetProperties {
   readonly sections = new PropertySections();
   private contextKey = '';
@@ -149,6 +159,7 @@ export class SheetProperties {
                 'text_horizontal',
                 'text_vertical',
                 'stroke_width',
+                'line_pattern',
                 'drawing_colour',
                 'symbol_text_colour',
                 'drawing_style',
@@ -167,21 +178,41 @@ export class SheetProperties {
     if (fonts) groupFor('appearance', 'Appearance').append(fonts.root);
     for (const row of rows) {
       if (row.artwork_vertices && row.key === 'drawing_vertices') {
-        const editor = row.ellipse
-          ? ellipseGeometry(row.artwork_vertices[0], row.artwork_vertices[1])
-          : pathGeometry(row.artwork_vertices, vertices);
-        editor.root.addEventListener('input', () => {
+        const editor = row.arc
+          ? arcGeometry(row.artwork_vertices)
+          : row.ellipse
+            ? ellipseGeometry(row.artwork_vertices[0], row.artwork_vertices[1])
+            : pathGeometry(row.artwork_vertices, vertices);
+        const corners = row.ellipse
+          ? null
+          : rectangleCorners(row.artwork_vertices, row.corner_radii);
+        const geometry = element('div');
+        if (row.sampled_fillet) {
+          const convert = element('button', 'plain', 'Convert to circular arc');
+          convert.onclick = () => {
+            this.draft.stage({ convert_fillet: 'arc' });
+            finish();
+          };
+          geometry.append(convert);
+        }
+        geometry.append(editor.root);
+        if (corners) geometry.append(corners.root);
+        geometry.addEventListener('input', () => {
           let value: string | null = null;
+          let radii: string | null = null;
           try {
-            value = JSON.stringify(editor.read());
+            const outline = editor.read();
+            radii = JSON.stringify(corners?.read(outline) ?? null);
+            value = JSON.stringify(outline);
           } catch {
             /* Retain invalid input for correction. */
           }
           this.draft.stage({
             artwork_vertices: value,
+            ...(corners ? { corner_radii: radii } : {}),
           });
         });
-        groupFor('geometry', 'Geometry').append(editor.root);
+        groupFor('geometry', 'Geometry').append(geometry);
         continue;
       }
       if (fonts?.keys.includes(row.key)) continue;
@@ -193,15 +224,22 @@ export class SheetProperties {
       }
       const group = element('div', 'property-row');
       group.dataset.property = row.key;
-      const label = element('label', 'property-label', row.label);
+      const label = element('label', 'property-label');
+      const caption = unitPresentation(element('span', '', row.label), (node) => {
+        node.textContent = unitName(row.label);
+      });
+      label.append(caption);
       group.dataset.scope = row.scope;
-      label.title = `${row.scope}\n${row.label}\n${row.applicable} applicable · ${row.unsupported} unsupported · ${row.restricted} restricted${row.origin ? '\nSource: ' + row.origin : ''}`;
+      unitPresentation(label, (node) => {
+        node.title = `${row.scope}\n${unitName(row.label)}\n${row.applicable} applicable · ${row.unsupported} unsupported · ${row.restricted} restricted${row.origin ? '\nSource: ' + row.origin : ''}`;
+      });
       if (row.applicable < count)
         label.append(element('span', 'property-count', `${row.applicable}/${count}`));
       if (!textOnly) label.append(element('span', 'property-scope', row.scope));
       if (row.editable && row.choices?.length) {
         const select = element('select', 'property-input');
         select.id = 'property-' + row.key;
+        select.setAttribute('aria-label', row.label);
         label.htmlFor = select.id;
         if (row.mixed) {
           const mixed = element('option', '', 'Mixed');
@@ -214,8 +252,14 @@ export class SheetProperties {
           option.value = id;
           select.append(option);
         }
+        if (row.key === 'line_pattern') {
+          const reset = element('option', '', 'Use default');
+          reset.value = '__inherit';
+          select.append(reset);
+        }
         select.value = row.value ?? '';
-        select.onchange = () => this.draft.stage({ [row.key]: select.value });
+        select.onchange = () =>
+          this.draft.stage({ [row.key]: select.value === '__inherit' ? null : select.value });
         group.append(label, select);
       } else if (row.editable && row.kind === 'physical_colours') {
         const colours = physicalColours(row.value, row.mixed, (value) =>
@@ -241,7 +285,11 @@ export class SheetProperties {
         input.setAttribute('aria-label', row.label);
         label.htmlFor = input.id;
         if (row.kind === 'length') {
-          dimension(input);
+          dimension(input, row.label, caption);
+          input.dataset.original = input.value;
+        }
+        if (row.kind === 'point') {
+          dimensionPoints(input, row.label, caption);
           input.dataset.original = input.value;
         }
         input.title = [
@@ -276,8 +324,16 @@ export class SheetProperties {
           `property-value${row.kind === 'text' ? ' property-text-value' : ''}`,
           row.display,
         );
-        value.title = `${row.display}\n${row.reason}`;
-        value.setAttribute('aria-label', `${row.label}: ${row.display}`);
+        unitPresentation(value, (node) => {
+          const display = row.coordinates
+            ? formatCoordinates(row.coordinates)
+            : row.kind === 'length' && row.value !== null
+              ? formatLength(row.value)
+              : row.display;
+          node.textContent = display;
+          node.title = `${display}\n${row.reason}`;
+          node.setAttribute('aria-label', `${unitName(row.label)}: ${display}`);
+        });
         group.append(label, value);
       }
       if (textOnly && row.key === 'drawing_style') {

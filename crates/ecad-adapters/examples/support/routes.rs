@@ -30,6 +30,7 @@ fn probe(count: u128) -> Result<Value, Box<dyn Error>> {
             [Terminal::new(terminal, "1")?],
         )?)?;
         project.insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: AnchorId::new(id)?,
             view,
             terminal,

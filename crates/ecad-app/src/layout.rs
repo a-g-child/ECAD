@@ -61,6 +61,10 @@ pub enum LayoutError {
     MixedViews,
     /// Select anchors to move attached routes; electrical objects have no drawing origin.
     UnsupportedTarget(ObjectRef),
+    /// A selected wire needs both attached anchors included through the group.
+    UncarriedRoute(RouteId),
+    /// A selected cable depiction needs both of its endpoint symbols in the group.
+    UncarriedCable(CableId),
     /// Distribution needs at least three distinct objects.
     TooFewObjects,
     /// Original missing-reference, coordinate, or route validation failure.
@@ -74,6 +78,12 @@ impl fmt::Display for LayoutError {
             Self::UnsupportedTarget(target) => write!(
                 f,
                 "{target:?} has no supported layout origin; move connected routes through their anchors"
+            ),
+            Self::UncarriedRoute(_) => f.write_str(
+                "Select the symbols or terminal anchors at both ends of the selected wire to move it with the group"
+            ),
+            Self::UncarriedCable(_) => f.write_str(
+                "Select the symbols at both ends of the selected cable to move it with the group"
             ),
             Self::TooFewObjects => {
                 f.write_str("distribution requires at least three distinct objects")
@@ -138,6 +148,33 @@ pub(crate) fn layout_origins(
     let drawing = project.drawing();
     let selected = selection.into_iter().collect::<BTreeSet<_>>();
     for target in selected.iter().copied() {
+        if let ObjectRef::ObjectLabel(owner) = target
+            && project.object_label_carried(owner, &selected)
+        {
+            continue;
+        }
+        // Resolve cable depictions after the independent origins establish the view.
+        if matches!(target, ObjectRef::Cable(_)) {
+            continue;
+        }
+        if let ObjectRef::Route(id) = target {
+            project.require_object(target)?;
+            let route = drawing.route(id).expect("required route");
+            let carried = route.anchors.iter().all(|anchor| {
+                anchor.is_some_and(|id| {
+                    selected.contains(&ObjectRef::Anchor(id))
+                        || project
+                            .symbol_anchor_owner(id)
+                            .is_some_and(|owner| selected.contains(&ObjectRef::Symbol(owner)))
+                })
+            });
+            if !carried {
+                return Err(LayoutError::UncarriedRoute(id));
+            }
+            // Its real anchors own the transform. Do not invent an independent wire origin
+            // or apply the same offset a second time to explicitly selected internal routes.
+            continue;
+        }
         if let ObjectRef::Anchor(id) = target
             && let Some(owner) = project.symbol_anchor_owner(id)
         {
@@ -148,6 +185,10 @@ pub(crate) fn layout_origins(
         }
         project.require_object(target)?;
         let (current_view, origin) = match target {
+            ObjectRef::ObjectLabel(owner) => (
+                project.object_label_base(owner)?.0,
+                project.object_label_position(owner)?,
+            ),
             ObjectRef::Symbol(id) => {
                 let item = project.symbol_representation(id).expect("required symbol");
                 (item.view, item.origin)
@@ -175,6 +216,19 @@ pub(crate) fn layout_origins(
         }
         view = Some(current_view);
         origins.insert(target, origin);
+    }
+    for target in &selected {
+        if let ObjectRef::Cable(id) = target {
+            let carried = view
+                .and_then(|v| project.symbol_cable_link(v, *id))
+                .is_some_and(|link| {
+                    selected.contains(&ObjectRef::Symbol(link.a))
+                        && selected.contains(&ObjectRef::Symbol(link.b))
+                });
+            if !carried {
+                return Err(LayoutError::UncarriedCable(*id));
+            }
+        }
     }
     Ok((view.ok_or(LayoutError::EmptySelection)?, origins))
 }
@@ -210,6 +264,7 @@ pub(crate) fn layout_plan_candidate(
         unchanged: BTreeSet::new(),
         affected_routes: BTreeSet::new(),
     };
+    let mut label_commands = Vec::new();
     let mut anchors = BTreeMap::new();
     let mut symbols = BTreeMap::new();
     for (target, before) in origins {
@@ -222,14 +277,31 @@ pub(crate) fn layout_plan_candidate(
             });
         }
         let changed = match target {
-            ObjectRef::Symbol(id) => {
-                if matches!(operation, LayoutOperation::Transform(_)) {
-                    return Err(LayoutError::UnsupportedTarget(target));
-                }
+            ObjectRef::ObjectLabel(_) => {
                 if before != after {
-                    symbols.insert(id, after);
+                    label_commands.push(Command::SetProperty {
+                        target,
+                        property: PropertyId::DrawingPosition,
+                        value: PropertyValue::Point(after),
+                    });
                 }
                 before != after
+            }
+            ObjectRef::Symbol(id) => {
+                if matches!(
+                    operation,
+                    LayoutOperation::Transform(DrawingTransform::Rotate { .. })
+                ) {
+                    return Err(LayoutError::UnsupportedTarget(target));
+                }
+                let mirrored = matches!(
+                    operation,
+                    LayoutOperation::Transform(DrawingTransform::Mirror { .. })
+                );
+                if before != after || mirrored {
+                    symbols.insert(id, after);
+                }
+                before != after || mirrored
             }
             ObjectRef::Picture(id) => {
                 if matches!(operation, LayoutOperation::Transform(_)) {
@@ -296,13 +368,22 @@ pub(crate) fn layout_plan_candidate(
             .iter()
             .map(|r| r.id)
             .collect();
-        plan.commands.push(
+        let command = if let LayoutOperation::Transform(DrawingTransform::Mirror { pivot, axis }) =
+            operation
+        {
+            crate::SymbolCommand::MirrorGroup {
+                symbols: symbols.into_keys().collect(),
+                anchors: std::mem::take(&mut anchors).into_keys().collect(),
+                pivot,
+                axis,
+            }
+        } else {
             crate::SymbolCommand::MoveGroup {
                 symbols,
                 anchors: std::mem::take(&mut anchors),
             }
-            .into(),
-        );
+        };
+        plan.commands.push(command.into());
     }
     if !anchors.is_empty() {
         plan.affected_routes = project
@@ -322,6 +403,7 @@ pub(crate) fn layout_plan_candidate(
         };
         plan.commands.push(Command::Route(command));
     }
+    plan.commands.extend(label_commands);
     let mut candidate = project.clone();
     let mut commands = Vec::new();
     for command in std::mem::take(&mut plan.commands) {

@@ -4,7 +4,7 @@ import { GridControl } from './grid-control';
 /** The shell owns every pane boundary. Content scrolls inside its own grid cell. */
 import { EditorSurfaces } from './editor-surfaces';
 import { WorkspacePanes } from './workspace-panes';
-import { closeButton, element, icon } from '../shared/controls/ui';
+import { closeButton, element, tool } from '../shared/controls/ui';
 import { native } from '../bridge/transport';
 import { commandSearchButton, createQuickAccess, createRibbon } from './ribbon';
 import type { Context } from '../bridge/types';
@@ -17,11 +17,17 @@ export function createShell(
   const menu = element('header', 'menubar');
   menu.dataset.focus = 'workspace';
   const brand = element('div', 'brand');
-  brand.append(icon('properties'), element('strong', '', 'ECAD'));
+  const mark = element('img');
+  mark.src = '/ecad-mark.png';
+  mark.alt = '';
+  mark.width = mark.height = 24;
+  brand.append(mark, element('strong', '', 'ŒCAD'));
   menu.append(brand, createQuickAccess(action));
   workspaceMenuBar(menu, action);
   const title = element('div', 'document-title');
-  menu.append(title, commandSearchButton(action));
+  const preferences = tool('Preferences', 'settings', () => action('workspace.appearance'));
+  preferences.dataset.action = 'workspace.appearance';
+  menu.append(title, commandSearchButton(action), preferences);
   if (native && /Mac/.test(navigator.platform)) {
     menu.classList.add('mac-titlebar');
     menu.dataset.tauriDragRegion = '';
@@ -48,7 +54,7 @@ export function createShell(
   canvas.dataset.focus = 'canvas';
   canvas.setAttribute('aria-label', 'Drawing canvas');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.classList.add('drawing', 'visual-drawing');
+  svg.classList.add('drawing', 'visual-drawing', 'drawing-sheet-display');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', 'Electrical drawing');
   canvas.id = 'sheet-editor-panel';
@@ -89,7 +95,19 @@ export function createShell(
   const units = element('span', 'status-cell', 'mm');
   const connection = element('span', 'status-cell', 'Rust engine');
   const grid = new GridControl(action);
-  status.append(statusText, selectionStatus, zoom, units, connection, grid.button);
+  const undoSheetDeletion = element('button', 'plain', 'Undo sheet deletion');
+  undoSheetDeletion.hidden = true;
+  undoSheetDeletion.dataset.action = 'document.undo';
+  undoSheetDeletion.onclick = () => action('document.undo', capture());
+  status.append(
+    undoSheetDeletion,
+    statusText,
+    selectionStatus,
+    zoom,
+    units,
+    connection,
+    grid.button,
+  );
   const surfaces = new EditorSurfaces(workspace, panes, tabs, selectionStatus, zoom);
   surfaces.register('sheet', {
     grid: sheetGridContext,
@@ -135,6 +153,7 @@ export function createShell(
     inspectorCount,
     grid,
     statusText,
+    undoSheetDeletion,
     selectionStatus,
     zoom,
     connection,

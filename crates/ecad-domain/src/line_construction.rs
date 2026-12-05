@@ -92,6 +92,19 @@ impl LineCapture {
             self.consider(SnapPrimitive::Segment(pair[0], pair[1]));
         }
     }
+    /// Visit the visible geometry of rectangular or free path artwork.
+    pub fn artwork_path(&mut self, points: &[Point], radii: [u32; 4]) {
+        if let Some(sides) = crate::DrawingRectangle::rounded_sides(points, radii) {
+            for (side, arc) in sides {
+                self.consider(side);
+                if let Some(arc) = arc {
+                    self.consider(arc);
+                }
+            }
+        } else {
+            self.path(points);
+        }
+    }
     /// Visit one primitive. Bounds outside the pointer window need no equation solving.
     pub fn consider(&mut self, shape: SnapPrimitive) {
         let (a, b) = shape.bounds();
@@ -121,6 +134,27 @@ impl LineCapture {
                 point(s, t * dx, t * dy).into_iter().collect()
             }
             SnapPrimitive::Ellipse(..) => ellipse_contacts(a, b, reference, p, self.relation),
+            SnapPrimitive::QuarterCircle { centre, corner } => {
+                let Some(curve) = shape.supporting_curve() else {
+                    return;
+                };
+                let (min, max) = curve.bounds();
+                let mut contacts = ellipse_contacts(min, max, reference, p, self.relation);
+                contacts.retain(|hit| shape.includes_quadrant(*hit));
+                if self.relation == LineRelation::Nearest {
+                    contacts.extend([
+                        Point {
+                            x: centre.x,
+                            y: corner.y,
+                        },
+                        Point {
+                            x: corner.x,
+                            y: centre.y,
+                        },
+                    ]);
+                }
+                contacts
+            }
         };
         for hit in contacts {
             if hit == self.start {

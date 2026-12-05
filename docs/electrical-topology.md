@@ -96,3 +96,177 @@ Reports now expose device classification and fixed-link membership separately. T
 Cable construction uses project v26, reusable body v8 and library v6; terminal bridges use project v25, reusable body v7 and library v5; classified-device storage uses project v24, reusable body v6 and library v4; fixed links alone retain project v23/body v5/library v3; absent content retains older canonical capability choices. The initial design decision alone added no schema version. Other structures must introduce capabilities only with validated model behavior. Use the [local check profiles](testing-strategy.md#local-check-profiles) for each implementation slice and record actual platform/scale limits in the checklist.
 
 Selected cable parts now guard membership, construction and actual nominal-area edits. Explicit source-to-real core maps compare complete pair/screen coverage without creating project groups or bonds; source references do not replace actual conductor marks/colours. Clear affected selections/requirements explicitly before incompatible changes. See the [cable-part contract](manufacturer-parts.md#cable-parts-headless-core) and [ADR 0111](decisions/0111-explicit-cable-part-core-mapping.md).
+
+## Connectors and cable attachments
+
+Status: first bounded implementation, 2026-11-30. Normal library symbols can
+present a named real connector as one cable attachment or as detailed terminal
+pins. Device/subsystem cable endpoints remain compatible with legacy projects;
+new connector references narrow the actual contact group. See
+[decision 0167](decisions/0167-connector-symbols-and-cable-views.md) for delivery
+boundaries and persistence versions.
+
+### Connector identity and ownership
+
+A connector is an identified, named group of real terminals. It can be a port on
+an equipment device, such as `-A1.ETH1`, or belong to a standalone connector device,
+such as `-X1`. Equipment may expose several independently addressed connectors.
+A port does not create another device or another BOM row. An actual separately
+installed connector can be its own device and receive its own MFP assignment.
+
+The connector owns its contact membership and connector-local reference labels;
+its contacts resolve existing terminal identities owned by that device. Grouping
+terminals does not duplicate them, connect them together or change existing wire
+attachments. The initial physical groups do not overlap. Showing the same group
+in another symbol or sheet adds a representation of its existing identity.
+
+Connector-local references allow `ETH1/1` and `ETH2/1` without confusing the two
+contacts. Current terminal numbers and publishable symbol pin labels are unique
+within their existing owners. Introduce explicit connector-local namespaces and
+pin groups before supporting repeated visible `1` labels on a multi-port symbol;
+do not weaken existing uniqueness checks or use coordinates to disambiguate them.
+Local labels remain separate from terminal, symbol-pin and MFP-contact IDs.
+
+### Cable attachment and actual wiring
+
+A cable has ordered ends A/B and individually identified member conductors. A
+cable-end attachment names one exact connector group. The existing A/B identities
+remain aligned with the corresponding conductor ends. Core terminations at an
+attached end must reference contacts belonging to that connector, subject to the
+existing ownership and interface-exposure rules. Existing whole-device and
+subsystem endpoints remain readable; loading a legacy cable must not invent a
+connector group or choose one by proximity.
+
+A collapsed cable attachment means “this cable goes to this connector”. It does
+not join the connector contacts into a common electrical node, terminate all cores
+on one pin, or establish a pinout. The overview may be drawn before its core map
+is complete. Attaching a cable, defining its core map and drawing its route are
+separate operations with separate, clear completion states.
+
+A cable-core map and a detailed wiring sheet edit the same real conductor-end to
+terminal attachments. There is one authoritative wiring model, not an internal map
+and a separate drawing-owned copy. A table/map edit updates the detailed drawing's
+live data; drawing a wire to a real pin updates the map. A wire merely drawn near a
+pin establishes nothing. Incompatible existing route geometry must be resolved
+explicitly in the closed proposal, with exact all-view undo.
+
+Any initially bounded single-cable-per-connector rule must be explicit in the
+operation and validation. Breakout/branch assemblies need a deliberate extension,
+not an unvalidated second attachment. Cable termination and plug/socket mating
+are different relations: adding a connector or drawing two faces together must
+not invent contact-to-contact mating or continuity.
+
+### Automatic and custom core mapping
+
+Automatic is the default for a fresh cable/connector mapping. Match unique,
+identical cable-local core references to connector-local contact references:
+wire/core `1` to pin `1`, `2` to `2`, and so on. Generic creation can explicitly
+allocate those references together with stable IDs. A source cable type may
+supply its own core references. Global wire numbers, IDs, row order, colours,
+geometry, protocol names and MFP descriptions are not matching keys. `01` and
+`1` remain distinct; missing or ambiguous references stay unresolved.
+
+Custom wiring uses the actual cores and terminals on a detailed symbol/sheet.
+**Define on a detailed sheet** creates unresolved core ends. Existing termination
+and wiring tools then define their explicit correspondence, including crossovers.
+Selecting the same connectors again depicts their existing cable and preserves
+its current wiring. A future reusable pinout editor can present those attachments
+as a separate map; it must not introduce a second authoritative wiring model.
+
+Capture the effective links and exact source references in the proposal. Retain
+actual attachments across renaming, moving or redrawing objects; editing a label
+must never silently rewire a cable. Reference matching happens when preparing an
+explicit new proposal, not while rendering or committing it. A later reusable
+pinout definition can supply a correspondence, but applying it still resolves to
+these same real conductor/terminal identities.
+
+Calling a connector or cable Ethernet supplies no mandatory wiring scheme. A
+library may offer a reusable default pinout; explicit custom wiring remains
+possible. Protocol verification, mating compatibility and checked manufacturer
+capabilities remain separate from geometry and reference matching.
+
+### Connected unused and unresolved contacts
+
+Every displayed contact must retain a meaningful connection state:
+
+- **Connected:** actual attached conductor ends, retaining all of them when more
+  than one end is attached under the existing terminal rules.
+- **Intentionally unused:** explicitly declared unwired at this connector, shown
+  with a no-connect indication where appropriate.
+- **Unresolved:** no connection or intentional-unused declaration has been made.
+
+An absent wire, hidden pin, undrawn route, extra MFP contact or missing map entry
+is not an intentional no-connect. Existing free ends load as unresolved. Reject
+contradictory external wire/bond attachments and intentional-unused declarations,
+or resolve the conflict explicitly in one command. An unused external contact
+makes no assertion about electrical isolation inside the equipment.
+
+A spare cable core retains its real conductor identity. Explicit spare-core end
+declarations remain later work; free core ends currently remain unresolved. Thus
+a core is not deleted because it has no visible route. Completion checks account for
+both all connector contacts and all member core ends, including extras. An
+overview can remain usable while those details are unresolved.
+
+### Overview and detail representations
+
+A symbol can show a connector as one cable attachment point or expand it into
+individual contact pins. Changing presentation changes neither connector nor
+terminal/cable identity. A collapsed point is typed as a connector attachment,
+not a real terminal to which ordinary single wires can be accidentally attached.
+Symbols can show the relevant connector or contact subset while retaining all
+underlying contacts for mapping and completion checks.
+
+For example, an overview can show:
+
+```text
+-A1.ETH1 ───────── -W1 ───────── -A2.ETH1
+```
+
+A separate wiring sheet places existing representations of `-A1.ETH1`, `-W1`
+and `-A2.ETH1`, exposes their real contacts/cores and shows the actual selected
+pin-to-wire connections. A third sheet may show only one end or a connection
+label. All views refer to the same objects. Exact-identity navigation opens their
+available detail representations without requiring a single preferred sheet.
+Deleting a drawing representation preserves the physical connector and cable.
+
+### MFP library and pinout boundaries
+
+Preserve the symbol → assigned MFP → future pinout/connection-label direction.
+Symbol pins and connector groups describe generic connection intent. MFP contacts
+and cable-part cores remain immutable source identities, with explicit bindings
+to real terminals/conductors. Connector artwork, profile geometry and pinout
+correspondence are separate reusable definitions. A map may be authored without
+placing a detail drawing, and a detail drawing needs no extra hidden mapping.
+
+Equipment keeps its existing MFP ownership. A connector port is not automatically
+an independently purchased part. Per-port source associations must distinguish
+interface/reference information from separately installed connector equipment,
+so adding an overview or pinout never duplicates the BOM.
+
+### Implementation and acceptance boundaries
+
+Committed group, attachment, unused-state and wiring changes belong to validated
+application commands with closed previews, captured revisions and exact rollback
+and undo. Extend indexed pinned-instance ownership and reusable identity maps to
+include connectors; external attachments still respect exposed-terminal rules.
+Published source changes remain explicit and consuming projects stay pinned.
+
+Version persistence deliberately when the first complete slice is implemented.
+Keep storage DTOs and bridge projections separate, preserve old canonical
+encodings when new data is absent, and bundle the exact connector/source/mapping
+information needed offline. Do not reserve a schema number in this design text.
+
+Acceptance must cover equipment with two identically numbered ports, standalone
+connectors, fresh automatic mapping, custom crossovers, intentional unused pins
+and spare ends, unresolved drafts, both cable ends, source-owned objects and
+interfaces, table/drawing agreement across sheets, exact undo/redo, failed/stale
+operations and offline reopen. The [roadmap](roadmap.md#connector-and-cable-views)
+owns the implementation sequence. No new connector runtime feature is claimed
+by this contract alone.
+
+The simple MFP picker assigns a part only, with no Automatic/Custom controls or
+contact graph. Detailed contact changes belong to a detailed symbol. Such
+selection-only assignments remain Unverified and do not assert spare contacts.
+Equipment-port MFP references are stored separately from the device BOM selection.
+The first cable overview stroke is straight between symbol origins; authored
+cable bends, multi-port artwork and reusable pinout adoption remain later work.

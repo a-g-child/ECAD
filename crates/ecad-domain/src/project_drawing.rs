@@ -19,10 +19,11 @@ impl Project {
         self.check_drawing_references(&drawing)?;
         self.check_symbol_drawing(&drawing)?;
         self.check_sheet_views(&drawing)?;
-        if !drawing.connection_labels.is_empty() {
+        if !drawing.connection_labels.is_empty() || !self.global_labels.is_empty() {
             let mut candidate = self.clone();
             candidate.drawing = drawing.clone();
             candidate.validate_connection_labels()?;
+            candidate.validate_global_labels()?;
         }
         Ok(std::mem::replace(&mut self.drawing, drawing))
     }
@@ -45,6 +46,12 @@ impl Project {
     /// # Errors
     /// Returns identity, reference, role, or in-use failures without partial mutation.
     pub fn remove_drawing_view(&mut self, id: ViewId) -> Result<DrawingView, DrawingError> {
+        if self.global_labels.values().any(|l| l.view == id)
+            || self.symbol_representations().any(|s| s.view == id)
+            || self.symbol_cable_links().any(|l| l.view == id)
+        {
+            return Err(DrawingError::ViewInUse(id));
+        }
         if self
             .sheets()
             .iter()
@@ -77,6 +84,9 @@ impl Project {
             .symbols
             .values()
             .any(|r| r.appearance.style == Some(id) || r.text_appearance.style == Some(id))
+            || self
+                .symbol_cable_links()
+                .any(|l| l.appearance.style == Some(id))
         {
             return Err(DrawingError::StyleInUse(id));
         }
@@ -146,9 +156,28 @@ impl Project {
         property: PropertyId,
     ) -> Result<PropertyState, ModelError> {
         let observation = self.property(target, property)?;
+        if let ObjectRef::ObjectLabel(owner) = target
+            && property == PropertyId::DrawingPosition
+        {
+            return Ok(PropertyState::Field(PropertyValue::Point(
+                self.object_label_offset(owner)?,
+            )));
+        }
+        if let ObjectRef::CablePath { view, cable } = target
+            && property == PropertyId::DrawingVertices
+        {
+            return Ok(PropertyState::Field(PropertyValue::Points(
+                self.symbol_cable_link(view, cable)
+                    .expect("validated depiction")
+                    .points
+                    .clone(),
+            )));
+        }
         if property.is_inheritable() {
             Ok(PropertyState::Override(
-                if let ObjectRef::Symbol(id) = target {
+                if let ObjectRef::CablePath { view, cable } = target {
+                    self.cable_path_override(view, cable, property)
+                } else if let ObjectRef::Symbol(id) = target {
                     self.symbol_override(id, property)
                 } else {
                     self.drawing.override_value(target, property)
@@ -168,9 +197,24 @@ impl Project {
         state: PropertyState,
     ) -> Result<PropertyState, ModelError> {
         let previous = self.property_state(target, property)?;
+        if let ObjectRef::ObjectLabel(owner) = target
+            && property == PropertyId::DrawingPosition
+        {
+            if let PropertyState::Field(PropertyValue::Point(offset)) = state {
+                self.set_object_label_offset(owner, offset)?;
+                return Ok(previous);
+            }
+            return Err(PropertyError::WrongType {
+                property,
+                expected: PropertyValueKind::Point,
+            }
+            .into());
+        }
         match state {
             PropertyState::Override(value) if property.is_inheritable() => {
-                if let ObjectRef::Symbol(id) = target {
+                if let ObjectRef::CablePath { view, cable } = target {
+                    self.set_cable_path_override(view, cable, property, value)?;
+                } else if let ObjectRef::Symbol(id) = target {
                     self.set_symbol_override(id, property, value)?;
                 } else {
                     self.drawing.set_override(target, property, value)?;

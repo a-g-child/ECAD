@@ -84,7 +84,14 @@ impl DesktopBridge {
             ));
         }
         let project = self.document.session().project();
-        let mut commands = properties::patch(project, context.selection.clone(), changes)?;
+        let mut commands = properties::patch(
+            project,
+            context
+                .selection
+                .iter()
+                .map(|t| project.drawing_property_target(*t, context.view)),
+            changes,
+        )?;
         if let Some(value) = picture {
             let edit: PictureEdit =
                 serde_json::from_value(value).map_err(|e| BridgeError::new("picture", e))?;

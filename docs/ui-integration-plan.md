@@ -1,6 +1,6 @@
 # UI integration and workflow plan
 
-Status: agreed direction, 2026-11-20. UI1 has Drawing Arrange plus Electrical/Review group dropdowns and saved pins; UI2 has its first existing-command rollout. Remembered Drafting/Inspecting layouts and working-only Library access are implemented; broader consolidation and later integration slices remain pending. Consolidate the working desktop before expanding the next major feature area. Use the supplied SolidCraft screenshots as a reference for clear command groups, distinct icons and optional ribbon pins. Keep ECAD’s existing shared shell, real editor sessions and command architecture.
+Status: agreed direction, 2026-11-20. UI1 has Drawing Arrange plus Electrical/Review group dropdowns and saved pins; UI2 has its first existing-command rollout. Remembered Drafting/Inspecting layouts and working-only Library access are implemented; broader consolidation and later integration slices remain pending. Consolidate the working desktop before expanding the next major feature area. Use the supplied SolidCraft screenshots as a reference for clear command groups, distinct icons and optional ribbon pins. Keep ŒCAD’s existing shared shell, real editor sessions and command architecture.
 
 The first delivery should make existing functionality easier to find and leave more useful drawing space. Later deliveries should connect working headless capabilities to complete user flows. Features whose engine or application policy is still missing need separate implementation, rather than an enabled-looking button.
 
@@ -18,7 +18,7 @@ Command discovery now searches registry descriptions/keywords/categories and act
 
 File consolidation is delivered: project lifecycle/metadata/profiles use File and Quick access, and labelled command search is visible in the application header. The duplicate File ribbon and permanent scroll banner are removed. See [ADR 0119](decisions/0119-file-menu-and-search-access.md) and the [verification record](implementation-checklist.md#file-menu-and-visible-search).
 
-The next visual refinement separates ECAD-owned palette families from Light/Dark/System,
+The next visual refinement separates ŒCAD-owned palette families from Light/Dark/System,
 adds semantic editor identity colours and moves the retained editor tabs to bottom
 pills. See [theme analysis](interface-themes.md) and
 [ADR 0129](decisions/0129-interface-palettes-and-bottom-editor-pills.md). Existing
@@ -107,7 +107,7 @@ Use the page tree as the primary sheet opener. Evaluate moving the second Open s
 
 Status: visual direction added from the supplied SolidCraft references, 2026-11-20. The first production foundation is implemented: shared theme/density tokens, Appearance preferences and compact segmented grid settings ([ADR 0120](decisions/0120-appearance-foundations-and-segmented-choices.md)). The first workbench rollout adds distinct drawing glyphs, larger ribbon icons and aligned electrical/page-tree rows. Definition/catalogue trees now share semantic rows and selection styling ([ADR 0122](decisions/0122-definition-and-catalogue-tree-presentation.md)); shared header/menu styling and bounded keyboard-accessible menus are also implemented ([ADR 0123](decisions/0123-shared-headers-and-bounded-menus.md)); Preferences now has real Appearance, Layout and Measurement units pages with search and page reset ([ADR 0124](decisions/0124-navigable-workspace-preferences.md)). Shortcut/input settings and floating tool hosting remain pending. It extends the earlier functional consolidation with compact dialogs, clearer trees/ribbons and navigable preferences. The earlier light-only constraint applied to the first functional prototype; light, dark and System-following appearance are now part of this exploration. System/Compact is the initial workspace choice; saved preferences take precedence.
 
-Use the reference's disciplined spacing, aligned controls, clear selection states and restrained surfaces. Keep ECAD's electrical vocabulary and workflows. A dark shell alone does not supply the intended improvement. Compare layouts at the same logical viewport size: high-resolution screenshots cannot establish how many usable controls fit in ECAD.
+Use the reference's disciplined spacing, aligned controls, clear selection states and restrained surfaces. Keep ŒCAD's electrical vocabulary and workflows. A dark shell alone does not supply the intended improvement. Compare layouts at the same logical viewport size: high-resolution screenshots cannot establish how many usable controls fit in ŒCAD.
 
 The ribbon, browser and inspector now use inset floating-style cards over a shared canvas surround, with rounded corners, themed shadows and consistent 8 px gaps ([ADR 0128](decisions/0128-floating-workbench-surfaces.md)). They remain anchored to the shared shell tracks; free dragging and floating tool hosting retain their separate follow-up contracts. The ribbon body remains 96 px high and collapse controls continue to reclaim their existing tracks.
 
@@ -126,7 +126,7 @@ Project properties, company/contact profiles, drawing defaults and sheets/paper 
 
 The second preferences reference is also an interaction model: important small choice sets are visible together. Do not convert every field to a dropdown or every enum to a row of buttons.
 
-| Decision | Preferred control | ECAD examples |
+| Decision | Preferred control | ŒCAD examples |
 | --- | --- | --- |
 | Two to five short, mutually exclusive choices that fit clearly | Labelled segmented radio group | System/Light/Dark, Compact/Comfortable, grid Dots/Lines, display units |
 | A few alternatives whose spatial effect matters | Small labelled visual choices | Drafting/Inspecting pane layouts, paper orientation, text alignment |
@@ -524,7 +524,7 @@ The earlier Remove segment operation is now named Collapse section: it reconnect
 
 Deleting the upper horizontal section of an inverted-U wire must leave both surviving sides in place, with a real electrical break and two floating ends at the removed section's original vertices. No replacement leg is generated. Dragging a surviving section continues to preserve its neighboring connections until an explicit delete/disconnect operation changes them.
 
-A conductor is one physical continuous wire/core in ECAD, rather than an arbitrary graphical net. An interior cut therefore needs separate physical conductor identities and routes for surviving pieces. Preserve attached outer terminal identities and unaffected geometry. Review numbering, physical properties, cable/core assignments, pair/screen coverage, selected part mappings, pinned ownership and every other view of the original conductor. Do not retain electrically connected endpoints behind a graphical gap, duplicate a wire number, or silently put two disconnected pieces into one continuous cable core. Cable construction changes require an explicit mapping review; cable overview floating ends remain separate from individual-core attachment intent.
+A conductor is one physical continuous wire/core in ŒCAD, rather than an arbitrary graphical net. An interior cut therefore needs separate physical conductor identities and routes for surviving pieces. Preserve attached outer terminal identities and unaffected geometry. Review numbering, physical properties, cable/core assignments, pair/screen coverage, selected part mappings, pinned ownership and every other view of the original conductor. Do not retain electrically connected endpoints behind a graphical gap, duplicate a wire number, or silently put two disconnected pieces into one continuous cable core. Cable construction changes require an explicit mapping review; cable overview floating ends remain separate from individual-core attachment intent.
 
 An explicit intentionally-unconnected directive belongs to an actual free conductor end (conductor identity plus A/B) or unused terminal identity. Its X-like drawing symbol projects that state at the corresponding endpoint/terminal placement; it is not a coordinate-only decoration or a global DRC waiver. An unmarked open end remains unresolved. Deleting a segment never adds this directive automatically. Reconnecting clears or explicitly resolves the directive; a connected terminal/end cannot retain a contradictory no-connect declaration. Explanatory notes may accompany intent without replacing its typed state. Drafts with both wire ends free need independent end intent.
 

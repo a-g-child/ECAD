@@ -62,6 +62,46 @@ impl ConnectionPreview {
     pub(crate) fn commands(self) -> Vec<Command> {
         self.commands
     }
+    /// Bind explicitly picked free tags to matching ends of the proposed wire in the same transaction.
+    pub fn with_net_endpoints(
+        mut self,
+        session: &Session,
+        labels: &[LabelId],
+    ) -> Result<Self, ConnectionError> {
+        let mut candidate = self.candidate(session)?;
+        for id in labels {
+            let mut label = *candidate
+                .global_labels()
+                .get(id)
+                .ok_or(ConnectionError::Endpoints)?;
+            let route = candidate
+                .drawing()
+                .route(self.route)
+                .ok_or(ConnectionError::Endpoints)?;
+            let NetAttachment::Free(position) = label.attachment else {
+                return Err(ConnectionError::Endpoints);
+            };
+            if label.view != route.view {
+                return Err(ConnectionError::Endpoints);
+            }
+            let along = if route.points.first() == Some(&position) {
+                0
+            } else if route.points.last() == Some(&position) {
+                10000
+            } else {
+                return Err(ConnectionError::Model(ModelError::NetAttachment(
+                    "The label must be at the wire endpoint",
+                )));
+            };
+            label.attachment = NetAttachment::Wire(route.id, along);
+            let command = Command::GlobalLabel(*id, Some(label));
+            command
+                .apply(&mut candidate)
+                .map_err(ConnectionError::Model)?;
+            self.commands.push(command);
+        }
+        Ok(self)
+    }
     /// Capture selection of an already-routed conductor without a history operation.
     /// # Errors
     /// Rejects a missing conductor or a conductor without a route in the requested view.

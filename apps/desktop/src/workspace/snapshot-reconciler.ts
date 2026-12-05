@@ -130,7 +130,7 @@ export class SnapshotReconciler {
       shell.title.textContent = `${next.name}${next.dirty ? '  •' : ''}`;
       shell.title.title =
         next.path ?? 'Built-in demonstration. Save as to create your own project.';
-      document.title = `${next.dirty ? '● ' : ''}${next.name} — ECAD`;
+      document.title = `${next.dirty ? '● ' : ''}${next.name} — ŒCAD`;
       drawing.setSelection(this.owner.selection.targets, !changed && !sheetChanged);
       explorer.update(next, this.owner.selection.targets, paper.id, replaced);
       templateEditor.update(next.template_editor, !!next.template_tab);

@@ -7,6 +7,10 @@ import { electricalContextActions, selectionContextActions } from './electrical-
 import type { Shell } from './shell';
 export class ElectricalContextMenu {
   private dialog = element('dialog', 'project-menu');
+  private captured: Context | null = null;
+  get capturedContext() {
+    return this.dialog.open ? this.captured : null;
+  }
   private key = '';
   private request = 0;
   private invoked = false;
@@ -85,10 +89,12 @@ export class ElectricalContextMenu {
         JSON.stringify((group ? before.selection : [target]).map(keyOf).sort())
     )
       return;
-    const captured = structuredClone({ ...context, focus: origin });
-    this.origin = origin;
-    this.dialog.setAttribute(
-      'aria-label',
+    const title = group ? `${context.selection.length} selected objects` : this.owner.label(target);
+    this.show(
+      event,
+      context,
+      origin,
+      keyOf(target),
       group
         ? origin === 'tree'
           ? 'Electrical selection actions'
@@ -98,23 +104,42 @@ export class ElectricalContextMenu {
           : target.kind === 'symbol'
             ? 'Symbol menu'
             : 'Drawing object actions',
+      title,
+      group ? context.selection.map(keyOf).join('\n') : `${title}\n${target.kind} · ${target.id}`,
+      group ? selectionContextActions(origin) : electricalContextActions(target.kind, origin),
     );
-    this.key = keyOf(target);
+  }
+  openCanvas(event: MouseEvent) {
+    if (this.active || this.owner.blocked()) return;
+    const context = this.owner.context();
+    if (!context.sheet) return;
+    this.request++;
+    this.show(event, context, 'canvas', '', 'Drawing canvas actions', 'Drawing actions', '', [
+      ...selectionContextActions('canvas'),
+      ['Sheet properties…', 'drawing.sheets.edit'],
+    ]);
+  }
+  private show(
+    event: MouseEvent,
+    context: Context,
+    origin: 'tree' | 'canvas',
+    key: string,
+    label: string,
+    title: string,
+    detail: string,
+    actions: [string, string][],
+  ) {
+    const captured = structuredClone({ ...context, focus: origin });
+    this.captured = captured;
+    this.origin = origin;
+    this.key = key;
     this.invoked = false;
-    const heading = element(
-      'strong',
-      'command-menu-heading',
-      group ? `${context.selection.length} selected objects` : this.owner.label(target),
-    );
-    heading.title = group
-      ? context.selection.map(keyOf).join('\n')
-      : `${heading.textContent}\n${target.kind} · ${target.id}`;
+    this.dialog.setAttribute('aria-label', label);
+    const heading = element('strong', 'command-menu-heading', title);
+    heading.title = detail;
     this.dialog.replaceChildren(
       heading,
-      ...(group
-        ? selectionContextActions(origin)
-        : electricalContextActions(target.kind, origin)
-      ).map(([label, id]) => {
+      ...actions.map(([label, id]) => {
         const button = menuEntry(label, id);
         button.disabled = true;
         button.addEventListener('click', () => {

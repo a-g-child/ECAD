@@ -60,6 +60,7 @@ fn setup(cabled: bool, other_view: bool) -> Session {
         for (n, position) in [(1, p(0, 0)), (2, p(30, 0))] {
             project
                 .insert_terminal_anchor(TerminalAnchor {
+                    label_offset: Default::default(),
                     id: AnchorId::new(v * 10 + n).unwrap(),
                     view,
                     terminal: TerminalId::new(n).unwrap(),

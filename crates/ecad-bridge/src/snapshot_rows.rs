@@ -3,7 +3,11 @@ use crate::dto::{Target, Token};
 use serde::Serialize;
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Snapshot {
+    pub global_labels: Vec<crate::net_labels::LabelRow>,
+    pub cable_cores: std::collections::BTreeMap<String, Vec<(String, String)>>,
+    pub named_nets: Vec<(String, String)>,
     pub project_id: String,
+    pub connectors: Vec<crate::connector_edits::ConnectorRow>,
     pub hierarchy_trail: Vec<crate::hierarchy_navigation::TrailStep>,
     pub design_search: Vec<crate::design_search::DesignSearchRow>,
     pub connection_labels: Vec<crate::connection_label_scene::LabelScene>,
@@ -29,6 +33,7 @@ pub(crate) struct Snapshot {
     pub name: String,
     pub path: Option<String>,
     pub dirty: bool,
+    pub can_undo_sheet_deletion: bool,
     pub views: Vec<ViewRow>,
     pub objects: Vec<TreeRow>,
     pub scene: Vec<SceneRow>,
@@ -58,6 +63,8 @@ pub(crate) struct SceneRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rectangle_vertices: Option<Vec<[String; 2]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub corner_radii: Option<[String; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub route_mode: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route_free_ends: Option<[bool; 2]>,
@@ -65,6 +72,8 @@ pub(crate) struct SceneRow {
     pub route_terminals: Option<[Option<String>; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route_cable: Option<String>,
+    pub cable_symbols: Option<[String; 2]>,
+    pub terminal_unused: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route_wire_number: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +99,7 @@ pub(crate) struct SceneRow {
     pub points: Vec<[f64; 2]>,
     pub colour: String,
     pub width: f64,
+    pub line_pattern: &'static str,
     pub text_height: f64,
     pub font: String,
 }

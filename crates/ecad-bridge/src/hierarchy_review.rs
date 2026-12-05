@@ -37,6 +37,13 @@ impl DesktopBridge {
                 .map_err(error)?
                 .to_string(),
             token: None,
+            selected_object: context
+                .selection
+                .iter()
+                .copied()
+                .next()
+                .filter(|_| context.selection.len() == 1)
+                .map(Into::into),
             selected_sheet: context.sheet.map(|s| s.to_string()),
             new_subsystem: ecad_adapters::RandomIds::subsystem()
                 .map_err(error)?

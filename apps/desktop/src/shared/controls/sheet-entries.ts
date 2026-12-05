@@ -26,9 +26,8 @@ export class SheetEntries {
       input.value = this.values[index()]?.value ?? field.default ?? '';
       const note = element('p', 'settings-note');
       const sync = () => {
-        input.readOnly = !explicit.checked;
         const missing = field.required && !input.value.trim();
-        note.textContent = `${field.kind} · ${explicit.checked ? 'Sheet override' : 'Template default'}${missing ? ' · Required value is missing' : ''}`;
+        note.textContent = `${field.kind} · ${explicit.checked ? 'Sheet value' : field.default === null ? 'Enter a sheet value' : 'Template default'}${missing ? ' · Required value is missing' : ''}`;
       };
       const save = () => {
         const i = index();
@@ -40,7 +39,10 @@ export class SheetEntries {
         changed();
       };
       explicit.addEventListener('change', save);
-      input.addEventListener('input', save);
+      input.addEventListener('input', () => {
+        explicit.checked = true;
+        save();
+      });
       const label = element('label', 'settings-field');
       label.append(explicit, element('span', '', field.label));
       this.root.append(label, input, note);

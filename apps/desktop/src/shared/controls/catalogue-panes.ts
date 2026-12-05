@@ -3,7 +3,7 @@ import { element } from './ui';
 
 export function resizeCataloguePanes(
   root: HTMLElement,
-  library: 'symbol' | 'cable' | 'construction',
+  library: 'symbol' | 'cable' | 'construction' | 'manufacturer',
 ) {
   const panes = Array.from(root.children) as HTMLElement[];
   const key = `ecad.${library}-panes.v1`;

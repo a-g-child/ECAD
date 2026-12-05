@@ -44,7 +44,11 @@ export class ActionAvailability {
     if (
       [
         'drawing.selection.delete',
+        'drawing.selection.remove_from_drawing',
         'drawing.route.edit_segment',
+        'drawing.selection.copy',
+        'drawing.selection.paste',
+        'drawing.connection.convert',
         'drawing.symbol.update',
         'drawing.conductor.termination',
         'project.wires.number',
@@ -58,6 +62,19 @@ export class ActionAvailability {
       ].includes(id)
     )
       return this.owner.drawingEnabled(id, false);
+    if (id === 'drawing.folder.new' || id === 'drawing.folder.remove')
+      return enabled && !this.owner.gesture();
+    if (id === 'drawing.sheet.paste')
+      return (
+        enabled && !!snapshot?.actions.find((a) => a.id === id)?.enabled && !this.owner.gesture()
+      );
+    if (
+      id === 'drawing.sheet.folder' ||
+      id === 'drawing.sheet.delete' ||
+      id === 'drawing.sheet.rename' ||
+      id === 'drawing.sheet.duplicate'
+    )
+      return enabled && !!this.owner.sheet() && !this.owner.gesture();
     if (!enabled || (id === 'document.open' && !this.owner.native)) return false;
     if (
       !this.owner.view() &&
@@ -72,7 +89,11 @@ export class ActionAvailability {
     if (id === 'selection.properties') return this.owner.targets().length > 0;
     if (
       ['drawing.selection.rotate', 'drawing.selection.mirror'].includes(id) &&
-      this.owner.targets().some((t) => t.kind === 'picture' || t.kind === 'symbol')
+      this.owner
+        .targets()
+        .some(
+          (t) => t.kind === 'picture' || (id === 'drawing.selection.rotate' && t.kind === 'symbol'),
+        )
     )
       return false;
     if (layoutActions.has(id))
@@ -83,7 +104,7 @@ export class ActionAvailability {
           .targets()
           .every(
             (t) =>
-              ['anchor', 'label', 'polyline', 'picture', 'symbol'].includes(t.kind) &&
+              ['anchor', 'label', 'polyline', 'picture', 'symbol', 'route'].includes(t.kind) &&
               this.owner.objectViews().get(keyOf(t)) === this.owner.view(),
           )
       );

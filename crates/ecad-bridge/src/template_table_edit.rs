@@ -64,7 +64,7 @@ enum PointerDrag {
 }
 fn signed(s: &str) -> Result<i64, BridgeError> {
     s.parse()
-        .map_err(|_| error("Use signed integer micrometres within the supported range"))
+        .map_err(|_| error("Enter a valid coordinate within the supported range"))
 }
 fn margin_edge(s: &str) -> Result<MarginEdge, BridgeError> {
     match s {
@@ -88,8 +88,9 @@ fn error(e: impl std::fmt::Display) -> BridgeError {
     BridgeError::new("template", e)
 }
 fn number(s: &str) -> Result<u32, BridgeError> {
-    s.parse()
-        .map_err(|_| error("Use nonnegative integer micrometres/counts within the supported range"))
+    s.parse().map_err(|_| {
+        error("Use nonnegative lengths and whole-number counts within the supported range")
+    })
 }
 fn cell(s: &str) -> Result<TemplateCellId, BridgeError> {
     s.parse().map_err(error)
@@ -113,6 +114,7 @@ impl TableEditRow {
             variant,
             table,
             cells,
+            ..
         }) = &context.template_selection
         else {
             return Err(error("Select cells before using Split or Merge"));

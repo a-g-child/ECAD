@@ -36,11 +36,14 @@ and narrow creation recipes; `WorkspaceOperations` owns locking,
 recovery and dispatch. Keep feature behavior in cohesive owners and review again
 before another family pushes the root above 800 lines.
 
-The central Rust action dispatcher is 729 lines after movement/group-layout
-dispatch moved into `layout_dispatch`, fulfilling ADR 0143's extraction trigger.
-Input, registry and revision validation remain central; captured proposal and
-selection checks remain with layout dispatch. Review before growth above 800
-lines and extract the next cohesive family without duplicating common validation.
+The central Rust action dispatcher is 817 lines after movement/group-layout
+commits moved into `layout_dispatch` and closed wire/cable path commits moved into
+`path_dispatch` (ADR 0170). Input, registry and document revision validation remain
+central; captured path/segment selection checks stay with the path dispatcher.
+The remaining declarative review/request match retains a bounded size exception:
+extract the electrical-review family before the next handler family is added or
+the dispatcher reaches 850 lines. Do not add geometry calculations or duplicate
+common invocation validation in that match.
 
 Keep orchestration separate from calculations and IO. Name functions by the operation they perform. Prefer explicit arguments and return types over hidden global state, flag-heavy functions, and long positional parameter lists. Use parameter structs where inputs form a meaningful concept.
 

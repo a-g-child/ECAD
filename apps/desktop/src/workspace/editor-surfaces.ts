@@ -93,6 +93,12 @@ export class EditorSurfaces {
     this.renderStatus();
   }
 
+  rectangleControl(tool: 'fillet' | 'chamfer') {
+    return this.entries
+      .get(this.active)
+      ?.inspector.body.querySelector<HTMLElement>(`[data-rectangle-tool="${tool}"]`);
+  }
+
   inspectorTitle(id: string, title: string) {
     const surface = this.entries.get(id);
     if (!surface) return;

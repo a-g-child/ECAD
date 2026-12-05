@@ -1,6 +1,13 @@
 {
   "identifier": "main-events",
   "description": "Allow workspace windows to receive host refresh, handoff and close-protection events.",
-  "windows": ["main", "symbol-library", "cable-library"],
+  "windows": [
+    "main",
+    "symbol-library",
+    "cable-library",
+    "template-library",
+    "manufacturer-library",
+    "symbol-part-mapping"
+  ],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

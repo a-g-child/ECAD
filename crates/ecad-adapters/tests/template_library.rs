@@ -114,6 +114,53 @@ fn published_revisions_reopen_and_recommendations_never_retarget_exact_variants(
     assert!(!store.lock_path().unwrap().exists());
 }
 #[test]
+fn confirmed_deletion_checks_the_file_version_and_removes_the_complete_family() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = TemplateLibraryFile::new(dir.path().join("templates.json"));
+    let mut publisher = TemplatePublisher::new(store.clone());
+    publisher
+        .publish(revision(1), Recommendation::RecommendPublished)
+        .unwrap();
+    let mut stale = TemplatePublisher::open(store.clone()).unwrap();
+    publisher
+        .publish(revision(2), Recommendation::RecommendPublished)
+        .unwrap();
+    assert!(matches!(
+        stale.delete_family(pin(1)),
+        Err(TemplateLibraryFileError::ExternalChange(_))
+    ));
+    assert!(stale.catalog().revision(pin(1)).is_some());
+    publisher.delete_family(pin(1)).unwrap();
+    assert_eq!(
+        TemplatePublisher::open(store).unwrap().catalog(),
+        &TemplateLibrary::default()
+    );
+}
+#[test]
+fn recorded_publication_order_survives_reload_and_rejects_reordering() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = TemplateLibraryFile::new(dir.path().join("templates.json"));
+    let mut publisher = TemplatePublisher::new(store.clone());
+    for id in [8, 3, 8] {
+        publisher
+            .publish(revision(id), Recommendation::KeepCurrent)
+            .unwrap();
+    }
+    let snapshot = store.load_snapshot().unwrap();
+    assert_eq!(snapshot.catalog.publication_order(), &[pin(8), pin(3)]);
+    let original = fs::read(store.path()).unwrap();
+    let mut data: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    data["publication_order"].as_array_mut().unwrap().reverse();
+    let reversed = decode_template_library(&data.to_string()).unwrap();
+    assert!(matches!(
+        store.save_if_unchanged(&reversed, Some(&snapshot.version)),
+        Err(TemplateLibraryFileError::HistoryRewrite(_))
+    ));
+    assert_eq!(fs::read(store.path()).unwrap(), original);
+    data["publication_order"][1] = data["publication_order"][0].clone();
+    assert!(decode_template_library(&data.to_string()).is_err());
+}
+#[test]
 fn stale_publications_and_noops_preserve_local_state_until_explicit_reload() {
     let dir = tempfile::tempdir().unwrap();
     let store = TemplateLibraryFile::new(dir.path().join("templates.json"));
@@ -267,6 +314,9 @@ fn canonical_catalogue_roundtrips_and_strict_nested_data_is_never_dropped() {
     let fixture = include_str!("fixtures/template-library-v1.json");
     let catalog = decode_template_library(fixture).unwrap();
     assert_eq!(encode_template_library(&catalog).unwrap(), fixture);
+    let mut malformed: serde_json::Value = serde_json::from_str(fixture).unwrap();
+    malformed["publication_order"] = serde_json::Value::Null;
+    assert!(decode_template_library(&malformed.to_string()).is_err());
     let mut full = TemplateLibrary::default();
     full.publish(revision(2)).unwrap();
     full.publish(revision(1)).unwrap();

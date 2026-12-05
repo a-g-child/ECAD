@@ -93,6 +93,7 @@ fn fixture() -> (tempfile::TempDir, DesktopBridge, Value) {
     .unwrap();
     for n in 1..=6 {
         p.insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: AnchorId::new(n).unwrap(),
             view,
             terminal: t(n),
@@ -113,6 +114,7 @@ fn fixture() -> (tempfile::TempDir, DesktopBridge, Value) {
                 paper: Default::default(),
                 template: None,
                 entries: Default::default(),
+                folder: String::new(),
                 inherited_variant: None,
                 placement: Some(SheetViewPlacement {
                     view,

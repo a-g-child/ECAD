@@ -7,6 +7,8 @@ use crate::{
 /// A placed representation of an existing terminal, not a duplicate electrical anchor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TerminalAnchor {
+    /// User placement delta for the live object caption, in document micrometres.
+    pub label_offset: DrawingPoint,
     /// Stable placed-anchor identity; one terminal may have several representations.
     pub id: AnchorId,
     /// Drawing view containing this placement.

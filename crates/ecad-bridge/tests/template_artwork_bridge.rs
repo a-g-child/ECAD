@@ -51,10 +51,25 @@ fn artwork_properties_history_validation_publication_and_table_edits_are_coheren
     values["graphics"] = json!([g.clone()]);
     apply(&mut b, "template.properties.apply", values).unwrap();
     let art = variant(&b);
-    assert_eq!(art["graphics"], json!([g]));
+    let mut normalized = g;
+    normalized["line_pattern"] = "solid".into();
+    assert_eq!(art["graphics"], json!([normalized]));
     action(&mut b, "document.undo").unwrap();
     assert_eq!(variant(&b), before);
     action(&mut b, "document.redo").unwrap();
+    assert_eq!(variant(&b), art);
+    let mut captured = context(&b);
+    captured["template_selection"] =
+        json!({"kind":"artwork","variant":art["id"],"id":normalized["id"]});
+    let delete = |b: &mut DesktopBridge| {
+        let request = json!({"type":"action","context":captured,"action":"drawing.selection.delete","input":snapshot(b)["next_input"]});
+        call(b, request)
+    };
+    delete(&mut b).unwrap();
+    assert_eq!(variant(&b), before);
+    action(&mut b, "document.undo").unwrap();
+    assert_eq!(variant(&b), art);
+    assert!(delete(&mut b).is_err()); // A restored identity still needs a fresh revision.
     assert_eq!(variant(&b), art);
     let mut values = properties(&b);
     values["graphics"] = art["graphics"].clone();

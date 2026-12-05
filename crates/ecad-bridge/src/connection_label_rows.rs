@@ -49,6 +49,8 @@ pub(crate) struct AppearanceRow {
     pub horizontal: Option<String>,
     pub vertical: Option<String>,
     pub stroke_width: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_pattern: Option<String>,
 }
 impl From<&Appearance> for AppearanceRow {
     fn from(a: &Appearance) -> Self {
@@ -63,6 +65,7 @@ impl From<&Appearance> for AppearanceRow {
             horizontal: p.text_format.horizontal.map(|v| v.key().into()),
             vertical: p.text_format.vertical.map(|v| v.key().into()),
             stroke_width: p.stroke_width.map(|v| v.micrometres().to_string()),
+            line_pattern: p.line_pattern.map(|v| v.key().into()),
         }
     }
 }
@@ -84,6 +87,12 @@ impl AppearanceRow {
         Ok(Appearance {
             style: self.style.map(|v| v.parse().map_err(error)).transpose()?,
             overrides: StylePatch {
+                line_pattern: self
+                    .line_pattern
+                    .as_deref()
+                    .map(str::parse)
+                    .transpose()
+                    .map_err(error)?,
                 font: self.font.map(FontFamily::new).transpose().map_err(error)?,
                 text_height: self.height.map(length).transpose()?,
                 stroke_width: self.stroke_width.map(length).transpose()?,

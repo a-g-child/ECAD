@@ -120,6 +120,7 @@ fn views_have_independent_geometry_without_duplicate_electrical_terminals_or_con
         run(
             &mut session,
             RouteCommand::InsertAnchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: anchor(id),
                 view: second,
                 terminal: TerminalId::new(terminal).unwrap(),

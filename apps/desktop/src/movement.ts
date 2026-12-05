@@ -102,10 +102,6 @@ export class MovementTool {
   private controls() {
     this.bar.classList.toggle('moving', this.active);
     this.bar.hidden = !this.active || this.dragging;
-    this.shell.app.querySelector('[data-tool="select"]')?.classList.toggle('active', !this.active);
-    this.shell.app
-      .querySelector('.tool[data-action="drawing.selection.move"]')
-      ?.classList.toggle('active', this.active);
     for (const node of [this.x, this.y, this.reference, this.applyButton, this.cancelButton])
       node.hidden = !this.active;
     for (const node of [this.x, this.y, this.reference, this.cancelButton])

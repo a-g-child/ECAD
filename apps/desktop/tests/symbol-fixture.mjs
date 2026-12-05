@@ -45,14 +45,27 @@ export async function openSymbolEditor(p, { freeGeometry = true } = {}) {
 }
 
 /** Select an exact definition in the library opened from the Drawing ribbon. */
-export async function choosePlacementSymbol(page, revision) {
+export async function choosePlacementSymbol(
+  page,
+  revision,
+  { direct = false, showMapping = !direct } = {},
+) {
   const library = page.getByRole('dialog', { name: 'Symbol library', exact: true });
   await library.getByRole('button', { name: 'List view', exact: true }).click();
   const selector = revision
     ? `[data-result-key="project:${revision.split(':')[0]}"]`
     : '[data-result-key^="builtin:"]';
-  const result = library.locator(selector).first();
-  if (revision) await result.dblclick();
-  else await result.press('Enter');
+  const result = revision
+    ? library.locator(selector).first()
+    : library.locator(selector).filter({ hasText: 'Generic two-pin device' }).first();
+  await result.click();
+  await library
+    .getByRole('button', { name: direct ? 'Place symbol' : 'Place with options…', exact: true })
+    .click();
   await library.waitFor({ state: 'hidden' });
+  if (showMapping) {
+    const details = page.locator('dialog[open] .symbol-placement-details');
+    await details.waitFor();
+    if (!(await details.evaluate((node) => node.open))) await details.locator('summary').click();
+  }
 }

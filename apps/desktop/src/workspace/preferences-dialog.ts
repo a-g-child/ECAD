@@ -1,4 +1,5 @@
 /** Searchable workspace preferences compose existing owners outside document history. */
+import { errorText } from '../bridge/transport';
 import { element, icon } from '../shared/controls/ui';
 import { appearancePreferences } from './appearance-preferences';
 import type { WorkspacePanes } from './workspace-panes';
@@ -39,6 +40,7 @@ export class PreferencesDialog {
     private panes: WorkspacePanes,
     private changed: () => void,
     private status: (message: string) => void,
+    private openDefaults: () => Promise<void>,
   ) {
     this.layout = new LayoutPage(panes);
     this.pages = [this.appearance, this.layout, this.units];
@@ -194,7 +196,20 @@ export class PreferencesDialog {
       if (this.commit()) this.close();
     };
     const footer = element('footer', 'settings-footer');
-    footer.append(this.reset, cancel, apply, okay);
+    const defaults = element('button', 'plain', 'Object defaults…');
+    defaults.type = 'button';
+    defaults.onclick = async () => {
+      defaults.disabled = true;
+      try {
+        await this.openDefaults();
+      } catch (error) {
+        this.error.textContent = errorText(error);
+        this.feedback();
+      } finally {
+        defaults.disabled = false;
+      }
+    };
+    footer.append(defaults, this.reset, cancel, apply, okay);
     this.dialog.append(this.error, this.note, footer);
   }
   open() {

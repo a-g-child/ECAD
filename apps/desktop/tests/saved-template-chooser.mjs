@@ -67,8 +67,7 @@ export function registerSavedTemplateChooser({
     const catalog = (await (await reply).json()).ok.project_templates;
     const dialog = p.getByRole('dialog', { name: 'Sheets and paper', exact: true });
     await until(
-      async () =>
-        !(await dialog.getByRole('button', { name: 'Preview sheet', exact: true }).isDisabled()),
+      async () => !(await dialog.getByRole('button', { name: 'Close', exact: true }).isDisabled()),
     );
     return { dialog, catalog };
   }
@@ -79,6 +78,11 @@ export function registerSavedTemplateChooser({
       const first = await openSheets(p);
       const choice = first.catalog.saved.find((r) => r.source === 'Library');
       assert.ok(choice);
+      const selectedFamily = first.dialog
+        .getByLabel('Sheet template', { exact: true })
+        .locator('optgroup')
+        .filter({ has: p.locator(`option[value="${choice.key}"]`) });
+      assert.ok((await selectedFamily.getAttribute('label')).startsWith(choice.family));
       await first.dialog
         .getByRole('combobox', { name: 'Sheet template', exact: true })
         .selectOption(choice.key);
@@ -94,7 +98,6 @@ export function registerSavedTemplateChooser({
       await dialog
         .getByRole('combobox', { name: 'Sheet template', exact: true })
         .selectOption(choice.key);
-      await dialog.getByRole('button', { name: 'Preview sheet', exact: true }).click();
       await until(
         async () =>
           !(await dialog.getByRole('button', { name: 'Apply sheet', exact: true }).isDisabled()),
@@ -171,8 +174,7 @@ export function registerSavedTemplateChooser({
       await menu(p, 'File', 'drawing.sheet.new_cover');
       const sheet = p.getByRole('dialog', { name: 'Sheets and paper', exact: true });
       await until(
-        async () =>
-          !(await sheet.getByRole('button', { name: 'Preview sheet', exact: true }).isDisabled()),
+        async () => !(await sheet.getByRole('button', { name: 'Close', exact: true }).isDisabled()),
       );
       assert.equal(
         await sheet.getByRole('combobox', { name: 'Sheet template', exact: true }).inputValue(),

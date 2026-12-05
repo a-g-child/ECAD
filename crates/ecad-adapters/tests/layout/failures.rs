@@ -9,8 +9,16 @@ fn unsupported_missing_empty_mixed_view_and_insufficient_selections_are_explicit
         layout_plan(&project, [], op).err(),
         Some(LayoutError::EmptySelection)
     );
+    assert_eq!(
+        layout_plan(
+            &project,
+            [ObjectRef::Label(label(1)), ObjectRef::Route(route(1))],
+            op
+        )
+        .err(),
+        Some(LayoutError::UncarriedRoute(route(1)))
+    );
     for target in [
-        ObjectRef::Route(route(1)),
         ObjectRef::Device(DeviceId::new(1).unwrap()),
         ObjectRef::View(view()),
     ] {

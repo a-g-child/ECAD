@@ -8,6 +8,13 @@ pub enum SnapPrimitive {
     Segment(Point, Point),
     /// Axis-aligned circle or ellipse.
     Ellipse(Point, Point),
+    /// Circular fillet limited to the quadrant from its centre toward the original rectangle corner.
+    QuarterCircle {
+        /// Centre of the circle.
+        centre: Point,
+        /// Intersection of the extended straight sides.
+        corner: Point,
+    },
 }
 
 /// Visit intersecting primitive pairs whose bounding boxes overlap. Stable source keys order each pair.
@@ -32,7 +39,12 @@ pub fn visit_drafting_intersections<K: Copy + Ord>(
 impl SnapPrimitive {
     /// Inclusive axis-aligned bounds in document coordinates.
     pub fn bounds(self) -> (Point, Point) {
-        let (Self::Segment(a, b) | Self::Ellipse(a, b)) = self;
+        let (Self::Segment(a, b)
+        | Self::Ellipse(a, b)
+        | Self::QuarterCircle {
+            centre: a,
+            corner: b,
+        }) = self;
         (
             Point {
                 x: a.x.min(b.x),
@@ -45,6 +57,25 @@ impl SnapPrimitive {
         )
     }
 
+    pub(crate) fn supporting_curve(self) -> Option<Self> {
+        if let Self::QuarterCircle { centre, corner } = self {
+            let r = i64::try_from(centre.x.abs_diff(corner.x)).ok()?;
+            Some(Self::Ellipse(
+                centre.translated(Point { x: -r, y: -r }).ok()?,
+                centre.translated(Point { x: r, y: r }).ok()?,
+            ))
+        } else {
+            Some(self)
+        }
+    }
+    pub(crate) fn includes_quadrant(self, p: Point) -> bool {
+        if !matches!(self, Self::QuarterCircle { .. }) {
+            return true;
+        }
+        let (a, b) = self.bounds();
+        (a.x..=b.x).contains(&p.x) && (a.y..=b.y).contains(&p.y)
+    }
+
     /// Isolated crossings and tangencies, rounded to the nearest document micrometre.
     /// Overlaps and shared segment endpoints have no separate intersection target.
     pub fn intersections(self, other: Self) -> Vec<Point> {
@@ -52,6 +83,18 @@ impl SnapPrimitive {
         let (c, d) = other.bounds();
         if a.x > d.x || c.x > b.x || a.y > d.y || c.y > b.y {
             return vec![];
+        }
+        if matches!(self, Self::QuarterCircle { .. }) || matches!(other, Self::QuarterCircle { .. })
+        {
+            let (Some(first), Some(second)) = (self.supporting_curve(), other.supporting_curve())
+            else {
+                return vec![];
+            };
+            return first
+                .intersections(second)
+                .into_iter()
+                .filter(|p| self.includes_quadrant(*p) && other.includes_quadrant(*p))
+                .collect();
         }
         match (self, other) {
             (Self::Segment(p, q), Self::Segment(r, s)) => {

@@ -4,6 +4,7 @@ export const workspaceMenus = [
     'File',
     [
       ['New project…', 'document.new'],
+      ['Project explorer…', 'workspace.projects'],
       ['Open project…', 'document.open'],
       ['Save', 'document.save'],
       ['Project properties…', 'document.metadata.edit'],
@@ -11,6 +12,7 @@ export const workspaceMenus = [
       ['New cover sheet…', 'drawing.sheet.new_cover'],
       ['New drawing list sheet…', 'drawing.sheet.new_list'],
       ['Company / contact profiles…', 'workspace.profiles'],
+      ['Preferences…', 'workspace.appearance'],
     ],
   ],
   [
@@ -18,8 +20,11 @@ export const workspaceMenus = [
     [
       ['Undo', 'document.undo'],
       ['Redo', 'document.redo'],
+      ['Copy', 'drawing.selection.copy'],
+      ['Paste', 'drawing.selection.paste'],
       ['Repeat last shape', 'drawing.shape.repeat'],
-      ['Delete drawing selection', 'drawing.selection.delete'],
+      ['Delete selection', 'drawing.selection.delete'],
+      ['Remove from drawing', 'drawing.selection.remove_from_drawing'],
       ['Edit wire path', 'drawing.route.edit_segment'],
       ['Review wire endpoints', 'drawing.conductor.termination'],
       ['Cable library…', 'library.cables.open'],
@@ -30,6 +35,7 @@ export const workspaceMenus = [
       ['Make local', 'project.subsystems.make_local'],
       ['Forget ancestry', 'project.subsystems.forget_ancestry'],
       ['Cable part mapping…', 'project.cable_parts.edit'],
+      ['Manufacturer parts library…', 'library.manufacturer_parts.open'],
       ['Manufacturer part mapping…', 'project.manufacturer_parts.edit'],
       ['Connection labels and profiles…', 'project.connection_labels.edit'],
       ['Hierarchy overview and detail…', 'project.hierarchy.edit'],
@@ -53,7 +59,6 @@ export const workspaceMenus = [
   [
     'View',
     [
-      ['Preferences…', 'workspace.appearance'],
       ['Fit drawing', 'drawing.view.fit'],
       ['Named views…', 'workspace.camera_views'],
       ['Back through hierarchy', 'hierarchy.back'],

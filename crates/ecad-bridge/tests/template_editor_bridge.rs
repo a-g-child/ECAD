@@ -169,7 +169,7 @@ fn failed_publication_retains_unsaved_draft_and_saved_library_reopens_independen
             .as_array()
             .unwrap()
             .iter()
-            .any(|r| r[1] == "Saved name")
+            .any(|r| r["label"] == "Saved name")
     );
 }
 

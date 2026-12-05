@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GraphicRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) corner_radii: Option<[String; 4]>,
     #[serde(
         default,
         skip_serializing_if = "crate::text_format_rows::TextFormatRow::is_empty"
@@ -20,6 +22,8 @@ pub(crate) struct GraphicRow {
     font: String,
     text_height: String,
     stroke_width: String,
+    #[serde(default)]
+    line_pattern: Option<String>,
     colour: String,
 }
 impl From<&TemplateGraphic> for GraphicRow {
@@ -50,6 +54,8 @@ impl From<&TemplateGraphic> for GraphicRow {
             font: g.font.clone(),
             text_height: g.text_height.to_string(),
             stroke_width: g.stroke_width.to_string(),
+            corner_radii: crate::rectangle::radii_row(g.corner_radii),
+            line_pattern: Some(g.line_pattern.key().into()),
             colour: format!("#{:02x}{:02x}{:02x}", g.colour[0], g.colour[1], g.colour[2]),
         }
     }
@@ -60,7 +66,7 @@ impl TryFrom<GraphicRow> for TemplateGraphic {
         let error = || {
             BridgeError::new(
                 "template",
-                "Invalid artwork: use integer micrometres, a known shape and #RRGGBB colour",
+                "Invalid artwork: use valid lengths, a known shape and #RRGGBB colour",
             )
         };
         let parse = |s: &str| s.parse::<u32>().map_err(|_| error());
@@ -105,6 +111,7 @@ impl TryFrom<GraphicRow> for TemplateGraphic {
             _ => return Err(error()),
         };
         Ok(Self {
+            corner_radii: crate::rectangle::parse_radii(g.corner_radii)?,
             text_format: g.text_format.try_into()?,
             id: g.id.parse().map_err(|_| error())?,
             bounds: FrameRect {
@@ -117,6 +124,13 @@ impl TryFrom<GraphicRow> for TemplateGraphic {
             font: g.font,
             text_height: parse(&g.text_height)?,
             stroke_width: parse(&g.stroke_width)?,
+            line_pattern: g
+                .line_pattern
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(|e| BridgeError::new("artwork", e))?
+                .unwrap_or_default(),
             colour: [rgb[1], rgb[2], rgb[3]],
         })
     }

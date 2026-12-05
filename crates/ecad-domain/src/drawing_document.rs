@@ -30,6 +30,18 @@ pub struct DrawingDocument {
     polylines: BTreeMap<PolylineId, DrawingPolyline>,
 }
 impl DrawingDocument {
+    pub(crate) fn set_anchor_label_offset(
+        &mut self,
+        id: AnchorId,
+        offset: DrawingPoint,
+    ) -> Result<(), ModelError> {
+        self.anchors
+            .get_mut(&id)
+            .ok_or(RouteError::MissingAnchor(id))?
+            .label_offset = offset;
+        Ok(())
+    }
+
     /// Inspect portable role values and future-object creation presets.
     pub fn settings(&self) -> &DrawingSettings {
         &self.settings

@@ -16,6 +16,43 @@ export function registerDefaultsTests({ page, button, until, bounds, root, proje
   async function ready(p) {
     await until(async () => !(await button(p, 'Save project').isDisabled()));
   }
+  test('Preferences cog saves user defaults independently of the open project', async () => {
+    const p = await page();
+    const user = p.getByRole('dialog', { name: 'Defaults for new projects', exact: true });
+    const prefs = p.getByRole('dialog', { name: 'Preferences', exact: true });
+    const openUser = async () => {
+      await p.getByRole('button', { name: 'Preferences', exact: true }).click();
+      await prefs.getByRole('button', { name: 'Object defaults…' }).click();
+      await user.waitFor();
+    };
+    try {
+      const before = await readFile(project(), 'utf8');
+      const title = await p.title();
+      await openUser();
+      const category = user.getByLabel('Object defaults category');
+      await category.selectOption('wires');
+      const width = user.getByLabel('Wire stroke width (µm)');
+      const original = await width.inputValue();
+      await width.fill('800');
+      await user.getByRole('button', { name: 'Apply defaults' }).click();
+      await user.waitFor({ state: 'hidden' });
+      await prefs.getByRole('button', { name: 'Cancel' }).click();
+      await p.reload();
+      await ready(p);
+      await openUser();
+      await category.selectOption('wires');
+      assert.equal(await width.inputValue(), '800');
+      await width.fill(original);
+      await user.getByRole('button', { name: 'Apply defaults' }).click();
+      await user.waitFor({ state: 'hidden' });
+      await prefs.getByRole('button', { name: 'Cancel' }).click();
+      assert.equal(await p.title(), title);
+      assert.equal(await readFile(project(), 'utf8'), before);
+      assert.deepEqual(p.errors, []);
+    } finally {
+      await p.close();
+    }
+  });
   test('drawing defaults validate atomically, retain overrides and panes, and save with one-step history', async () => {
     const p = await page();
     // Compare the host's canonical save order on both sides of the edit.

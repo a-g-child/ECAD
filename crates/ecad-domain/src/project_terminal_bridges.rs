@@ -79,6 +79,7 @@ impl Project {
             .instance_owners
             .get(&OwnedObject::TerminalBridge(bridge.id()));
         for terminal in bridge.terminals() {
+            self.check_connector_terminal(terminal)?;
             let device = self
                 .terminal_owner(terminal)
                 .ok_or(ModelError::MissingTerminal(terminal))?;

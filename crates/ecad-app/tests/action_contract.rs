@@ -40,7 +40,18 @@ fn workspace_layout_is_available_without_selection_and_rejects_active_tools() {
 #[test]
 fn builtin_metadata_is_complete_and_disabled_actions_stay_searchable() {
     let registry = ActionRegistry::builtins();
-    assert_eq!(registry.definitions().len(), 163);
+    assert_eq!(registry.definitions().len(), 195);
+    let projects = registry.get(&id("workspace.projects")).unwrap();
+    assert_eq!(projects.handler, ActionHandler::OpenProject);
+    assert_eq!(projects.scope, BindingScope::Application);
+    for (name, tool) in [
+        ("drawing.rectangle.fillet", RectangleCornerTool::Fillet),
+        ("drawing.rectangle.chamfer", RectangleCornerTool::Chamfer),
+    ] {
+        let action = registry.get(&id(name)).unwrap();
+        assert_eq!(action.handler, ActionHandler::RectangleCorners(tool));
+        assert_eq!(action.scope, BindingScope::Canvas);
+    }
     let repeat = registry.get(&id("drawing.shape.repeat")).unwrap();
     assert_eq!(repeat.handler, ActionHandler::RepeatShape);
     assert_eq!(repeat.scope, BindingScope::Canvas);
@@ -51,6 +62,17 @@ fn builtin_metadata_is_complete_and_disabled_actions_stay_searchable() {
     ] {
         let action = registry.get(&id(name)).unwrap();
         assert_eq!(action.handler, ActionHandler::CreatePolyline);
+        assert_eq!(action.scope, BindingScope::Canvas);
+    }
+    for (name, handler) in [
+        ("drawing.cable.create", ActionHandler::DrawCable),
+        (
+            "drawing.connection.convert",
+            ActionHandler::ConvertConnection,
+        ),
+    ] {
+        let action = registry.get(&id(name)).unwrap();
+        assert_eq!(action.handler, handler);
         assert_eq!(action.scope, BindingScope::Canvas);
     }
     for (name, handler) in [

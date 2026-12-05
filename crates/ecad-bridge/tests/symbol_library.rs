@@ -73,7 +73,7 @@ fn library_rows(v: &Value) -> Vec<Value> {
         .collect()
 }
 #[test]
-fn published_numbered_revision_leaves_recommend_archive_restore_and_place_exact_bodies_offline() {
+fn published_revisions_can_be_placed_then_permanently_deleted_without_changing_project() {
     let dir = tempfile::tempdir().unwrap();
     let library = dir.path().join("symbols.json");
     let project = dir.path().join("project.json");
@@ -120,35 +120,17 @@ fn published_numbered_revision_leaves_recommend_archive_restore_and_place_exact_
         json!({"key":first["body"]["key"],"source":"library"}),
     )
     .unwrap();
-    mutate(
-        &mut b,
-        "library.symbols.remove",
-        json!({"key":first["body"]["key"],"source":"library"}),
-    )
-    .unwrap();
-    assert!(
-        library_rows(&query(&mut b))
-            .iter()
-            .all(|r| r["removed"] == true)
-    );
-    action(&mut b, "symbol.close");
-    let before_place = snap(&b);
-    assert_eq!(before_place["scene"], initial["scene"]);
-    assert_eq!(before_place["revision"], initial["revision"]);
     assert!(
         mutate(
             &mut b,
-            "library.symbols.place",
+            "library.symbols.remove",
             json!({"key":first["body"]["key"],"source":"library"})
         )
         .is_err()
     );
-    mutate(
-        &mut b,
-        "library.symbols.restore",
-        json!({"key":first["body"]["key"],"source":"library"}),
-    )
-    .unwrap();
+    assert!(mutate(&mut b, "library.symbols.remove", json!({"key":first["body"]["key"], "source":"library", "confirmed_revisions":[first["body"]["key"]]})).is_err());
+    assert_eq!(library_rows(&query(&mut b)).len(), 2);
+    action(&mut b, "symbol.close");
     let reply = mutate(
         &mut b,
         "library.symbols.place",
@@ -196,6 +178,15 @@ fn published_numbered_revision_leaves_recommend_archive_restore_and_place_exact_
             .any(|r| r["shape"] == "symbol" && r["label"] == "-LIB")
     );
     b.save_as(&project).unwrap();
+    mutate(
+        &mut b,
+        "library.symbols.remove",
+        json!({"key":first["body"]["key"],"source":"library", "confirmed_revisions":[first["body"]["key"],second["body"]["key"]]}),
+    )
+    .unwrap();
+    mutate(&mut b, "library.symbols.reload", json!({})).unwrap();
+    assert!(library_rows(&query(&mut b)).is_empty());
+    assert_eq!(snap(&b)["scene"], placed["scene"]);
     std::fs::remove_file(&library).unwrap();
     let reopened = DesktopBridge::from_path(&project).unwrap();
     assert_eq!(snap(&reopened)["scene"], placed["scene"]);
@@ -245,7 +236,7 @@ fn failed_and_stale_publications_preserve_drafts_and_observed_catalogue() {
 }
 
 #[test]
-fn editing_a_builtin_opens_a_personal_draft_and_preserves_the_original() {
+fn builtin_edits_keep_identity_and_confirmed_deletion_survives_reload() {
     let dir = tempfile::tempdir().unwrap();
     let mut b = DesktopBridge::demo().unwrap();
     b.configure_symbol_store(dir.path().join("symbols.json"))
@@ -267,10 +258,47 @@ fn editing_a_builtin_opens_a_personal_draft_and_preserves_the_original() {
     mutate(&mut b, "symbol.library.publish", json!({})).unwrap();
     let after = query(&mut b);
     let rows = after["revisions"].as_array().unwrap();
-    assert!(rows.contains(built));
-    assert!(rows.iter().any(|r| r["source"] == "library"
-        && r["body"]["name"] == "My connector"
-        && r["definition"] != built["definition"]));
+    assert!(!rows.contains(built));
+    let edited = rows
+        .iter()
+        .find(|r| r["body"]["name"] == "My connector")
+        .unwrap();
+    assert_eq!(edited["definition"], built["definition"]);
+    assert_eq!(edited["number"], "2");
+    assert!(
+        rows.iter()
+            .any(|r| r["source"] == "library" && r["body"] == built["body"])
+    );
+    mutate(
+        &mut b,
+        "library.symbols.remove",
+        json!({"key":edited["body"]["key"],"source":"library","confirmed_revisions":[edited["body"]["key"],built["body"]["key"]]}),
+    )
+    .unwrap();
+    mutate(&mut b, "library.symbols.reload", json!({})).unwrap();
+    assert!(
+        !query(&mut b)["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["definition"] == built["definition"])
+    );
+    assert!(mutate(&mut b, "symbol.library.publish", json!({})).is_err());
+    let untouched = rows.iter().find(|r| r["source"] == "builtin").unwrap();
+    mutate(
+        &mut b,
+        "library.symbols.remove",
+        json!({"key":untouched["body"]["key"],"source":"builtin","confirmed_revisions":[untouched["body"]["key"]]}),
+    )
+    .unwrap();
+    mutate(&mut b, "library.symbols.reload", json!({})).unwrap();
+    assert!(
+        !query(&mut b)["revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["definition"] == untouched["definition"])
+    );
 }
 
 #[test]

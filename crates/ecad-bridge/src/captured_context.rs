@@ -25,6 +25,8 @@ impl DesktopBridge {
                 || ctx.sheet.is_some()
                 || ctx.template_selection.is_some()
                 || ctx.route_segment.is_some()
+                || !ctx.route_segments.is_empty()
+                || !ctx.cable_segments.is_empty()
             {
                 return Err(BridgeError::new(
                     "stale",
@@ -85,6 +87,8 @@ impl DesktopBridge {
                 || ctx.view.is_some()
                 || ctx.sheet.is_some()
                 || ctx.route_segment.is_some()
+                || !ctx.route_segments.is_empty()
+                || !ctx.cable_segments.is_empty()
             {
                 return Err(BridgeError::new(
                     "template",
@@ -181,6 +185,35 @@ impl DesktopBridge {
                 ));
             }
         }
+        let route_segments = ctx
+            .route_segments
+            .into_iter()
+            .map(|(id, indices)| id.parse().map(|id| (id, indices)))
+            .collect::<Result<std::collections::BTreeMap<ecad_domain::RouteId, _>, _>>()
+            .map_err(|e| BridgeError::new("selection", e))?;
+        let cable_segments = ctx
+            .cable_segments
+            .into_iter()
+            .map(|(id, indices)| id.parse().map(|id| (id, indices)))
+            .collect::<Result<std::collections::BTreeMap<ecad_domain::CableId, _>, _>>()
+            .map_err(|e| BridgeError::new("selection", e))?;
+        if !route_segments.is_empty() || !cable_segments.is_empty() {
+            if ctx.route_segment.is_some() {
+                return Err(BridgeError::new(
+                    "selection",
+                    "Choose either a cut section or a span group",
+                ));
+            }
+            let c = ActionContext {
+                selection: selection.clone(),
+                view,
+                route_segments: route_segments.clone(),
+                cable_segments: cable_segments.clone(),
+                ..ActionContext::default()
+            };
+            validate_connection_segments(self.document.session().project(), &c)
+                .map_err(|e| BridgeError::new("selection", e))?;
+        }
         let focus = match ctx.focus.as_str() {
             "canvas" => ActionFocus::Canvas,
             "tree" => ActionFocus::ProjectTree,
@@ -194,8 +227,16 @@ impl DesktopBridge {
             revision: Some(self.document.session().revision()),
             selection,
             route_segment: ctx.route_segment,
+            route_segments,
+            cable_segments,
             view,
             sheet,
+            sheet_folder: ctx.sheet_folder,
+            sheet_document: ctx
+                .sheet_document
+                .map(|id| id.parse())
+                .transpose()
+                .map_err(|e| BridgeError::new("sheet", e))?,
             focus,
             tool_active: self.has_active_tools(),
             ..ActionContext::default()

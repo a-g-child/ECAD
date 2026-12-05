@@ -47,6 +47,31 @@ impl<S: VersionedProjectStore> Document<S> {
         })
     }
 
+    pub(crate) fn copy_page(&mut self, page: crate::CopiedPage) {
+        self.session.copied_page = Some(page);
+    }
+
+    pub(crate) fn capture_sheet_clipboard(
+        &mut self,
+        input: crate::InputId,
+        view: ecad_domain::ViewId,
+        objects: std::collections::BTreeSet<ecad_domain::ObjectRef>,
+    ) {
+        self.session.clipboard = Some(crate::sheet_clipboard::SheetClipboard::capture(
+            input,
+            self.session.project(),
+            view,
+            objects,
+        ));
+    }
+    pub(crate) fn advance_sheet_clipboard(&mut self) {
+        self.session
+            .clipboard
+            .as_mut()
+            .expect("validated clipboard")
+            .pastes += 1;
+    }
+
     /// Inspect project, revision, dirty state, and history without mutable access.
     pub fn session(&self) -> &Session {
         &self.session

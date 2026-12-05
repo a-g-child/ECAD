@@ -77,7 +77,10 @@ const compile = async (file, imports = {}) => {
 };
 const { PreviewQueue } = await compile('shared/tools/preview-queue');
 const sharedPanel = await compile('shared/tools/canvas-tool-panel', { '../controls/ui': ui });
-const panel = await compile('shared/tools/placement-panel', { './canvas-tool-panel': sharedPanel });
+const panel = await compile('shared/tools/placement-panel', {
+  './canvas-tool-panel': sharedPanel,
+  '../controls/ui': ui,
+});
 const text = await compile('text', { './shared/controls/ui': ui });
 const content = await compile('shared/text/text-content', {
   '../../text': text,
@@ -112,7 +115,7 @@ async function setup(kind = 'annotation', repeat = false) {
     sheets: new Node('select'),
     inspector: new Node('aside'),
   };
-  const drawing = { movement: null, preview: () => {}, clearPreview: () => {} };
+  const drawing = { movement: null, previewPlacement: () => {}, clearPreview: () => {} };
   const row = (request, valid) => ({
     session: `s${session}`,
     token: valid ? `closed:${++serial}` : '',
@@ -202,7 +205,7 @@ async function setup(kind = 'annotation', repeat = false) {
       : undefined,
   );
   const bar = shell.placement.children[0];
-  const input = nodes(bar).find((node) => node.tag === 'textarea');
+  const input = nodes(bar).find((node) => node.className.includes('placement-text'));
   const x = nodes(bar).find((node) => node.attributes['aria-label']?.includes(' X '));
   const apply = nodes(bar).find((node) => node.tag === 'button' && node.textContent === 'Apply');
   const cancel = nodes(bar).find((node) => node.tag === 'button' && node.textContent === 'Cancel');
@@ -360,12 +363,12 @@ test('repeated pointer errors do not re-announce the same local error and cancel
   assert.equal(h.error().hidden, true);
   assert.equal(h.counts().applied, 0);
 });
-test('symbol placement uses the same guidance and keeps existing-device designation read-only', async () => {
+test('symbol placement offers three compact fields and keeps existing-device designation read-only', async () => {
   const h = await setup('symbol');
   await h.tool.begin(context, { text: '-M1', device: 'device', position: ['100', '200'] });
   await until(() => !h.apply.disabled);
   assert.equal(h.input.readOnly, true);
-  assert.match(h.stage(), /Position and place/);
+  assert.equal(nodes(h.bar).filter((node) => node.tag === 'input').length, 3);
   h.input.emit('keydown', {
     key: 'Enter',
     ctrlKey: true,

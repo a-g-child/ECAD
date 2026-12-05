@@ -5,6 +5,8 @@ import {
   appearancePreferences as store,
   defaultAppearance,
   paletteChoices,
+  sheetStyles,
+  type SheetStyle,
   type Theme,
   type Palette,
   type Density,
@@ -14,10 +16,10 @@ import { preferenceField } from './preference-page';
 export class AppearancePage {
   readonly id = 'appearance';
   readonly label = 'Appearance';
-  readonly description = 'Palette, light and dark appearance, and interface spacing.';
+  readonly description = 'Interface colours, drawing sheet appearance and spacing.';
   readonly icon = 'appearance' as const;
   readonly keywords =
-    'look colours colors light dark system compact comfortable density palette charcoal verdant harbour kiln cobalt tangerine teal tomato vibrant neutral saturated warm cool accent';
+    'look colours colors drawing sheet paper white sepia beige dark light system compact comfortable density palette charcoal prism logo violet pink blue verdant harbour kiln cobalt tangerine teal tomato vibrant neutral saturated warm cool accent';
   readonly root = element('div', 'settings-form');
   private dirty = false;
   private resetPending = false;
@@ -31,6 +33,9 @@ export class AppearancePage {
     () => this.preview(),
   );
   private palette = segmentedChoice<Palette>('Interface palette', paletteChoices, () =>
+    this.preview(),
+  );
+  private sheet = segmentedChoice<SheetStyle>('Drawing sheet appearance', sheetStyles, () =>
     this.preview(),
   );
   private density = segmentedChoice<Density>(
@@ -55,15 +60,15 @@ export class AppearancePage {
       preferenceField(
         'Palette',
         this.palette.root,
-        'charcoal verdant harbour kiln cobalt tangerine teal tomato vibrant neutral saturated warm cool accent colours colors',
+        'charcoal prism logo violet pink blue verdant harbour kiln cobalt tangerine teal tomato vibrant neutral saturated warm cool accent colours colors',
       ),
       preferenceField('Theme', this.theme.root, 'light dark system colour color'),
-      preferenceField('Density', this.density.root, 'spacing compact comfortable size'),
-      element(
-        'p',
-        'settings-note',
-        'Preview the interface. Drawing colours and exact values stay unchanged.',
+      preferenceField(
+        'Drawing sheet',
+        this.sheet.root,
+        'sheet paper white sepia beige dark drawing colours colors',
       ),
+      preferenceField('Density', this.density.root, 'spacing compact comfortable size'),
     );
   }
   get issue() {
@@ -72,12 +77,14 @@ export class AppearancePage {
       : store.issue;
   }
   load() {
+    this.sheet.value = store.value.sheet;
     this.theme.value = store.value.theme;
     this.palette.value = store.value.palette;
     this.density.value = store.value.density;
     this.dirty = this.resetPending = false;
   }
   reset() {
+    this.sheet.value = defaultAppearance().sheet;
     this.theme.value = defaultAppearance().theme;
     this.palette.value = defaultAppearance().palette;
     this.density.value = defaultAppearance().density;
@@ -87,6 +94,7 @@ export class AppearancePage {
   private preview() {
     this.dirty = true;
     store.preview({
+      sheet: this.sheet.value,
       theme: this.theme.value,
       palette: this.palette.value,
       density: this.density.value,
@@ -95,7 +103,12 @@ export class AppearancePage {
   apply() {
     if (this.dirty)
       store.apply(
-        { theme: this.theme.value, palette: this.palette.value, density: this.density.value },
+        {
+          sheet: this.sheet.value,
+          theme: this.theme.value,
+          palette: this.palette.value,
+          density: this.density.value,
+        },
         this.resetPending,
       );
   }

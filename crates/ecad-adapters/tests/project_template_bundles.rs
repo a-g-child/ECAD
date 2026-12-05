@@ -118,6 +118,7 @@ fn varied_project() -> Project {
     p.replace_drawing(drawing).unwrap();
     let original = DrawingSheet {
         entries: Default::default(),
+        folder: String::new(),
         inherited_variant: None,
         id: SheetId::new(1).unwrap(),
         kind: SheetKind::Schematic,

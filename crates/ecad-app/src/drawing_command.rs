@@ -153,6 +153,8 @@ impl DrawingCommand {
                 ellipse,
             } => {
                 let line = DrawingPolyline {
+                    arc: false,
+                    corner_radii: [0; 4],
                     ellipse: *ellipse,
                     id: *id,
                     view: *view,

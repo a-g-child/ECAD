@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ECAD",
+  "productName": "ŒCAD",
   "version": "0.1.0",
   "identifier": "dev.agchild.ecad",
   "build": {
@@ -16,9 +16,11 @@
         "dragDropEnabled": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "title": "ECAD \u2014 Electrical design",
+        "title": "ŒCAD \u2014 Electrical design",
         "width": 1360,
         "height": 880,
+        "maximized": true,
+        "fullscreen": false,
         "minWidth": 960,
         "minHeight": 640
       }
@@ -29,6 +31,18 @@
   },
   "bundle": {
     "active": false,
+    "fileAssociations": [
+      {
+        "ext": ["ecad"],
+        "name": "ŒCAD Project",
+        "description": "ŒCAD electrical design project",
+        "mimeType": "application/vnd.oecad.project",
+        "role": "Editor",
+        "rank": "Owner",
+        "contentTypes": ["dev.agchild.ecad.project"],
+        "exportedType": { "identifier": "dev.agchild.ecad.project", "conformsTo": ["public.data"] }
+      }
+    ],
     "icon": ["icons/128x128.png", "icons/icon.ico", "icons/icon.icns"]
   }
 }

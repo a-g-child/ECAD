@@ -1,5 +1,11 @@
+import { bindLabel } from './global-label-properties';
+import { paintGlobalLabels, type PlacedNetLabel } from './net-label-placement';
+import { arcOutline } from './shared/drawing/circular-arc';
+import { roundedOutline } from './shared/drawing/rounded-rectangle';
+import { RouteSegmentGroupSelection } from './editors/sheet/route-segment-group-selection';
 import { positionSnapMarker } from './shared/drawing/snap-marker';
 import { RoutePreselection } from './editors/sheet/route-preselection';
+import { linePattern } from './shared/drawing/line-pattern';
 import { sheetEllipse } from './shared/drawing/sheet-ellipse';
 import { ellipseHandles } from './shared/drawing/rectangle';
 import {
@@ -43,19 +49,54 @@ import { CanvasInput, type DragPlacement, type PointerPosition } from './canvas-
 export class DrawingCanvas {
   private routeHover: RoutePreselection;
   private section: RouteSection | null = null;
+  private segmentGroup = new RouteSegmentGroupSelection();
+  get routeSegments() {
+    return this.segmentGroup.context;
+  }
+  get cableSegments() {
+    return this.segmentGroup.cableContext;
+  }
   sectionAllowed: () => boolean = () => true;
   sectionChanged: () => void = () => {};
   get routeSegment() {
     return this.section?.index ?? null;
   }
-  clearRouteSection() {
-    if (!this.section) return false;
+  clearRouteSection(keepGroup = false) {
+    if (!this.section && (keepGroup || !this.segmentGroup.sections.length)) return false;
+    if (!keepGroup) this.segmentGroup.sections = [];
     this.section = null;
     this.paintRouteHandles();
     this.shell.surfaces.status('sheet', { selection: `${this.selected.size} selected` });
     this.sectionChanged();
     return true;
   }
+  inspectNetLabel: (label: PlacedNetLabel, event?: PointerEvent, rename?: boolean) => void =
+    () => {};
+  private selectedLabel: string | null = null;
+  selectNetLabel(id: string | null) {
+    this.selectedLabel = id;
+    for (const group of this.shell.svg.querySelectorAll<SVGGElement>('[data-global-label]'))
+      group.setAttribute('aria-pressed', String(group.dataset.globalLabel === id));
+  }
+  netLabelEnabled: () => boolean = () => false;
+  freeLabelAt(point: PointerPosition) {
+    const x = Number(point.x),
+      y = Number(point.y);
+    let nearest: string | null = null,
+      best = point.tolerance;
+    for (const label of this.netLabels) {
+      const a = label.attachment;
+      if (a.kind !== 'free') continue;
+      const distance = Math.hypot(Number(a.x) - x, Number(a.y) - y);
+      if (distance < best) {
+        best = distance;
+        nearest = label.id;
+      }
+    }
+    return nearest;
+  }
+  private netLabels: PlacedNetLabel[] = [];
+  private netNames = new Map<string, string>();
   private connectionLabels: LabelScene[] = [];
   connectionLabelEdit: (id: string) => void = () => {};
   private hierarchy: HierarchyScene | null = null;
@@ -77,10 +118,14 @@ export class DrawingCanvas {
     list: DrawingListRow | null,
     hierarchy: HierarchyScene | null = null,
     connectionLabels: LabelScene[] = [],
+    netLabels: PlacedNetLabel[] = [],
+    netNames: [string, string][] = [],
   ) {
     if (this.sheet?.id !== sheet?.id) this.clearRouteSection();
     this.hierarchy = hierarchy;
     this.connectionLabels = connectionLabels;
+    this.netLabels = netLabels;
+    this.netNames = new Map(netNames);
     if (sheet && !frame) throw new Error('The active sheet has no resolved frame');
     if (sheet) sheetTransform(sheet); // Validate before installing display state.
     this.sheet = sheet;
@@ -146,7 +191,8 @@ export class DrawingCanvas {
     rows: SceneRow[],
     snap?: { position: [number, number]; kind?: string; sources?: Target[] },
   ) {
-    this.clearRouteSection();
+    this.clearRouteSection(true);
+    this.segmentGroup.previewing = true;
     const base = this.rows;
     const patches = new Map(rows.map((r) => [keyOf(r.target), r]));
     const existing = new Set(base.map((r) => keyOf(r.target)));
@@ -189,6 +235,7 @@ export class DrawingCanvas {
         fill: 'none',
         stroke: rubber.colour,
         'stroke-width': rubber.width,
+        ...linePattern(rubber.line_pattern, rubber.width),
         class: 'path-rubber',
       }))
         line.setAttribute(name, String(value));
@@ -204,6 +251,7 @@ export class DrawingCanvas {
     }
   }
   clearPreview() {
+    this.segmentGroup.previewing = false;
     this.render(this.rows);
   }
   constructor(
@@ -224,10 +272,34 @@ export class DrawingCanvas {
         this.paintBox();
       },
       choose,
-      selectSection: (target, point) => {
+      selectSection: (target, point, add = false) => {
         if (!this.sectionAllowed()) return;
         const row = this.rows.find((row) => keyOf(row.target) === keyOf(target));
         if (!row) return;
+        if (add) {
+          const next = this.segmentGroup.toggle(
+            row,
+            [Number(point.x) / 1000, Number(point.y) / 1000],
+            point.tolerance / 1000,
+          );
+          if (!next) return;
+          const keys = new Set(next.map((s) => s.route));
+          selectMany(
+            this.rows.filter((r) => keys.has(keyOf(r.target))).map((r) => r.target),
+            false,
+          );
+          this.section = null;
+          this.segmentGroup.sections = next;
+          this.paintRouteHandles();
+          this.shell.surfaces.status('sheet', {
+            selection: next.length
+              ? `${next.length} connection segments selected · Drag to nudge together · Alt-click toggles · Escape clears`
+              : 'No selection',
+          });
+          this.sectionChanged();
+          return;
+        }
+        this.segmentGroup.sections = [];
         this.section = pickRouteSection(
           row,
           [Number(point.x) / 1000, Number(point.y) / 1000],
@@ -252,7 +324,9 @@ export class DrawingCanvas {
       const key = hit?.parentElement?.dataset.object;
       if (
         !key ||
-        (!key.startsWith('route:') && !hit?.classList.contains('junction-dot')) ||
+        (!key.startsWith('route:') &&
+          !key.startsWith('cable:') &&
+          !hit?.classList.contains('junction-dot')) ||
         event.buttons ||
         event.shiftKey ||
         this.input.active ||
@@ -308,11 +382,18 @@ export class DrawingCanvas {
     new ResizeObserver(() => this.paintBox()).observe(shell.canvas);
     observeDrawingGrid(() => this.paintGrid());
   }
+  straightLineId(key?: string) {
+    const row = this.rows.find((r) => keyOf(r.target) === key);
+    return row?.target.kind === 'polyline' && row.shape === 'path' && row.points.length === 2
+      ? row.target.id
+      : null;
+  }
   pointerPosition(event: PointerEvent) {
     return this.input.position(event.clientX, event.clientY, event.altKey);
   }
   setSelection(targets: Target[], retainSection = false) {
     this.routeHover.clear();
+    this.segmentGroup.reconcile(this.rows, targets, retainSection);
     const section = this.section;
     const row = section ? this.rows.find((r) => keyOf(r.target) === section.route) : null;
     if (
@@ -324,14 +405,16 @@ export class DrawingCanvas {
           JSON.stringify(row?.points.slice(section.index, section.index + 2)) !==
             JSON.stringify(section.points)))
     )
-      this.clearRouteSection();
+      this.clearRouteSection(true);
     this.selected = new Set(targets.map(keyOf));
     const junction =
       targets.length === 1 && targets[0].kind === 'anchor'
         ? this.rows.find((r) => r.shape === 'junction' && this.selected.has(keyOf(r.target)))
         : undefined;
     let selection = targets.length ? `${targets.length} selected` : 'No selection';
-    if (this.section) selection = sectionStatus(this.section, row, this.snapshot());
+    if (this.segmentGroup.sections.length)
+      selection = `${this.segmentGroup.sections.length} connection segments selected · Drag to nudge together · Alt-click toggles · Escape clears`;
+    else if (this.section) selection = sectionStatus(this.section, row, this.snapshot());
     else if (junction) selection = junctionCaption(junction);
     this.shell.surfaces.status('sheet', { selection });
 
@@ -373,8 +456,21 @@ export class DrawingCanvas {
       this.shell.svg.append(paper);
       renderPaperBackground(paper, this.sheet, this.frame, this.list, this.navigateSheet);
     }
-    for (const row of rows) {
+    const ownerKey = (row: SceneRow) => {
+      const parts = row.target.id.split(':');
+      return parts[0] === 'cable' ? `cable:${parts[2]}` : row.target.id;
+    };
+    const separateLabels = new Set(
+      rows.filter((r) => r.target.kind === 'object_label').map(ownerKey),
+    );
+    const renderedGroups = new Map<string, SVGGElement>();
+    const orderedRows = [
+      ...rows.filter((r) => r.target.kind !== 'object_label'),
+      ...rows.filter((r) => r.target.kind === 'object_label'),
+    ];
+    for (const row of orderedRows) {
       const group = make('g', { 'data-object': keyOf(row.target), tabindex: -1 });
+      group.classList.toggle('object-label', row.target.kind === 'object_label');
       const title = make('title', {});
       title.textContent = row.label;
       group.append(title);
@@ -383,7 +479,8 @@ export class DrawingCanvas {
         row.target.kind === 'polyline' || row.shape === 'ellipse',
       );
       group.classList.toggle('rectangle-artwork', !!row.rectangle_vertices);
-      if (row.target.kind === 'route') group.style.setProperty('--route-section-ink', row.colour);
+      if (row.target.kind === 'route' || (row.target.kind === 'cable' && row.cable_symbols))
+        group.style.setProperty('--route-section-ink', row.colour);
       if (row.shape === 'picture' && row.picture) {
         const [x, y] = row.points[0],
           [right, bottom] = row.points[1];
@@ -402,7 +499,7 @@ export class DrawingCanvas {
           }),
         );
       } else if (row.shape === 'symbol' && row.symbol) {
-        renderSymbol(group, row);
+        renderSymbol(group, row, !separateLabels.has(keyOf(row.target)));
       } else if (row.shape === 'ellipse') {
         const ink = sheetEllipse(row);
         ink.classList.add('ink');
@@ -410,24 +507,30 @@ export class DrawingCanvas {
         hit.setAttribute('class', 'hit-path');
         hit.setAttribute('stroke', 'transparent');
         hit.setAttribute('stroke-width', '12');
+        hit.setAttribute('stroke-dasharray', 'none');
         hit.setAttribute('vector-effect', 'non-scaling-stroke');
         group.append(ink, hit);
-      } else if (row.shape === 'path') {
+      } else if (row.shape === 'path' || row.shape === 'arc') {
+        const rounded =
+          row.shape === 'arc'
+            ? arcOutline(row.points)
+            : roundedOutline(row.points, row.corner_radii);
         const points = row.points.map((p) => p.join(',')).join(' ');
         group.append(
-          make('polyline', {
-            points,
+          make(rounded ? 'path' : 'polyline', {
+            ...(rounded ? { d: rounded } : { points }),
             fill: 'none',
             stroke: row.colour,
             'stroke-width': row.width,
+            ...linePattern(row.line_pattern, row.width),
             'stroke-linejoin': 'round',
             'stroke-linecap': 'square',
             class: 'ink',
           }),
         );
         group.append(
-          make('polyline', {
-            points,
+          make(rounded ? 'path' : 'polyline', {
+            ...(rounded ? { d: rounded } : { points }),
             fill: 'none',
             stroke: 'transparent',
             'stroke-width': 12,
@@ -435,8 +538,23 @@ export class DrawingCanvas {
             class: 'hit-path',
           }),
         );
+        if (row.cable_symbols && !separateLabels.has(keyOf(row.target))) {
+          const last = row.points[row.points.length - 1];
+          const x = (row.points[0][0] + last[0]) / 2,
+            y = (row.points[0][1] + last[1]) / 2 - 2;
+          const label = make('text', {
+            x,
+            y,
+            fill: row.colour,
+            'font-size': row.text_height,
+            'text-anchor': 'middle',
+            class: 'cable-caption',
+          });
+          label.textContent = row.label;
+          group.append(label);
+        }
       } else if (row.shape === 'anchor' || row.shape === 'junction') {
-        renderTerminalAnchor(group, row);
+        renderTerminalAnchor(group, row, !separateLabels.has(keyOf(row.target)));
       } else {
         const [x, y] = row.points[0];
         const appearance = textAppearance(row.text_format, row.font, row.text_height, row.colour);
@@ -445,7 +563,10 @@ export class DrawingCanvas {
           x,
           y: textAnchorBaseline(row.label, y, row.text_height, row.text_format?.vertical),
           'font-size': appearance.size,
-          class: 'ink',
+          class:
+            row.target.kind === 'object_label'
+              ? `ink ${row.target.id.startsWith('symbol:') ? 'symbol-designation' : row.target.id.startsWith('anchor:') ? 'anchor-caption' : 'cable-caption'}`
+              : 'ink',
         });
         renderText(
           text,
@@ -456,7 +577,11 @@ export class DrawingCanvas {
         );
         group.append(text);
       }
-      this.shell.svg.append(group);
+      if (row.target.kind === 'object_label') {
+        const parent = renderedGroups.get(ownerKey(row));
+        (parent ?? this.shell.svg).append(group);
+      } else this.shell.svg.append(group);
+      renderedGroups.set(keyOf(row.target), group);
       if (row.shape === 'text')
         reserveTextBounds(
           group,
@@ -464,8 +589,11 @@ export class DrawingCanvas {
           row.points[0][0],
           row.points[0][1],
           row.text_height,
+          row.target.kind === 'object_label' && row.target.id.startsWith('anchor:')
+            ? 'caption-bounds'
+            : 'text-bounds',
         );
-      if (row.shape === 'anchor')
+      if (row.shape === 'anchor' && !separateLabels.has(keyOf(row.target)))
         reserveTextBounds(
           group,
           group.querySelector<SVGGraphicsElement>('text.anchor-caption')!,
@@ -487,6 +615,10 @@ export class DrawingCanvas {
           return { x, y, width, height };
         }) ?? [])
       : [];
+    paintGlobalLabels(this.shell.svg, this.netLabels, this.netNames, rows, (g, l, name) => {
+      bindLabel(g, l, name, this.inspectNetLabel, this.netLabelEnabled);
+      g.setAttribute('aria-pressed', String(l.id === this.selectedLabel));
+    });
     for (const label of this.connectionLabels)
       renderConnectionLabel(
         this.shell.svg,
@@ -560,6 +692,11 @@ export class DrawingCanvas {
       handles.classList.add('artwork-vertex-handles');
       handles.dataset.object = keyOf(path.target);
       vertexHandles(svg, path.points).forEach((handle, i) => {
+        if (path.shape === 'arc') {
+          const title = document.createElementNS(ns, 'title');
+          title.textContent = ['Start point', 'Radius point', 'End point'][i];
+          handle.append(title);
+        }
         handle.dataset.artworkVertex = String(i);
         vertexSelection(svg).bind(handle, keyOf(path.target), i);
         handles.append(handle);
@@ -569,10 +706,11 @@ export class DrawingCanvas {
     renderRouteHandles(
       this.shell.svg,
       this.rows,
-      this.section ? new Set() : this.selected,
+      this.section || this.segmentGroup.sections.length ? new Set() : this.selected,
       this.box[2],
     );
     paintRouteSection(this.shell.svg, this.section);
+    this.segmentGroup.paint(this.shell.svg);
     renderFreeWireEnds(this.shell.svg, this.rows, this.box[2]);
   }
   private paintBox() {

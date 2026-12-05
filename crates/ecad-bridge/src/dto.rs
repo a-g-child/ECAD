@@ -58,6 +58,7 @@ impl Target {
             };
         }
         Ok(match self.kind.as_str() {
+            "object_label" => parse!(ObjectLabel),
             "symbol" => parse!(Symbol),
             "device" => parse!(Device),
             "terminal" => parse!(Terminal),
@@ -78,6 +79,7 @@ impl Target {
 impl From<ObjectRef> for Target {
     fn from(o: ObjectRef) -> Self {
         let (kind, id) = match o {
+            ObjectRef::ObjectLabel(owner) => ("object_label", owner.to_string()),
             ObjectRef::Symbol(id) => ("symbol", id.to_string()),
             ObjectRef::Picture(id) => ("picture", id.to_string()),
             ObjectRef::Device(id) => ("device", id.to_string()),
@@ -85,7 +87,9 @@ impl From<ObjectRef> for Target {
             ObjectRef::Subsystem(id) => ("subsystem", id.to_string()),
             ObjectRef::Port(id) => ("port", id.to_string()),
             ObjectRef::Conductor(id) => ("conductor", id.to_string()),
-            ObjectRef::Cable(id) => ("cable", id.to_string()),
+            ObjectRef::CablePath { cable: id, .. } | ObjectRef::Cable(id) => {
+                ("cable", id.to_string())
+            }
             ObjectRef::View(id) => ("view", id.to_string()),
             ObjectRef::Label(id) => ("label", id.to_string()),
             ObjectRef::Polyline(id) => ("polyline", id.to_string()),
@@ -113,8 +117,15 @@ pub(crate) struct Context {
     pub selection: Vec<Target>,
     #[serde(default)]
     pub route_segment: Option<usize>,
+    #[serde(default)]
+    pub route_segments: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>,
+    #[serde(default)]
+    pub cable_segments: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>,
     pub view: Option<String>,
     pub sheet: Option<String>,
+    pub sheet_folder: Option<String>,
+    /// Document branch targeted by a tree action.
+    pub sheet_document: Option<String>,
     pub focus: String,
 }
 pub use crate::requests::Request;
@@ -125,9 +136,26 @@ pub(crate) struct ObjectNavigationRow {
     pub sheet: Option<String>,
     pub explorer: bool,
 }
+/// Captured drawing target for a host tool or connector dialog.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct DrawingRequestContext {
+    pub revision: Token,
+    pub view: String,
+    pub sheet: Option<String>,
+    pub selection: Vec<Target>,
+    pub focus: &'static str,
+}
 /// One bridge-v1 response. Fields are transport data, never mutable authoritative model access.
 #[derive(Clone, Debug, Serialize, Default)]
 pub struct Response {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) line_session: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) line_preview: Option<crate::line_tool::LinePreview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) drawing_context: Option<DrawingRequestContext>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) folder_target: Option<crate::sheet_folders::FolderTarget>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) route_cut: Option<crate::route_cut::RouteCutRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -153,12 +181,16 @@ pub struct Response {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) template_adoption: Option<crate::template_adoption_rows::TemplateAdoptionRow>,
     pub(crate) route_segment: Option<crate::route_segment_requests::RouteSegmentRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) manufacturer_library: Option<crate::manufacturer_library::Row>,
     pub(crate) cable_library: Option<crate::cable_library::LibraryRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cable_preset: Option<crate::cable_library::CablePreset>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) symbol_library: Option<crate::symbol_library::LibraryRow>,
     pub(crate) library_selection: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) library_revision_number: Option<String>,
     pub(crate) drawing_actions: Option<std::collections::BTreeMap<String, bool>>,
     pub(crate) wire: Option<crate::wire_requests::WireRow>,
     pub(crate) select: Option<Vec<Target>>,
@@ -214,10 +246,19 @@ pub struct Response {
 pub(crate) use crate::snapshot_rows::*;
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct PropertyRow {
+    /// Exact document-space coordinates for unit-aware read-only presentation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coordinates: Option<Vec<[String; 2]>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ellipse: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arc: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sampled_fillet: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artwork_vertices: Option<Vec<[String; 2]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corner_radii: Option<[String; 4]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<(String, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -83,6 +83,10 @@ identity!(
     "Identity of one subsystem interface exposure of an existing terminal."
 );
 identity!(
+    ConnectorId,
+    "Device-local identity of one named physical connector group."
+);
+identity!(
     CableId,
     "Identity of a cable assembly grouping existing conductors."
 );
@@ -225,6 +229,8 @@ identity!(
     "Identity of one installed terminal bridge occurrence."
 );
 
+identity!(NetId, "Identity of a project-wide named logical net.");
+
 identity!(PairId, "Cable-local unordered core pair identity.");
 identity!(ShieldId, "Cable-local continuous screen identity.");
 identity!(ScreenBondId, "Cable-local screen-port bond identity.");
@@ -272,4 +278,9 @@ identity!(
 identity!(
     CableCategoryId,
     "Stable user cable-category identity, independent of filesystem paths."
+);
+
+identity!(
+    ManufacturerConnectionId,
+    "Stable catalogue connection-reference identity, independent of checked terminals and real wiring."
 );

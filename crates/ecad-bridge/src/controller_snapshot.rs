@@ -91,6 +91,11 @@ impl DesktopBridge {
         }
         snapshot.next_input = self.last_input.saturating_add(1).to_string();
         Response {
+            manufacturer_library: self
+                .manufacturer_library
+                .pending
+                .then(|| self.manufacturer_library_row())
+                .flatten(),
             subsystem_adoption: self
                 .subsystem_adoption_review
                 .as_ref()

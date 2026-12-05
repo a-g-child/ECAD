@@ -37,6 +37,7 @@ impl TryFrom<DocumentData> for DrawingDocumentLayout {
     fn try_from(d: DocumentData) -> Result<Self, Self::Error> {
         Ok(Self {
             document: ProjectDrawingDocument {
+                folders: Default::default(),
                 id: d.id.parse()?,
                 number: d.number,
                 title: d.title,

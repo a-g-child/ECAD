@@ -44,6 +44,7 @@ export function registerThemePalettes({ page, until, root }) {
         for (const mode of ['Light', 'Dark']) {
           for (const palette of [
             'Charcoal',
+            'Prism',
             'Verdant',
             'Harbour',
             'Kiln',
@@ -52,7 +53,7 @@ export function registerThemePalettes({ page, until, root }) {
             'Teal',
             'Tomato',
           ]) {
-            await menuCommand(p, 'View', 'workspace.appearance');
+            await menuCommand(p, 'File', 'workspace.appearance');
             await choose(p, mode);
             await choose(p, palette);
             await choose(p, mode === 'Light' ? 'Compact' : 'Comfortable');
@@ -170,22 +171,22 @@ export function registerThemePalettes({ page, until, root }) {
       await p.reload();
       await ready(p);
       assert.equal(await p.locator('html').getAttribute('data-palette'), 'verdant');
-      await menuCommand(p, 'View', 'workspace.appearance');
+      await menuCommand(p, 'File', 'workspace.appearance');
       await choose(p, 'Harbour');
       await prefs(p).getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.equal(await p.evaluate(() => localStorage.getItem('ecad.appearance.v1')), legacy);
       assert.equal(await p.locator('html').getAttribute('data-palette'), 'verdant');
-      await menuCommand(p, 'View', 'workspace.appearance');
+      await menuCommand(p, 'File', 'workspace.appearance');
       await choose(p, 'Harbour');
       await prefs(p).getByRole('button', { name: 'Apply', exact: true }).click();
       assert.deepEqual(
         await p.evaluate(() => JSON.parse(localStorage.getItem('ecad.appearance.v1'))),
-        { version: 2, theme: 'dark', density: 'comfortable', palette: 'harbour' },
+        { version: 3, theme: 'dark', density: 'comfortable', palette: 'harbour', sheet: 'white' },
       );
       await choose(p, 'Kiln');
       await prefs(p).getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.equal(await p.locator('html').getAttribute('data-palette'), 'harbour');
-      await menuCommand(p, 'View', 'workspace.appearance');
+      await menuCommand(p, 'File', 'workspace.appearance');
       await prefs(p).getByRole('button', { name: 'Reset appearance', exact: true }).click();
       await prefs(p).getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.equal(await p.locator('html').getAttribute('data-palette'), 'harbour');

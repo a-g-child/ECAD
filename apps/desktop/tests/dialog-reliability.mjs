@@ -35,20 +35,22 @@ export function registerDialogReliability({ page, until, root, project, replaceP
         ['Comfortable', 'Dark', 480],
       ]) {
         await p.setViewportSize({ width: 960, height: 640 });
-        await menuCommand(p, 'View', 'workspace.appearance');
+        await menuCommand(p, 'File', 'workspace.appearance');
         const prefs = p.getByRole('dialog', { name: 'Preferences', exact: true });
         await prefs.getByRole('radio', { name: density, exact: true }).check();
         await prefs.getByRole('radio', { name: theme, exact: true }).check();
         await prefs.getByRole('button', { name: 'OK', exact: true }).click();
         await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
         await p.getByRole('button', { name: 'Place symbol', exact: true }).click();
-        await choosePlacementSymbol(p);
+        await choosePlacementSymbol(p, undefined, { showMapping: false });
         const d = p
           .getByRole('dialog', { name: 'Place symbol', exact: true })
           .and(p.locator('dialog'));
         await d.waitFor();
         await p.setViewportSize({ width, height: 640 });
         const x = d.getByRole('textbox', { name: 'Origin X', exact: true });
+        assert.equal(await d.locator('.symbol-body-preview').isVisible(), false);
+        await d.locator('.symbol-placement-details summary').click();
         await x.fill('invalid');
         await d.getByRole('button', { name: 'Place device', exact: true }).click();
         await until(async () => !!(await d.getByRole('alert').innerText()));
@@ -89,7 +91,7 @@ export function registerDialogReliability({ page, until, root, project, replaceP
       await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
       const before = await observed(p);
       for (const density of ['Compact', 'Comfortable']) {
-        await menuCommand(p, 'View', 'workspace.appearance');
+        await menuCommand(p, 'File', 'workspace.appearance');
         const prefs = p.getByRole('dialog', { name: 'Preferences', exact: true });
         await prefs
           .getByRole('radio', { name: density === 'Compact' ? 'Light' : 'Dark', exact: true })
@@ -159,7 +161,6 @@ export function registerDialogReliability({ page, until, root, project, replaceP
               4,
             );
             assert.ok((await d.locator('.sheet-draft-preview').boundingBox()).height > 100);
-            await d.getByRole('button', { name: 'Preview sheet', exact: true }).click();
             await until(
               async () =>
                 !(await d.getByRole('button', { name: primary, exact: true }).isDisabled()),
@@ -204,9 +205,9 @@ export function registerDialogReliability({ page, until, root, project, replaceP
     try {
       const before = await observed(p);
       for (const [label, action, name] of [
-        ['View', 'workspace.appearance', 'Preferences'],
+        ['File', 'workspace.appearance', 'Preferences'],
         ['File', 'document.new', 'New project'],
-        ['View', 'workspace.appearance', 'Preferences'],
+        ['File', 'workspace.appearance', 'Preferences'],
       ]) {
         const menu = p
           .locator('.menubar .menu')
@@ -270,7 +271,7 @@ export function registerDialogReliability({ page, until, root, project, replaceP
       const before = await observed(p);
       for (const density of ['compact', 'comfortable']) {
         if (density === 'comfortable') {
-          await menuCommand(p, 'View', 'workspace.appearance');
+          await menuCommand(p, 'File', 'workspace.appearance');
           const prefs = p.getByRole('dialog', { name: 'Preferences', exact: true });
           await prefs.getByRole('radio', { name: 'Dark', exact: true }).check();
           await prefs.getByRole('radio', { name: 'Comfortable', exact: true }).check();

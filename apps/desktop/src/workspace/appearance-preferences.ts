@@ -2,6 +2,7 @@
 export type Theme = 'system' | 'light' | 'dark';
 export const paletteChoices = [
   { value: 'charcoal', label: 'Charcoal' },
+  { value: 'prism', label: 'Prism' },
   { value: 'verdant', label: 'Verdant' },
   { value: 'harbour', label: 'Harbour' },
   { value: 'kiln', label: 'Kiln' },
@@ -12,13 +13,21 @@ export const paletteChoices = [
 ] as const;
 export type Palette = (typeof paletteChoices)[number]['value'];
 export type Density = 'compact' | 'comfortable';
+export const sheetStyles = [
+  { value: 'white', label: 'White paper' },
+  { value: 'sepia', label: 'Sepia' },
+  { value: 'dark', label: 'Dark paper' },
+] as const;
+export type SheetStyle = (typeof sheetStyles)[number]['value'];
 export interface Appearance {
+  sheet: SheetStyle;
   theme: Theme;
   palette: Palette;
   density: Density;
 }
 export const appearanceKey = 'ecad.appearance.v1';
 export const defaultAppearance = (): Appearance => ({
+  sheet: 'white',
   theme: 'system',
   palette: 'charcoal',
   density: 'compact',
@@ -51,19 +60,21 @@ export class AppearancePreferences {
         try {
           if (raw.length > 1000) throw new Error();
           const p = JSON.parse(raw);
+          const fields = Object.keys(p).length;
+          const paletteKnown = paletteChoices.some((choice) => choice.value === p.palette);
+          const sheetKnown = sheetStyles.some((choice) => choice.value === p.sheet);
+          const supported =
+            (p.version === 1 && fields === 3) ||
+            (p.version === 2 && fields === 4 && paletteKnown) ||
+            (p.version === 3 && fields === 5 && paletteKnown && sheetKnown);
           if (
-            !p ||
-            !(
-              (p.version === 1 && Object.keys(p).length === 3) ||
-              (p.version === 2 &&
-                Object.keys(p).length === 4 &&
-                paletteChoices.some((choice) => choice.value === p.palette))
-            ) ||
+            !supported ||
             !['system', 'light', 'dark'].includes(p.theme) ||
             !['compact', 'comfortable'].includes(p.density)
           )
             throw new Error();
           this.baseline = {
+            sheet: p.version === 3 ? p.sheet : 'white',
             theme: p.theme,
             palette: p.version === 1 ? 'verdant' : p.palette,
             density: p.density,
@@ -85,6 +96,7 @@ export class AppearancePreferences {
     this.current = { ...value };
     document.documentElement.dataset.theme =
       value.theme === 'system' ? (this.media.matches ? 'dark' : 'light') : value.theme;
+    document.documentElement.dataset.sheetStyle = value.sheet;
     document.documentElement.dataset.palette = value.palette;
     document.documentElement.dataset.density = value.density;
   }
@@ -97,7 +109,7 @@ export class AppearancePreferences {
     if (this.retained && !replaceRetained) return;
     this.retained = false;
     try {
-      localStorage.setItem(appearanceKey, JSON.stringify({ version: 2, ...value }));
+      localStorage.setItem(appearanceKey, JSON.stringify({ version: 3, ...value }));
       this.issue = '';
     } catch {
       this.issue = 'Could not save appearance. Choices apply for this session only.';

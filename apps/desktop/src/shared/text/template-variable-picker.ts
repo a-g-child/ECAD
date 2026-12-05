@@ -18,6 +18,7 @@ const groups: [string, [string, string][]][] = [
       ['project.client', 'Client'],
       ['project.contract', 'Contract'],
       ['project.issue', 'Issue'],
+      ['project.issue_date', 'Issue date'],
     ],
   ],
   [
@@ -38,6 +39,7 @@ const groups: [string, [string, string][]][] = [
   ],
 ];
 export class TemplateVariablePicker {
+  readonly labels = new Map<string, string>();
   readonly dialog = element('dialog', 'variable-picker');
   private complete: ((key: string | null) => void) | null = null;
   constructor(customFields: SheetField[] = []) {
@@ -45,23 +47,29 @@ export class TemplateVariablePicker {
     const heading = element('strong', '', 'Insert variable');
     const tree = element('div', 'variable-tree');
     tree.setAttribute('aria-label', 'Template variables');
-    const extra: [string, [string, string][]][] = customFields.length
-      ? [
-          [
-            'Sheet entries',
-            customFields.filter((f) => f.id).map((f) => [`sheet.entry:${f.id}`, f.label]),
-          ],
-        ]
-      : [];
-    for (const [group, fields] of [...groups, ...extra]) {
+    const entries: [string, string][] = customFields
+      .filter((field) => field.id)
+      .map((field) => [`sheet.entry:${field.id}`, field.label]);
+    const sections: typeof groups = [...groups, ['Sheet entries', entries]];
+    for (const [group, fields] of sections) {
       const branch = element('details');
       branch.open = true;
       branch.append(element('summary', '', group));
+      if (!fields.length)
+        branch.append(
+          element(
+            'p',
+            'settings-note',
+            'Add a named text field in template properties under Sheet fields, then apply it to make it available here.',
+          ),
+        );
       for (const [key, label] of fields) {
+        this.labels.set(key, group === 'Sheet entries' ? label : key);
         const leaf = element('button', 'variable-leaf', label);
         leaf.type = 'button';
-        leaf.title = key;
-        leaf.setAttribute('aria-label', key);
+        const accessibleName = group === 'Sheet entries' ? `Sheet entry ${label}` : key;
+        leaf.title = accessibleName;
+        leaf.setAttribute('aria-label', accessibleName);
         leaf.addEventListener('click', () => this.finish(key));
         branch.append(leaf);
       }

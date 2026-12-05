@@ -24,6 +24,8 @@ pub(crate) struct SavedTemplateRow {
     pub revision: String,
     pub variant: String,
     pub source: String,
+    pub family: String,
+    pub publication_number: Option<String>,
     pub preview: Option<crate::template_rows::VariantRow>,
     pub key: String,
     pub new_assignments: bool,
@@ -36,11 +38,30 @@ pub(crate) struct SavedTemplateRow {
     pub bottom: String,
 }
 pub(crate) fn choices(project: &Project) -> Vec<SavedTemplateRow> {
-    project
+    let mut rows: Vec<_> = project
         .template_revisions()
         .flat_map(|r| r.variants())
         .map(|v| saved_row(v, v.name().to_owned()))
-        .collect()
+        .collect();
+    name_families(&mut rows);
+    rows
+}
+pub(crate) fn name_families(rows: &mut [SavedTemplateRow]) {
+    let mut names = std::collections::BTreeMap::new();
+    for row in rows.iter() {
+        let name = row.family.clone();
+        names
+            .entry(row.definition.clone())
+            .and_modify(|current: &mut String| {
+                if name < *current {
+                    current.clone_from(&name);
+                }
+            })
+            .or_insert(name);
+    }
+    for row in rows {
+        row.family.clone_from(&names[&row.definition]);
+    }
 }
 pub(crate) fn saved_row(v: &SavedTemplateVariant, label: String) -> SavedTemplateRow {
     let p = v.layout().paper();
@@ -50,6 +71,8 @@ pub(crate) fn saved_row(v: &SavedTemplateVariant, label: String) -> SavedTemplat
         revision: pin.revision.to_string(),
         variant: pin.variant.to_string(),
         source: "Project".into(),
+        family: v.name().into(),
+        publication_number: None,
         preview: None,
         key: SheetTemplate::Saved(v.reference()).key(),
         new_assignments: v.allows_new_assignments(),

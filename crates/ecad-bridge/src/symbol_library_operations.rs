@@ -13,6 +13,9 @@ use std::sync::Arc;
 #[serde(deny_unknown_fields)]
 pub(crate) struct Values {
     key: Option<String>,
+    #[serde(default)]
+    placement_options: bool,
+    confirmed_revisions: Option<Vec<String>>,
     source: Option<String>,
     id: Option<String>,
     parent: Option<String>,
@@ -114,7 +117,22 @@ impl DesktopBridge {
             }
             self.symbols.library_choice = Some(self.library_body(&key, source)?);
             let mut response = self.snapshot();
-            response.request = Some("place_device".into());
+            response.request = Some(
+                if v.placement_options {
+                    "review_device_placement"
+                } else {
+                    "place_device"
+                }
+                .into(),
+            );
+            response.library_revision_number = if source == "builtin" {
+                Some("1".into())
+            } else {
+                self.symbol_library
+                    .catalog()
+                    .revision_number(reference(&key)?)
+                    .map(|n| n.to_string())
+            };
             response.library_selection = Some(key);
             return Ok(response);
         }
@@ -124,6 +142,45 @@ impl DesktopBridge {
                 .as_mut()
                 .expect("loaded")
                 .reload()
+                .map_err(error)?;
+            return self.symbol_library_projection();
+        }
+        if op == Remove {
+            let source = v.source.as_deref().unwrap_or("");
+            if !matches!(source, "library" | "builtin") {
+                return Err(error("Choose a catalogue symbol to delete"));
+            }
+            let body = self.library_body(
+                v.key.as_deref().ok_or_else(|| error("Select a symbol"))?,
+                source,
+            )?;
+            let id = body.reference().definition;
+            let mut expected = if source == "builtin" {
+                vec![crate::symbol_workspace::key(body.reference())]
+            } else {
+                self.symbol_library
+                    .catalog()
+                    .revisions()
+                    .filter(|r| r.reference().definition == id)
+                    .map(|r| crate::symbol_workspace::key(r.reference()))
+                    .collect()
+            };
+            let mut confirmed = v
+                .confirmed_revisions
+                .ok_or_else(|| error("Confirm permanent deletion of this symbol"))?;
+            expected.sort();
+            confirmed.sort();
+            if expected != confirmed {
+                return Err(error(
+                    "The library revisions changed. Review deletion again.",
+                ));
+            }
+            let preset = crate::symbol_library::presets().any(|b| b.reference().definition == id);
+            self.symbol_library
+                .publisher
+                .as_mut()
+                .expect("loaded")
+                .delete_definition(id, preset)
                 .map_err(error)?;
             return self.symbol_library_projection();
         }
@@ -176,7 +233,7 @@ impl DesktopBridge {
                     .map_err(error)?;
                 apply_metadata(&mut catalog, pin.definition, &v)?;
             }
-            Metadata | Recommend | Remove | Restore => {
+            Metadata | Recommend | Restore => {
                 let pin = reference(
                     v.key
                         .as_deref()
@@ -194,8 +251,8 @@ impl DesktopBridge {
                         .metadata(pin.definition)
                         .cloned()
                         .ok_or_else(|| error("Symbol is unavailable"))?;
-                    if matches!(op, Remove | Restore) {
-                        m.removed = op == Remove;
+                    if op == Restore {
+                        m.removed = false;
                         catalog.set_metadata(pin.definition, m).map_err(error)?;
                     } else {
                         apply_metadata(&mut catalog, pin.definition, &v)?;
@@ -232,6 +289,17 @@ impl DesktopBridge {
             ));
         }
         let catalog = self.symbol_library.catalog();
+        if self.symbols.current.requires_library_base
+            && self
+                .symbols
+                .current
+                .library_saved
+                .is_some_and(|p| catalog.revision(p).is_none())
+        {
+            return Err(error(
+                "This library symbol was deleted. Use Save as new symbol to keep this draft.",
+            ));
+        }
         let unchanged = self
             .symbols
             .current
@@ -264,6 +332,17 @@ impl DesktopBridge {
             return Err(error("This exact revision conflicts with a project body"));
         }
         let mut catalog = self.symbol_library.catalog().clone();
+        if catalog.metadata(pin.definition).is_none()
+            && let Some(preset) = crate::symbol_library::presets()
+                .find(|b| b.reference().definition == pin.definition)
+        {
+            if catalog.excluded_presets().contains(&pin.definition) {
+                return Err(error(
+                    "This symbol was deleted. Use Save as new symbol to keep this draft.",
+                ));
+            }
+            catalog.publish(Arc::new(preset)).map_err(error)?;
+        }
         catalog.publish(Arc::new(body)).map_err(error)?;
         catalog
             .set_recommended(pin.definition, Some(pin))
@@ -287,6 +366,7 @@ impl DesktopBridge {
             .mark_saved();
         self.symbols.current.published = None;
         self.symbols.current.library_saved = Some(pin);
+        self.symbols.current.requires_library_base = true;
         self.symbols.current.base = Some(pin);
         self.symbols.current.library_origin = true;
         let mut response = self.snapshot();
@@ -322,11 +402,18 @@ impl DesktopBridge {
             v.source.as_deref().unwrap_or("library"),
         )?)
         .clone();
-        let fresh =
-            op == SymbolLibraryOperation::Duplicate || v.source.as_deref() == Some("builtin");
+        let fresh = op == SymbolLibraryOperation::Duplicate;
         if !fresh {
             let reference = reference(v.key.as_deref().ok_or_else(|| error("Select a revision"))?)?;
-            if let Some(session) = self.symbols.find_revision(reference) {
+            let session = self
+                .symbols
+                .sessions()
+                .find(|s| {
+                    s.base == Some(reference)
+                        && (s.library_origin || v.source.as_deref() == Some("project"))
+                })
+                .and_then(crate::symbol_workspace::SymbolSession::session);
+            if let Some(session) = session {
                 self.symbols.activate(&session)?;
                 self.templates.active = false;
                 let mut response = self.snapshot();
@@ -351,6 +438,8 @@ impl DesktopBridge {
                 }),
                 library_origin: true,
                 library_saved: (!fresh).then_some(pin),
+                requires_library_base: !fresh
+                    && v.source.as_deref().unwrap_or("library") == "library",
                 ..Default::default()
             });
         self.templates.active = false;

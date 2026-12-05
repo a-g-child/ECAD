@@ -16,7 +16,7 @@
   let open;
   const preferenceClick = async () => {
     const menu = [...document.querySelectorAll('.menubar .menu')].find(
-      (m) => m.querySelector('summary').textContent === 'View',
+      (m) => m.querySelector('summary').textContent === 'File',
     );
     const summary = menu.querySelector('summary');
     summary.focus();

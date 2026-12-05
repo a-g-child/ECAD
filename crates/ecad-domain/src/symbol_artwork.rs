@@ -44,8 +44,12 @@ impl SymbolArtworkShape {
 /// Stable definition-local artwork identity; changes of order or geometry retain the identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolArtwork {
+    /// Circular corner radii in micrometres, in outline vertex order (templates start at top left clockwise).
+    pub corner_radii: [u32; 4],
     /// Local identity, distinct from pins and project objects.
     pub id: SymbolArtworkId,
+    /// Optional local stroke pattern; absence follows representation appearance.
+    pub line_pattern: Option<LinePattern>,
     /// Complete retained shape intent.
     pub shape: SymbolArtworkShape,
 }
@@ -54,6 +58,14 @@ impl SymbolArtwork {
     /// # Errors
     /// Rejects invalid paths, collapsed ellipses and invalid text content/appearance.
     pub fn validate(&self) -> Result<(), ModelError> {
+        if self.corner_radii != [0; 4]
+            && !matches!(&self.shape, SymbolArtworkShape::Path(points) if DrawingRectangle::fits_corner_radii(points,self.corner_radii))
+        {
+            return Err(SymbolError::InvalidArtwork.into());
+        }
+        if matches!(self.shape, SymbolArtworkShape::Text(_)) && self.line_pattern.is_some() {
+            return Err(SymbolError::InvalidArtwork.into());
+        }
         match &self.shape {
             SymbolArtworkShape::Path(points) => validate_graphic_path(points)?,
             SymbolArtworkShape::Ellipse { a, b } if a.x == b.x || a.y == b.y => {
@@ -105,7 +117,12 @@ impl SymbolArtwork {
                 SymbolArtworkShape::Text(t)
             }
         };
-        Ok(Self { id: self.id, shape })
+        Ok(Self {
+            corner_radii: self.corner_radii,
+            id: self.id,
+            line_pattern: self.line_pattern,
+            shape,
+        })
     }
 }
 /// Direction from the terminal point into the symbol's local graphical lead.

@@ -94,3 +94,32 @@
 .ribbon-command:where(:enabled:not(.active):not(:active)) [data-icon='delete'] {
   color: var(--error);
 }
+
+.corner-grid {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1.65rem);
+  gap: 2px;
+  justify-self: start;
+}
+.corner-toggle {
+  display: grid;
+  place-items: center;
+  height: 1.65rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+.corner-toggle[aria-pressed='true'] {
+  background: var(--accent, #2365a3);
+  color: white;
+}
+.corner-glyph {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+}
+.corner-toggle[aria-pressed='true'] .corner-glyph {
+  border-top-left-radius: 0.65rem;
+}

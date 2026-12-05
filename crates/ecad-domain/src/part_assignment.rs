@@ -24,6 +24,8 @@ pub struct DevicePartRequirements {
 /// Complete deliberate assignment; no project terminal is created or renamed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PartAssignment {
+    /// Selection without a checked physical-contact correspondence; never a declaration of spare contacts.
+    pub selection_only: bool,
     /// Exact bundled part body.
     pub part: ManufacturerPartRef,
     /// Every part-local terminal maps to one real device terminal or an explicit spare.
@@ -42,6 +44,10 @@ pub struct DevicePartState {
 /// Deterministic compatibility finding category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartFindingCode {
+    /// The part has no checked contact declaration; catalogue references do not establish capabilities.
+    ContactsUnknown,
+    /// An MFP was selected without defining its detailed physical contact map.
+    MappingUnknown,
     /// Generic class is unknown.
     KindUnknown,
     /// Explicit classes differ.

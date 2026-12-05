@@ -33,6 +33,7 @@ pub fn setup() -> Session {
     ] {
         project
             .insert_terminal_anchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: anchor(id),
                 view: view(),
                 terminal: TerminalId::new(terminal).unwrap(),

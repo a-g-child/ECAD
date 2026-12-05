@@ -14,6 +14,8 @@ pub enum TemplateSelection {
         table: TemplateTableId,
         /// Distinct selected cell identities.
         cells: Vec<TemplateCellId>,
+        /// True only for an explicit table selection.
+        whole: bool,
     },
     /// Graphical artwork properties.
     Artwork {
@@ -32,12 +34,14 @@ impl TemplateSelection {
                 variant,
                 table,
                 cells,
+                whole,
             } => document.variant(*variant).is_some_and(|v| {
                 let unique: std::collections::BTreeSet<_> = cells.iter().collect();
                 !cells.is_empty()
                     && unique.len() == cells.len()
                     && v.layout().tables().iter().any(|t| {
                         t.id() == *table
+                            && (!whole || cells.len() == t.cells().len())
                             && cells.iter().all(|id| t.cells().iter().any(|c| c.id == *id))
                     })
             }),
@@ -52,6 +56,7 @@ impl TemplateSelection {
             variant,
             table,
             cells,
+            ..
         } = self
         else {
             return false;

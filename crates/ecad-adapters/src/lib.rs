@@ -22,6 +22,7 @@ mod known_projects;
 mod library_error;
 mod library_file;
 mod library_json;
+mod line_pattern_data;
 mod profile_file;
 mod schema;
 mod schema_definition;
@@ -101,6 +102,7 @@ mod drawing_picture_data;
 
 mod text_format_data;
 
+mod connector_data;
 mod symbol_data;
 
 mod symbol_library_error;
@@ -128,6 +130,7 @@ pub use cable_structure_csv::{encode_cable_structure_csv, encode_current_cable_s
 mod connection_label_data;
 mod hierarchy_data;
 mod manufacturer_part_data;
+mod part_reference_data;
 
 mod connector_import;
 pub use connector_import::{
@@ -153,3 +156,13 @@ mod cable_library_json;
 pub use cable_library_error::CableLibraryFileError;
 pub use cable_library_file::CableLibraryFile;
 pub use cable_library_json::{decode_cable_library, encode_cable_library};
+
+mod manufacturer_library_file;
+pub use manufacturer_library_file::*;
+
+mod manufacturer_library_data;
+pub use manufacturer_library_data::{decode_manufacturer_library, encode_manufacturer_library};
+
+mod manufacturer_catalogue_data;
+
+mod symbol_part_mapping_data;

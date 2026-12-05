@@ -60,6 +60,7 @@ fn fixture() -> Project {
         .unwrap();
         let anchor = AnchorId::new(id).unwrap();
         p.insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: anchor,
             view,
             terminal: t(1),

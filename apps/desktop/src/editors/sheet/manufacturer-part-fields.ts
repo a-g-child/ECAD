@@ -55,6 +55,7 @@ export class PartInterfaceFields {
     this.show();
   }
   private show() {
+    this.family.required = this.keying.required = this.known.checked;
     for (const c of [this.family, this.keying, this.gender])
       c.parentElement!.hidden = !this.known.checked;
   }

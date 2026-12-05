@@ -42,6 +42,7 @@ fn fixture(a: End, b: End, cable: Option<usize>) -> Session {
             .unwrap();
         project
             .insert_terminal_anchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: AnchorId::new(n).unwrap(),
                 view,
                 terminal,
@@ -395,6 +396,7 @@ fn joins_reject_unreviewed_other_views_and_allocated_midspan_taps() {
         .unwrap();
     project
         .insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: AnchorId::new(4).unwrap(),
             view,
             terminal: TerminalId::new(2).unwrap(),

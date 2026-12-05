@@ -30,6 +30,9 @@ pub enum WireRequest {
         /// Choose an existing conductor before its placed terminal anchors; never creates one.
         #[serde(default)]
         route_existing: bool,
+        /// Draw a single-contact overview cable.
+        #[serde(default)]
+        overview: bool,
     },
     /// Choose an exact existing conductor in a retained conductor-first tool.
     Choose {
@@ -61,6 +64,7 @@ pub(crate) struct WireMatch {
 }
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct WireRow {
+    pub cable: bool,
     pub join_notices: Vec<String>,
     pub removed: Vec<Target>,
     pub origin: Option<[String; 2]>,
@@ -129,6 +133,7 @@ impl DesktopBridge {
             WireRequest::Begin {
                 context,
                 route_existing,
+                overview,
             } => {
                 let context = self.context(context)?;
                 if self.has_active_tools() {
@@ -137,7 +142,12 @@ impl DesktopBridge {
                         "Finish or cancel the active tool first",
                     ));
                 }
-                let id = ActionId::new(if route_existing {
+                if overview && route_existing {
+                    return Err(BridgeError::new("wire", "Choose one drawing tool"));
+                }
+                let id = ActionId::new(if overview {
+                    "drawing.cable.create"
+                } else if route_existing {
                     "drawing.route.create"
                 } else {
                     "drawing.conductor.create"
@@ -154,12 +164,13 @@ impl DesktopBridge {
                     .move_serial
                     .checked_add(1)
                     .ok_or_else(|| BridgeError::new("wire", "Tool identity exhausted"))?;
-                let draft = WireDraft::begin(
+                let mut draft = WireDraft::begin(
                     self.document.session(),
                     context,
                     self.move_serial,
                     route_existing,
                 )?;
+                draft.set_overview(overview);
                 let reply = draft.response();
                 self.wire_draft = Some(draft);
                 Ok(reply)
@@ -194,7 +205,7 @@ impl DesktopBridge {
                     source: InvocationSource::Toolbar,
                     repeat: false,
                     context,
-                    parameters: ActionParameters::Connection(Box::new(preview)),
+                    parameters: preview,
                 });
                 self.wire_draft = None;
                 result

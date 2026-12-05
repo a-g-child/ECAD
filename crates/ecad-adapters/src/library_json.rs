@@ -40,6 +40,11 @@ pub fn encode_library(catalog: &SubsystemLibrary) -> Result<String, LibraryFileE
         kind: Kind::SubsystemLibrary,
         schema_version: if catalog
             .revisions()
+            .any(|r| crate::connector_data::has_content(r.content()))
+        {
+            9
+        } else if catalog
+            .revisions()
             .any(|r| r.content().cables().any(|c| !c.class().is_empty()))
         {
             8
@@ -94,7 +99,7 @@ pub fn encode_library(catalog: &SubsystemLibrary) -> Result<String, LibraryFileE
 /// malformed identities, invalid bodies, or recommendations to missing revisions.
 pub fn decode_library(text: &str) -> Result<SubsystemLibrary, LibraryFileError> {
     let envelope: VersionEnvelope = serde_json::from_str(text).map_err(json_error)?;
-    if ![1, 2, 3, 4, 5, 6, 7, 8].contains(&envelope.schema_version) {
+    if ![1, 2, 3, 4, 5, 6, 7, 8, 9].contains(&envelope.schema_version) {
         return Err(ProjectFileError::UnsupportedVersion(envelope.schema_version).into());
     }
     let raw: serde_json::Value = serde_json::from_str(text).map_err(json_error)?;
@@ -102,7 +107,9 @@ pub fn decode_library(text: &str) -> Result<SubsystemLibrary, LibraryFileError> 
         rows.iter()
             .any(crate::schema_structure::definition_requires_class)
     });
-    if (envelope.schema_version == 8) != class_body {
+    if (envelope.schema_version >= 8) != class_body
+        || (envelope.schema_version < 9 && crate::connector_data::fields(&raw))
+    {
         return Err(ProjectFileError::UnsupportedVersion(envelope.schema_version).into());
     }
     if envelope.schema_version < 7 {

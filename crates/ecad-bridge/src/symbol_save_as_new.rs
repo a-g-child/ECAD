@@ -157,6 +157,7 @@ impl DesktopBridge {
             base: Some(reference),
             library_origin: library,
             library_saved: library.then_some(reference),
+            requires_library_base: library,
             published: (!library).then_some(reference),
             ..Default::default()
         });

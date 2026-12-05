@@ -201,18 +201,11 @@ export function registerPictureTests({
         await p.getByRole('tab', { name: 'Library', exact: true }).click();
         await button(p, 'Drawing templates').click();
         await editor(p).waitFor();
-        const catalog = editor(p).getByRole('combobox', {
-          name: 'Saved template variants',
-          exact: true,
-        });
-        const key = await catalog
-          .locator('option')
-          .evaluateAll(
-            (os, name) => os.find((o) => o.textContent.includes(name))?.value,
-            `Portable pictures regression ${extension}`,
-          );
-        assert.ok(key);
-        await catalog.selectOption(key);
+        await editor(p)
+          .locator('[data-template-key]')
+          .filter({ hasText: `Portable pictures regression ${extension}` })
+          .first()
+          .click();
         await editor(p)
           .getByRole('button', { name: 'Open selected template', exact: true })
           .click();

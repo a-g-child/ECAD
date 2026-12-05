@@ -46,6 +46,16 @@ impl Transaction {
         }
     }
 
+    pub(crate) fn deletes_one_sheet(&self) -> bool {
+        matches!(
+            self.changes.as_slice(),
+            [Change {
+                forward: Command::Sheet(crate::SheetCommand::Remove(_)),
+                ..
+            }]
+        )
+    }
+
     pub(crate) fn undo(&self, project: &mut Project) -> Result<(), ModelError> {
         Self::apply(
             project,

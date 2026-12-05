@@ -36,6 +36,28 @@ pub fn preview_device_part(
     device: DeviceId,
     state: DevicePartState,
 ) -> Result<DevicePartPreview, ModelError> {
+    let mapping = s
+        .project()
+        .part_reference_mapping(device)
+        .filter(|b| {
+            state
+                .assignment
+                .as_ref()
+                .is_some_and(|a| a.part == b.mapping.part)
+        })
+        .cloned();
+    preview_device_part_choice(s, source, device, state, mapping)
+}
+/// Preview an exact structural assignment and source bundle without rewriting wiring.
+/// # Errors
+/// Invalid source/reference maps, compatibility and ownership reject before document mutation.
+pub fn preview_device_part_choice(
+    s: &Session,
+    source: Option<Arc<ManufacturerPart>>,
+    device: DeviceId,
+    state: DevicePartState,
+    mapping: Option<OccurrencePartMapping>,
+) -> Result<DevicePartPreview, ModelError> {
     let mut candidate = s.project().clone();
     let mut commands = vec![];
     if let Some(p) = source {
@@ -44,7 +66,63 @@ pub fn preview_device_part(
             commands.push(c);
         }
     }
-    let c = Command::DevicePartState { device, state };
+    let c = Command::DevicePartChoice {
+        device,
+        state,
+        mapping,
+    };
+    if c.apply(&mut candidate)?.is_some() {
+        commands.push(c);
+    }
+    candidate.validate()?;
+    Ok(DevicePartPreview {
+        revision: s.revision(),
+        candidate,
+        commands,
+    })
+}
+/// Assign only an MFP to an equipment port, preserving equipment procurement and all real contacts.
+/// # Errors
+/// Missing/pinned groups, standalone groups and unavailable exact MFP bodies reject atomically.
+pub fn preview_connector_part(
+    s: &Session,
+    connector: ConnectorRef,
+    source: Option<Arc<ManufacturerPart>>,
+) -> Result<DevicePartPreview, ModelError> {
+    let d = s
+        .project()
+        .device(connector.device)
+        .ok_or(ModelError::MissingDevice(connector.device))?;
+    let group = d
+        .connector(connector.connector)
+        .ok_or_else(|| ConnectorError("Choose an existing equipment port".into()))?;
+    if group.standalone {
+        return Err(
+            ConnectorError("Assign a standalone connector's MFP to its device".into()).into(),
+        );
+    }
+    let mut commands = vec![];
+    let mut candidate = s.project().clone();
+    if let Some(body) = &source {
+        let c = Command::InsertManufacturerPart(body.clone());
+        if c.apply(&mut candidate)?.is_some() {
+            commands.push(c);
+        }
+    }
+    let groups = d
+        .connectors()
+        .cloned()
+        .map(|mut g| {
+            if g.id == connector.connector {
+                g.part = source.as_ref().map(|p| p.reference());
+            }
+            g
+        })
+        .collect();
+    let c = Command::DeviceConnectors {
+        device: connector.device,
+        groups,
+    };
     if c.apply(&mut candidate)?.is_some() {
         commands.push(c);
     }

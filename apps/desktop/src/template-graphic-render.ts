@@ -1,3 +1,5 @@
+import { roundedOutline } from './shared/drawing/rounded-rectangle';
+import { linePattern } from './shared/drawing/line-pattern';
 import { renderPicture } from './picture-render';
 /** Shared artwork rendering for template placeholders and resolved project sheets. */
 import type { TemplateGraphic } from './bridge/types';
@@ -18,7 +20,12 @@ export function renderTemplateGraphics(parent: SVGElement, graphics: TemplateGra
     const group = node('g', { 'data-template-graphic': g.id, 'pointer-events': 'none' });
     if (['rectangle', 'ellipse', 'polyline'].includes(g.kind))
       group.classList.add('drafting-vector');
-    const style = { fill: 'none', stroke: g.colour, 'stroke-width': Number(g.stroke_width) / 1000 };
+    const style = {
+      fill: 'none',
+      stroke: g.colour,
+      'stroke-width': Number(g.stroke_width) / 1000,
+      ...linePattern(g.line_pattern, Number(g.stroke_width) / 1000),
+    };
     if (g.kind === 'picture' && g.picture) {
       renderPicture(group, g.picture, { x, y, width, height });
     } else if (g.kind === 'text') {
@@ -38,9 +45,23 @@ export function renderTemplateGraphics(parent: SVGElement, graphics: TemplateGra
       const title = node('title', {});
       title.textContent = value;
       group.append(text, title);
-    } else if (g.kind === 'rectangle')
-      group.append(node('rect', { x, y, width, height, ...style }));
-    else if (g.kind === 'ellipse')
+    } else if (g.kind === 'rectangle') {
+      const path = roundedOutline(
+        [
+          [x, y],
+          [x + width, y],
+          [x + width, y + height],
+          [x, y + height],
+          [x, y],
+        ],
+        g.corner_radii,
+      );
+      group.append(
+        path
+          ? node('path', { d: path, ...style })
+          : node('rect', { x, y, width, height, ...style }),
+      );
+    } else if (g.kind === 'ellipse')
       group.append(
         node('ellipse', {
           cx: x + width / 2,

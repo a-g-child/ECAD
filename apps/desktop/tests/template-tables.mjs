@@ -188,6 +188,62 @@ export function registerTemplateTableTests({ page, button, until, project, root 
     await p.close();
   });
 
+  test('Prism paints a two-colour focus ring on Table layout fields', async () => {
+    const p = await page({ electrical: false });
+    try {
+      await open(p);
+      const d = await tool(p, 'Table layout');
+      const field = d.getByRole('spinbutton', { name: 'Row 1 columns', exact: true });
+      const bounds = await field.boundingBox();
+      for (const theme of ['light', 'dark']) {
+        await p.evaluate(async (theme) => {
+          const { appearancePreferences } =
+            await import('/src/workspace/appearance-preferences.ts');
+          appearancePreferences.preview({
+            ...appearancePreferences.value,
+            palette: 'prism',
+            theme,
+          });
+        }, theme);
+        await field.focus();
+        const image = await field.screenshot();
+        const pixels = await p.evaluate(async (png) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + png;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(image, 0, 0);
+          const rgb = (x) => Array.from(ctx.getImageData(x, 0, 1, 1).data).slice(0, 3);
+          return [rgb(10), rgb(canvas.width - 11)];
+        }, image.toString('base64'));
+        const [pink, violet] = pixels;
+        assert.ok(pink[0] > pink[2] && violet[2] > violet[0], JSON.stringify(pixels));
+        assert.deepEqual(await field.boundingBox(), bounds);
+        await d.screenshot({ path: resolve(root, `target/ui/prism-focus-${theme}.png`) });
+      }
+      await p.keyboard.press('Tab');
+      assert.equal(await field.evaluate((n) => getComputedStyle(n).backgroundImage), 'none');
+      await d.getByRole('spinbutton', { name: 'Row 4 columns', exact: true }).focus();
+      await p.keyboard.press('Tab');
+      const applyButton = d.getByRole('button', { name: 'Apply table edit', exact: true });
+      assert.equal(await applyButton.evaluate((n) => n.matches(':focus-visible')), true);
+      assert.match(
+        await applyButton.evaluate((n) => getComputedStyle(n, '::after').backgroundImage),
+        /linear-gradient/,
+      );
+      await p.emulateMedia({ forcedColors: 'active' });
+      await field.focus();
+      assert.equal(await field.evaluate((n) => getComputedStyle(n).outlineStyle), 'solid');
+      await d.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await d.waitFor({ state: 'hidden' });
+      await command(p, 'Discard template draft');
+    } finally {
+      await p.close();
+    }
+  });
   test('table layout applies per-row columns and surplus removal once, restoring exact cells through undo', async () => {
     const p = await page({ electrical: false });
     await open(p);

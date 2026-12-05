@@ -46,17 +46,40 @@
 .template-canvas .template-preview > rect[data-grid-background] {
   filter: var(--paper-shadow);
 }
+/* Composite sheet ink, including nested symbols and frame artwork, in display space. */
+@media screen {
+  :root[data-sheet-style='sepia'] .drawing-sheet-display {
+    --paper-grid-minor: #a2957d;
+    --paper-grid-major: #635640;
+    filter: saturate(0.78);
+  }
+  :root[data-sheet-style='sepia']
+    .drawing-sheet-display
+    :is(.paper-boundary, rect[data-grid-background]) {
+    fill: #f3e5c9;
+  }
+  :root[data-sheet-style='dark'] .drawing-sheet-display {
+    /* The sheet filter maps these neutral strokes to silver on charcoal. */
+    --paper-grid-minor: #878787;
+    --paper-grid-major: #3c3c3c;
+    filter: invert(1) hue-rotate(180deg);
+  }
+  :root[data-sheet-style='dark']
+    .drawing-sheet-display
+    :is(.paper-boundary, rect[data-grid-background]) {
+    /* The display filter turns this neutral into charcoal paper. */
+    fill: #dedede;
+    filter: none;
+  }
+}
 .symbol-path-hit,
 .symbol-preview [data-pin] {
   cursor: move;
 }
-.symbol-preview [data-drawing-grid] circle {
-  fill: var(--symbol-fine-grid);
-}
-.symbol-preview [data-drawing-grid] path {
-  stroke: var(--symbol-fine-grid);
-}
 .symbol-preview [data-drawing-grid] {
+  --paper-grid-major: var(--symbol-fine-grid);
+  --paper-grid-minor: var(--symbol-fine-grid);
+  --grid-strong-ink: var(--text);
   opacity: 0.65;
 }
 .symbol-vertex {
@@ -354,7 +377,7 @@ svg[data-wire-tool] .move-preview[data-object^='route:'] {
   pointer-events: none;
 }
 
-.visual-drawing .selected.route-section-parent .ink {
+.visual-drawing .selected.route-section-parent > .ink {
   stroke: var(--route-section-ink);
 }
 .visual-drawing .junction-branch > .ink {
@@ -530,4 +553,91 @@ svg[data-wire-tool] .move-preview .junction-dot {
   stroke: var(--draft-preselection);
   stroke-width: 2.5px;
   vector-effect: non-scaling-stroke;
+}
+
+.object-label .anchor-caption {
+  pointer-events: all;
+}
+
+dialog.net-placement {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: crosshair;
+}
+dialog.net-placement::backdrop {
+  background: transparent;
+}
+.net-placement-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  background: var(--panel);
+  color: var(--text);
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+[data-global-label]:is(:hover, :focus-visible, [aria-pressed='true']) > path {
+  stroke: var(--accent);
+  stroke-width: 0.55;
+}
+svg[data-wire-tool] [data-global-label] {
+  cursor: crosshair !important;
+}
+
+.net-name-bar {
+  position: absolute;
+  max-width: min(320px, 100%);
+}
+.net-name-bar small {
+  color: var(--muted);
+}
+.net-name-control {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.net-name-control input {
+  width: 14ch;
+}
+.net-name-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1;
+  min-width: 100%;
+  max-width: 260px;
+  max-height: 96px;
+  overflow: auto;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.net-name-options [role='option'] {
+  padding: 3px 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.net-name-options [aria-selected='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
+.global-label-properties {
+  display: grid;
+  gap: 8px;
+}
+.global-label-properties .settings-actions {
+  flex-wrap: wrap;
 }

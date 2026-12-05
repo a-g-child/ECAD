@@ -136,8 +136,10 @@ export function registerTemplateInlineText({ page, button, until }) {
     await button(p, 'Drawing templates').click();
     await editor.waitFor();
     await editor
-      .getByRole('combobox', { name: 'Saved template variants', exact: true })
-      .selectOption({ label: 'Inline text regression' });
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Inline text regression' })
+      .first()
+      .click();
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     await editor.locator('[data-template-artwork]').click();

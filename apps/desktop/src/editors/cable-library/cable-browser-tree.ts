@@ -1,3 +1,4 @@
+import type { BindCatalogueMenu } from '../../shared/controls/catalogue-item-menu';
 /** Explorer categories remain logical identities, independent of files and cable revisions. */
 import { element, icon } from '../../shared/controls/ui';
 import type {
@@ -71,6 +72,7 @@ export class CableBrowserTree {
   constructor(
     private choose: (scope: string) => void,
     private select: (row: LibraryCable) => void,
+    private bindMenu: BindCatalogueMenu<LibraryCable>,
   ) {
     this.root.setAttribute('aria-label', 'Cable library categories');
     this.root.addEventListener('keydown', (event) => {
@@ -147,6 +149,8 @@ export class CableBrowserTree {
         branch(c.id, children);
         for (const r of matches.filter((r) => r.category === c.id)) {
           const b = button(`${r.name} · ${r.cores} cores`, false, () => this.select(r));
+          b.dataset.scope = r.key;
+          this.bindMenu(b, r);
           b.prepend(icon('cable'));
           children.append(b);
         }

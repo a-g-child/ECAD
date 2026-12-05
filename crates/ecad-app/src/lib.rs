@@ -77,7 +77,8 @@ pub use action_invocation::{
 };
 pub use action_registry::{
     ActionDefinition, ActionHandler, ActionInputRequirement, ActionListing, ActionRegistry,
-    ActionRepeat, ActionState, DefaultBindings, EditorOperation, WorkspaceLayout,
+    ActionRepeat, ActionState, DefaultBindings, EditorOperation, RectangleCornerTool,
+    WorkspaceLayout,
 };
 pub use action_types::{
     ActionConfigError, ActionContext, ActionDisabled, ActionFocus, ActionId, BindingScope,
@@ -183,6 +184,16 @@ pub use project_creation::new_project;
 mod symbol_command;
 pub use symbol_command::SymbolCommand;
 
+mod cable_path;
+pub use cable_path::{CablePathPreview, preview_cable_path_edit};
+mod overview_cable;
+pub use overview_cable::{
+    next_cable_name, preview_overview_assignment, preview_overview_cable, preview_overview_wire,
+};
+mod connector_preview;
+pub use connector_preview::{
+    ConnectorPreview, preview_connector_cable, preview_connector_group, preview_connector_unused,
+};
 mod symbol_placement;
 pub use symbol_placement::{SymbolPlacementPlan, plan_symbol_placement};
 
@@ -193,8 +204,14 @@ pub use symbol_actions::{
     SymbolActionOutcome, SymbolDispatchError, SymbolOperation, SymbolSelection, symbol_elements,
 };
 
+mod copied_page;
 mod drawing_delete;
+pub use copied_page::CopiedPage;
+mod sheet_clipboard;
+pub use sheet_clipboard::SheetPaste;
+mod electrical_delete;
 pub use drawing_delete::{DrawingDeleteError, drawing_delete_plan};
+pub use electrical_delete::electrical_delete_plan;
 mod connection_preview;
 pub use connection_preview::{
     ConnectionChoice, ConnectionError, ConnectionPreview, WireJoinError, WireJoinIds,
@@ -280,7 +297,8 @@ pub use hierarchy_review::{HierarchyEdit, HierarchyPreview, preview_hierarchy};
 
 mod manufacturer_parts;
 pub use manufacturer_parts::{
-    DeviceBomReport, DeviceBomRow, DevicePartPreview, DevicePartStatus, preview_device_part,
+    DeviceBomReport, DeviceBomRow, DevicePartPreview, DevicePartStatus, preview_connector_part,
+    preview_device_part, preview_device_part_choice,
 };
 
 mod cable_parts;
@@ -299,3 +317,23 @@ pub use cable_library::{CableLibrarySnapshot, CablePublisher, VersionedCableLibr
 
 mod cable_library_actions;
 pub use cable_library_actions::CableLibraryOperation;
+
+mod manufacturer_library;
+pub use manufacturer_library::*;
+
+mod manufacturer_library_actions;
+pub use manufacturer_library_actions::ManufacturerLibraryOperation;
+
+pub use symbol_placement::{SymbolPlacementPart, plan_mapped_symbol_placement};
+
+mod route_segment_group;
+pub use route_segment_group::{preview_route_segments, validate_route_segments};
+
+mod connection_segments;
+pub use connection_segments::{
+    ConnectionSegmentsPreview, preview_connection_segments, validate_connection_segments,
+};
+
+mod line_modify;
+pub use line_modify::{LineModification, LineOperation};
+mod path_dispatch;

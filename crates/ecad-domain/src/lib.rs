@@ -14,7 +14,11 @@
 //! ```
 
 mod adoption_changes;
+mod connector;
+pub use connector::{Connector, ConnectorError, ConnectorRef};
 mod cable;
+mod cable_path;
+mod cable_path_properties;
 mod device_kind;
 pub use device_kind::DeviceKind;
 mod conductor_physical;
@@ -25,18 +29,23 @@ mod drawing_document;
 mod drawing_document_info;
 mod drawing_error;
 mod drawing_list;
+
+pub use project::global_label::{GlobalLabel, NetAttachment};
 mod drawing_objects;
 mod drawing_style;
+mod line_pattern;
+pub use line_pattern::LinePattern;
 mod drawing_transform;
 mod drawing_values;
 mod error;
 mod hierarchy;
 mod identity;
 mod internal_link;
-pub use identity::InternalLinkId;
+pub use identity::{InternalLinkId, NetId};
 pub use internal_link::InternalLink;
 mod line_construction;
 pub use line_construction::{LineCapture, LineRelation, LineTracking};
+mod connection_path;
 mod drafting_intersections;
 mod library;
 mod objects;
@@ -51,7 +60,9 @@ mod reuse;
 mod reuse_error;
 mod route;
 mod route_error;
+pub use connection_path::{ConnectionPath, PathError};
 mod route_geometry;
+mod route_parallel_spacing;
 mod route_simplification;
 mod sheet;
 mod sheet_defaults;
@@ -70,7 +81,7 @@ pub use drawing_style::{
 pub use drawing_values::{DrawingColour, DrawingLength, DrawingPoint, FontFamily};
 pub use error::ModelError;
 pub use hierarchy::{InterfacePort, MAX_SUBSYSTEM_DEPTH, Subsystem};
-pub use identity::{AnchorId, DrawingDocumentId, ProfileId, RouteId, SheetId};
+pub use identity::{AnchorId, ConnectorId, DrawingDocumentId, ProfileId, RouteId, SheetId};
 pub use identity::{
     CableId, ConductorId, DefinitionId, DefinitionRevisionId, DeviceId, IdError, InterfacePortId,
     ProjectId, SubsystemId, TerminalId,
@@ -78,7 +89,7 @@ pub use identity::{
 pub use identity::{LabelId, PolylineId, StyleId, ViewId};
 pub use library::{LibraryError, SubsystemLibrary};
 pub use objects::{Conductor, Device, End, Terminal};
-pub use project::{Project, validate_wire_number_text};
+pub use project::{Project, SymbolCableLink, validate_wire_number_text};
 pub use property::{
     ObjectRef, PropertyAccess, PropertyDescriptor, PropertyId, PropertyObservation, PropertyOrigin,
     PropertyOwnership, PropertyReferenceKind, PropertyRestriction, PropertyState, PropertyValue,
@@ -263,3 +274,25 @@ pub use cable_definition::{
 };
 pub use cable_library::{CableCategory, CableLibrary, CableLibraryError, CableMetadata};
 pub use identity::{CableCategoryId, CableDefinitionId, CableRevisionId};
+
+mod manufacturer_library;
+pub use manufacturer_library::*;
+
+mod manufacturer_catalogue;
+pub use manufacturer_catalogue::*;
+
+pub use identity::ManufacturerConnectionId;
+
+mod mapping_mode;
+pub use mapping_mode::MappingMode;
+mod occurrence_part_mapping;
+pub use occurrence_part_mapping::{OccurrencePartMapping, PartReferenceBinding};
+mod symbol_part_mapping;
+pub use symbol_part_mapping::{
+    PartConnectionRef, SymbolPartMapping, SymbolPartMappings, part_mapping_connections,
+};
+
+mod route_segment_group;
+
+mod object_label;
+pub use object_label::ObjectLabelOwner;

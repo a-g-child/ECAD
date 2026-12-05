@@ -1,7 +1,7 @@
 //! Read-only electrical draft completeness. Invalid references remain rejected model errors.
 use crate::{ConnectionReport, Revision, Session};
 use ecad_domain::{CableId, End, ObjectRef};
-/// Derived completeness category; none of these valid states is an electrical-rule error.
+/// Category of a draft observation or electrical disagreement between drawing levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DraftDiagnosticKind {
     /// A real terminal has no attached conductor ends.
@@ -12,6 +12,8 @@ pub enum DraftDiagnosticKind {
     UnterminatedConductor,
     /// An existing cable grouping has no member conductors.
     EmptyCable,
+    /// A single-contact overview is incomplete or disagrees with detailed wiring.
+    OverviewMismatch,
 }
 /// Valid draft information, independent of how many drawings display the object.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,9 +113,94 @@ impl ProjectDiagnostics {
                 ),
             });
         }
+        overview_diagnostics(session, &report, &mut drafts);
         Self {
             revision: report.revision(),
             drafts,
+        }
+    }
+}
+
+fn overview_diagnostics(
+    session: &Session,
+    report: &ConnectionReport,
+    drafts: &mut Vec<DraftDiagnostic>,
+) {
+    let p = session.project();
+    for link in p.symbol_cable_links() {
+        if !link.overview {
+            continue;
+        }
+        let ends = [link.a, link.b].map(|id| {
+            p.symbol_representation(id)
+                .expect("validated symbol")
+                .overview_device
+        });
+        let cable = p.cable(link.cable).expect("validated cable");
+        let name = cable.designation();
+        let mut issue = |message| {
+            drafts.push(DraftDiagnostic {
+                target: ObjectRef::Cable(link.cable),
+                kind: DraftDiagnosticKind::OverviewMismatch,
+                end: None,
+                cable: Some(link.cable),
+                message: format!("Electrical error · {name} · {message}"),
+            })
+        };
+        for (id, assigned) in [link.a, link.b].into_iter().zip(ends) {
+            if assigned.is_none() {
+                let symbol = p.symbol_representation(id).expect("validated symbol");
+                let label = p
+                    .device(symbol.device)
+                    .expect("validated device")
+                    .designation();
+                issue(format!("Assign {label} to its detailed connector"));
+            }
+        }
+        if let [Some(a), Some(b)] = ends {
+            let device = |id| p.device(id).expect("validated assignment");
+            let (left, right) = (device(a), device(b));
+            for (end, source, destination) in [(End::A, left, right), (End::B, right, left)] {
+                if cable.endpoint(end) != ecad_domain::CableEndpoint::Device(source.id()) {
+                    issue(format!(
+                        "Cable end {end:?} differs from the overview assignment to {}",
+                        source.designation()
+                    ));
+                }
+                for t in source.terminals() {
+                    if source
+                        .terminal_connector(t.id())
+                        .and_then(|id| source.connector(id))
+                        .is_some_and(|g| g.unused.contains(&t.id()))
+                    {
+                        continue;
+                    }
+                    let connected = report
+                        .terminal(t.id())
+                        .expect("reported contact")
+                        .connections
+                        .iter()
+                        .any(|c| {
+                            let wire = p.conductor(c.conductor).expect("reported conductor");
+                            let opposite = if c.end == End::A { End::B } else { End::A };
+                            wire.endpoint(opposite).and_then(|t| p.terminal_owner(t))
+                                == Some(destination.id())
+                                && match p.conductor_cable(c.conductor) {
+                                    Some(owner) => owner == link.cable,
+                                    None => cable.conductors().len() == 0,
+                                }
+                        });
+                    if connected {
+                        continue;
+                    }
+                    issue(format!(
+                        "{} contact {} has no wire to {}",
+                        source.designation(),
+                        t.number(),
+                        destination.designation()
+                    ));
+                }
+            }
         }
     }
 }

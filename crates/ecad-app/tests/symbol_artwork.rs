@@ -20,10 +20,14 @@ fn body() -> SymbolRevision {
         "Rich".into(),
         vec![
             SymbolArtwork {
+                corner_radii: [0; 4],
+                line_pattern: None,
                 id: aid(100),
                 shape: SymbolArtworkShape::Path(vec![point(0, 0), point(10000, 0)]),
             },
             SymbolArtwork {
+                corner_radii: [0; 4],
+                line_pattern: None,
                 id: aid(10),
                 shape: SymbolArtworkShape::Text(SymbolText {
                     anchor: point(5000, 5000),
@@ -40,6 +44,8 @@ fn body() -> SymbolRevision {
                 }),
             },
             SymbolArtwork {
+                corner_radii: [0; 4],
+                line_pattern: None,
                 id: aid(200),
                 shape: SymbolArtworkShape::Ellipse {
                     a: point(0, 10000),
@@ -248,4 +254,50 @@ fn connector_marker_and_identifier_offset_preserve_pins_and_exact_history_with_c
     assert_eq!(draft.revision(), revision);
     assert_eq!(draft.body(), &before);
     assert!(PinMarker::parse("unknown").is_err());
+}
+
+#[test]
+fn symbol_line_pattern_survives_geometry_history_and_definition_copy() {
+    let mut d = SymbolDraft::new(body());
+    let before = d.body().clone();
+    let mut a = before.artwork()[0].clone();
+    a.line_pattern = Some(LinePattern::DashDot);
+    d.execute(SymbolDraftCommand::Artwork(a)).unwrap();
+    let styled = d.body().clone();
+    d.undo().unwrap();
+    assert_eq!(d.body(), &before);
+    d.redo().unwrap();
+    assert_eq!(d.body(), &styled);
+    d.execute(SymbolDraftCommand::Move(
+        vec![SymbolElement::Artwork(aid(100))],
+        point(1000, 2000),
+    ))
+    .unwrap();
+    assert_eq!(
+        d.body().artwork()[0].line_pattern,
+        Some(LinePattern::DashDot)
+    );
+    d.undo().unwrap();
+    assert_eq!(d.body(), &styled);
+    let copied = copy_symbol(
+        d.body(),
+        SymbolRef {
+            definition: SymbolDefinitionId::new(2).unwrap(),
+            revision: SymbolRevisionId::new(2).unwrap(),
+        },
+        "Copy".into(),
+        d.body()
+            .pins()
+            .enumerate()
+            .map(|(i, p)| (p.id, pid(i as u128 + 10)))
+            .collect(),
+        d.body()
+            .artwork()
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (a.id, aid(i as u128 + 1000)))
+            .collect(),
+    )
+    .unwrap();
+    assert_eq!(copied.artwork()[0].line_pattern, Some(LinePattern::DashDot));
 }

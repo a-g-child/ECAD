@@ -128,33 +128,29 @@ export function registerSymbolLibrary({ page, until, project, replaceProject, ba
       name: 'Symbol categories and revisions',
       exact: true,
     });
-    await until(
-      async () =>
-        (await tree.getByRole('treeitem', { name: 'Revision 1', exact: true }).count()) === 1,
-    );
-    await tree.getByRole('treeitem', { name: 'Revision 1', exact: true }).click();
+    await tree.getByRole('treeitem', { name: 'Library relay revised', exact: true }).click();
+    const revisions = dialog().getByRole('combobox', { name: 'Symbol revision', exact: true });
+    assert.equal(await revisions.locator('option').count(), 2);
+    const earlier = await revisions
+      .locator('option')
+      .filter({ hasText: /^Revision 1/ })
+      .getAttribute('value');
+    await revisions.selectOption(earlier);
+    assert.equal(await dialog().locator('.symbol-library-list tbody tr').count(), 1);
     await click('Recommend revision');
     await until(
       async () =>
         (await library()).definitions[0].recommended ===
         (await library()).revisions.find((r) => r.number === 1).body.reference.revision,
     );
-    await click('Remove symbol');
-    await until(async () => (await library()).definitions[0].removed);
-    await search.fill('');
-    await tree.getByRole('treeitem', { name: /^Removed \(1\)$/ }).click();
-    await dialog()
-      .getByRole('table', { name: 'Symbol library results', exact: true })
-      .getByRole('button', { name: 'Library relay', exact: true })
-      .click();
-    await click('Restore symbol');
-    await until(async () => !(await library()).definitions[0].removed);
-    await tree.getByRole('treeitem', { name: 'All symbols', exact: true }).click();
-    await search.fill('control coil');
-    await tree.getByRole('treeitem', { name: /^Revision 1 · Recommended$/ }).click();
+    await click('Delete symbol');
+    const deletion = p.getByRole('dialog', { name: 'Delete symbol', exact: true });
+    assert.match(await deletion.innerText(), /all 2 library revisions/);
+    await deletion.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal((await library()).revisions.length, 2);
     await p.screenshot({ path: resolve(root, 'target/ui/symbol-library-revisions.png') });
     // Opening the selected earlier body preserves that exact published revision.
-    await click('Edit revision');
+    await click('Edit symbol');
     await dialog().waitFor({ state: 'hidden' });
     await until(async () => (await snapshot()).symbol_editor.name === 'Library relay');
     assert.deepEqual((await snapshot()).scene, initial.scene);
@@ -174,19 +170,30 @@ export function registerSymbolLibrary({ page, until, project, replaceProject, ba
       .fill('control coil');
     const selectedKey = (await library()).revisions.find((r) => r.number === 1).body.reference;
     const key = `${selectedKey.definition}:${selectedKey.revision}`;
-    await dialog().getByRole('treeitem', { name: 'Revision 1 · Recommended', exact: true }).click();
-    await click('Place symbol');
+    await dialog().getByRole('treeitem', { name: 'Library relay', exact: true }).click();
+    await revisions.selectOption(earlier);
+    await click('Place with options…');
     const placement = p.getByRole('dialog', { name: 'Place symbol', exact: true });
     await placement.waitFor();
-    assert.equal(
-      await placement.getByRole('combobox', { name: 'Symbol body', exact: true }).inputValue(),
-      key,
-    );
+    assert.equal(await placement.locator('.symbol-body-preview').getAttribute('data-symbol'), key);
     await placement.getByRole('textbox', { name: 'Designation', exact: true }).fill('-LIB-UI');
     await placement.getByRole('textbox', { name: 'Origin X', exact: true }).fill('20000');
     await placement.getByRole('textbox', { name: 'Origin Y', exact: true }).fill('20000');
     await placement.getByRole('button', { name: 'Place device', exact: true }).click();
     await until(async () => (await snapshot()).scene.some((r) => r.label === '-LIB-UI'));
+    assert.equal((await snapshot()).scene.find((r) => r.label === '-LIB-UI').symbol.source, key);
+    await open();
+    await dialog()
+      .locator('.symbol-library-tree [data-tree-key="library:' + selectedKey.definition + '"]')
+      .click({ button: 'right' });
+    await p
+      .getByRole('dialog', { name: 'Symbol actions' })
+      .getByRole('button', { name: 'Delete symbol' })
+      .click();
+    await deletion.getByRole('button', { name: 'Delete symbol' }).click();
+    await until(async () => (await library()).definitions.length === 0);
+    assert.equal((await library()).revisions.length, 0);
+    assert.equal(await tree.getByRole('treeitem', { name: /^Removed/ }).count(), 0);
     assert.equal((await snapshot()).scene.find((r) => r.label === '-LIB-UI').symbol.source, key);
     assert.deepEqual(p.errors, []);
     await p.close();

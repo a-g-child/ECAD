@@ -10,12 +10,19 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Waypoint {
+    label: Option<String>,
     point: [String; 2],
     vertical_first: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    source_label: Option<String>,
+    cursor_label: Option<String>,
+    #[serde(default)]
+    source_connector: Option<String>,
+    #[serde(default)]
+    destination_symbol: Option<String>,
     #[serde(default)]
     join: Option<crate::wire_join_target::JoinInput>,
     #[serde(default)]
@@ -28,6 +35,10 @@ struct Input {
     choice: Option<String>,
 }
 pub(crate) struct WireDraft {
+    overview: bool,
+    cable_proposal: Option<ConnectorPreview>,
+    cable_id: CableId,
+    cable_cores: Vec<ConductorId>,
     join_ids: Option<WireJoinIds>,
     context: ActionContext,
     extension: Option<(RouteId, End)>,
@@ -51,6 +62,11 @@ impl WireDraft {
             session.revision().get()
         );
         Ok(Self {
+            overview: false,
+            cable_proposal: None,
+            cable_id: ecad_adapters::RandomIds::cable()
+                .map_err(|e| BridgeError::new("identity", e))?,
+            cable_cores: vec![],
             join_ids: None,
             context: context.clone(),
             extension: None,
@@ -62,6 +78,7 @@ impl WireDraft {
             serial: 0,
             proposal: None,
             row: WireRow {
+                cable: false,
                 join_notices: vec![],
                 removed: vec![],
                 origin: None,
@@ -88,7 +105,7 @@ impl WireDraft {
                 message: if route_existing {
                     "Choose an existing conductor · Escape cancels"
                 } else {
-                    "Click anywhere to start a wire · Escape cancels"
+                    "Click a pin, cable connector or empty position · Escape cancels"
                 }
                 .into(),
                 matches: vec![],
@@ -144,8 +161,17 @@ impl WireDraft {
             "Drag to extend, then release and continue with clicks · Escape cancels".into();
         Ok(draft)
     }
+    pub fn set_overview(&mut self, enabled: bool) {
+        self.overview = enabled;
+        if enabled {
+            self.row.cable = true;
+            self.row.message = "Click a single-contact symbol to start the overview cable".into();
+        }
+    }
     pub fn action(&self) -> &'static str {
-        if self.row.route_existing {
+        if self.row.cable {
+            "drawing.connectors.edit"
+        } else if self.row.route_existing {
             "drawing.route.create"
         } else {
             "drawing.conductor.create"
@@ -164,6 +190,8 @@ impl WireDraft {
             return Err(BridgeError::new("stale", "Routing context changed"));
         }
         self.proposal = None;
+        self.cable_proposal = None;
+        self.row.cable = false;
         self.row.valid = false;
         self.row.scene.clear();
         self.row.removed.clear();
@@ -208,11 +236,17 @@ impl WireDraft {
             ..Response::default()
         }
     }
-    pub fn take(&mut self, token: &str) -> Result<(ActionContext, ConnectionPreview), BridgeError> {
+    pub fn take(&mut self, token: &str) -> Result<(ActionContext, ActionParameters), BridgeError> {
         if token != self.row.token {
             return Err(BridgeError::new(
                 "wire",
                 "Connection preview was superseded",
+            ));
+        }
+        if let Some(preview) = self.cable_proposal.take() {
+            return Ok((
+                self.context.clone(),
+                ActionParameters::Connector(Box::new(preview)),
             ));
         }
         let preview = self.proposal.take().ok_or_else(|| {
@@ -221,7 +255,10 @@ impl WireDraft {
                 "Choose a different destination pin and resolve the connection choice",
             )
         })?;
-        Ok((self.context.clone(), preview))
+        Ok((
+            self.context.clone(),
+            ActionParameters::Connection(Box::new(preview)),
+        ))
     }
     pub fn update(
         &mut self,
@@ -233,13 +270,15 @@ impl WireDraft {
             return Err(BridgeError::new("wire", "Connection tool was replaced"));
         }
         self.proposal = None;
+        self.cable_proposal = None;
+        self.row.cable = false;
         self.row.valid = false;
         self.row.scene.clear();
         self.row.removed.clear();
         self.row.join_notices.clear();
         self.row.matches.clear();
         self.row.connector = None;
-        self.row.message = "Click anywhere to start a wire · Escape cancels".into();
+        self.row.message = "Click a pin, cable connector or empty position · Escape cancels".into();
         self.serial = self
             .serial
             .checked_add(1)
@@ -257,14 +296,122 @@ impl WireDraft {
                 "Choose an existing conductor first",
             ));
         }
-        let input: Input =
+        let mut input: Input =
             serde_json::from_value(value).map_err(|e| BridgeError::new("wire", e))?;
         let view = self
             .context
             .view
             .ok_or_else(|| BridgeError::new("wire", "Choose an editable sheet"))?;
+        let free_tag = |raw: &str| -> Result<_, BridgeError> {
+            let id = raw.parse().map_err(|e| BridgeError::new("net", e))?;
+            let label = session
+                .project()
+                .global_labels()
+                .get(&id)
+                .filter(|l| l.view == view)
+                .ok_or_else(|| BridgeError::new("net", "Choose a label on this sheet"))?;
+            let NetAttachment::Free(p) = label.attachment else {
+                return Err(BridgeError::new(
+                    "net",
+                    "This label is already attached. Choose a free label.",
+                ));
+            };
+            Ok((id, p))
+        };
+        let start = input.source_label.as_deref().map(free_tag).transpose()?;
+        let tip = input.cursor_label.as_deref().map(free_tag).transpose()?;
+        if let Some((_, p)) = start {
+            input.origin = Some([p.x.to_string(), p.y.to_string()]);
+        }
+        if let Some((_, p)) = tip {
+            input.cursor.x = p.x.to_string();
+            input.cursor.y = p.y.to_string();
+            input.cursor.exact = true;
+        }
+        let mut cable_labels = Vec::new();
+        for waypoint in &mut input.points {
+            if let Some(raw) = &waypoint.label {
+                let (id, p) = free_tag(raw)?;
+                waypoint.point = [p.x.to_string(), p.y.to_string()];
+                if !cable_labels.contains(&id) {
+                    cable_labels.push(id);
+                }
+            }
+        }
+        let mut endpoints = Vec::new();
+        if let Some((id, _)) = start {
+            endpoints.push(id);
+        }
+        if let Some((id, _)) = tip
+            && !endpoints.contains(&id)
+        {
+            endpoints.push(id);
+        }
+        let response = self.update_geometry(session, view, input)?;
+        if let Some((id, position)) = tip {
+            let project = session.project();
+            let label = &project.global_labels()[&id];
+            self.row.connector = Some(crate::wire_connector::WireConnector {
+                kind: "global_label".into(),
+                end: None,
+                segment: None,
+                available: true,
+                target: Target {
+                    kind: "global_label".into(),
+                    id: id.to_string(),
+                },
+                position: [position.x.to_string(), position.y.to_string()],
+                label: project.named_nets()[&label.net].clone(),
+            });
+        }
+        if !endpoints.is_empty()
+            && let Some(p) = self.proposal.take()
+        {
+            self.row.valid = false;
+            self.proposal = Some(
+                p.with_net_endpoints(session, &endpoints)
+                    .map_err(|e| BridgeError::new("net", e))?,
+            );
+            self.row.valid = true;
+        }
+        if !cable_labels.is_empty()
+            && let Some(proposal) = self.cable_proposal.take()
+        {
+            self.row.valid = false;
+            let cable = self
+                .row
+                .scene
+                .iter()
+                .find(|r| r.target.kind == "cable")
+                .ok_or_else(|| BridgeError::new("net", "Choose a cable depiction"))?
+                .target
+                .id
+                .parse()
+                .map_err(|e| BridgeError::new("net", e))?;
+            self.cable_proposal = Some(
+                proposal
+                    .with_net_waypoints(session, cable, &cable_labels)
+                    .map_err(|e| BridgeError::new("net", e))?,
+            );
+            self.row.valid = true;
+        }
+        Ok(if tip.is_some() {
+            self.response()
+        } else {
+            response
+        })
+    }
+    fn update_geometry(
+        &mut self,
+        session: &Session,
+        view: ViewId,
+        input: Input,
+    ) -> Result<Response, BridgeError> {
         let cursor = placement::resolve(session, view, input.cursor.clone(), None)?;
         self.row.cursor = [cursor.position.x.to_string(), cursor.position.y.to_string()];
+        if let Some(reply) = self.cable_preview(session, &input)? {
+            return Ok(reply);
+        }
         let project = session.project();
         let anchor = |id: &str| -> Result<&TerminalAnchor, BridgeError> {
             let id = id.parse().map_err(|e| BridgeError::new("pin", e))?;
@@ -314,13 +461,17 @@ impl WireDraft {
             .ok_or_else(|| BridgeError::new("join", "Choose a captured wire target"))?;
             return self.joined_preview(session, &input, source, target);
         }
-        let destination = crate::wire_connector::resolve(
-            session,
-            view,
-            source.map(|a| a.terminal),
-            input.destination.as_deref(),
-            &input.cursor,
-        )?;
+        let destination = if input.cursor_label.is_some() {
+            None
+        } else {
+            crate::wire_connector::resolve(
+                session,
+                view,
+                source.map(|a| a.terminal),
+                input.destination.as_deref(),
+                &input.cursor,
+            )?
+        };
         let destination =
             destination.filter(|a| allowed.is_none_or(|ends| ends.contains(&a.terminal)));
         if let Some(connector) = destination {
@@ -331,6 +482,7 @@ impl WireDraft {
             ];
         }
         if !self.row.route_existing
+            && input.cursor_label.is_none()
             && destination.is_none()
             && (self.extension.is_some() || source.is_some() || input.origin.is_some())
         {
@@ -489,3 +641,6 @@ mod open;
 
 #[path = "wire_join_draft.rs"]
 mod join;
+
+#[path = "wire_cable_draft.rs"]
+mod cable;

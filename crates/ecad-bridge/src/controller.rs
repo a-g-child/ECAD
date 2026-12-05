@@ -37,6 +37,7 @@ pub struct DesktopBridge {
     pub(crate) hierarchy_history: Vec<(ecad_domain::SheetId, ecad_domain::SheetId)>,
     pub(crate) document: Document<JsonFile>,
     path: Option<PathBuf>,
+    user_defaults_path: Option<PathBuf>,
     pub(crate) project_handle: String,
     pub(crate) registry: ActionRegistry,
     keymap: EffectiveKeymap,
@@ -48,11 +49,13 @@ pub struct DesktopBridge {
     pub(crate) report_export_serial: u64,
     pub(crate) last_input: u64,
     clock: std::time::Instant,
+    line_tool: Option<crate::line_tool::LineTool>,
     movement: Option<Movement>,
     layout: Option<LayoutTool>,
     annotation: Option<Annotation>,
     symbol_pointer: Option<crate::symbol_pointer::SymbolPointer>,
     pub(crate) generic_symbol: Option<std::sync::Arc<ecad_domain::SymbolRevision>>,
+    pub(crate) manufacturer_library: crate::manufacturer_library::Workspace,
     pub(crate) cable_library: crate::cable_library::CableWorkspace,
     pub(crate) symbol_library: crate::symbol_library::LibraryWorkspace,
     pub(crate) symbols: crate::symbol_workspace::SymbolWorkspace,
@@ -67,7 +70,7 @@ pub struct DesktopBridge {
     pub(crate) symbol_adoption: Option<crate::symbol_adoption::AdoptionReview>,
     pub(crate) template_adoption: Option<crate::template_adoption_rows::TemplateAdoptionReview>,
     pub(crate) route_cut_review: Option<crate::route_cut::RouteCutReview>,
-    pub(crate) route_segment_draft: Option<crate::route_segment_draft::RouteSegmentDraft>,
+    pub(crate) route_segment_draft: Option<crate::path_edit_draft::PathEditDraft>,
     pub(crate) template_choices: Option<crate::saved_template_choices::CapturedTemplates>,
     pub(crate) sheet_tool: crate::sheets::SheetTool,
     profiles: crate::profiles::ProfilePanel,
@@ -100,6 +103,7 @@ impl DesktopBridge {
             project_handle: document.session().revision().epoch().get().to_string(),
             document,
             path: None,
+            user_defaults_path: None,
             registry,
             keymap,
             router,
@@ -111,12 +115,14 @@ impl DesktopBridge {
             report_export_serial: 0,
             last_input: 0,
             clock: std::time::Instant::now(),
+            line_tool: None,
             movement: None,
             layout: None,
             annotation: None,
             symbol_pointer: None,
             generic_symbol: None,
             symbol_library: Default::default(),
+            manufacturer_library: Default::default(),
             cable_library: Default::default(),
             symbols: Default::default(),
             path_draft: None,
@@ -142,6 +148,10 @@ impl DesktopBridge {
             profiles: crate::profiles::ProfilePanel::default(),
             templates: crate::template_workspace::TemplateWorkspace::default(),
         })
+    }
+    /// Set the machine-local store used to seed each subsequently created project.
+    pub fn configure_user_defaults(&mut self, path: impl Into<PathBuf>) {
+        self.user_defaults_path = Some(path.into());
     }
     /// Configure per-user profile storage without performing IO or modifying the document.
     pub fn configure_profile_store(&mut self, path: impl Into<PathBuf>) {
@@ -192,6 +202,7 @@ impl DesktopBridge {
         self.annotation = None;
         self.symbol_pointer = None;
         self.generic_symbol = None;
+        self.line_tool = None;
         self.path_draft = None;
         self.wire_draft = None;
         self.route_segment_draft = None;
@@ -237,7 +248,11 @@ impl DesktopBridge {
     /// # Errors
     /// Existing unobserved destinations and IO failures preserve the document checkpoint/path.
     pub fn save_as(&mut self, path: &Path) -> Result<Response, BridgeError> {
-        if self.symbol_library.pending || self.cable_library.pending {
+        if self.symbol_library.pending
+            || self.cable_library.pending
+            || self.manufacturer_library.pending
+            || self.manufacturer_library.mapping_pending
+        {
             return Err(BridgeError::new(
                 "symbol_library",
                 "Save or revert pending library fields first",
@@ -284,17 +299,63 @@ impl DesktopBridge {
                 "Use Save template revision in the template editor",
             ));
         }
+        self.save_project_as(path)?;
+        Ok(self.snapshot())
+    }
+    /// Whether a project save at exit needs a destination, independent of the active editor.
+    pub fn project_needs_destination(&self) -> bool {
+        self.path.is_none()
+    }
+    /// Save the project checkpoint after a guarded close confirmation.
+    /// # Errors
+    /// Rejects pending drafts, missing destinations and storage conflicts.
+    pub fn save_for_close(&mut self, destination: Option<&Path>) -> Result<(), BridgeError> {
+        if let Some(reason) = self.close_blocker() {
+            return Err(BridgeError::new("close", reason));
+        }
+        if self.project_needs_destination() {
+            return self.save_project_as(
+                destination
+                    .ok_or_else(|| BridgeError::new("save", "Choose a project file first"))?,
+            );
+        }
+        if destination.is_some() {
+            return Err(BridgeError::new(
+                "save",
+                "The project acquired a file while choosing a destination. Close again to review it.",
+            ));
+        }
+        self.document
+            .save()
+            .map_err(|e| BridgeError::new("save", e))
+    }
+    fn save_project_as(&mut self, path: &Path) -> Result<(), BridgeError> {
         self.document
             .save_as(JsonFile::new(path).with_saved_templates())
             .map_err(|e| BridgeError::new("save", e))?;
         self.path = Some(path.into());
         self.demo = false;
-        Ok(self.snapshot())
+        Ok(())
     }
     pub(crate) fn project_path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
-    pub(crate) fn invoke(&mut self, invocation: ActionInvocation) -> Result<Response, BridgeError> {
+    pub(crate) fn invoke(
+        &mut self,
+        mut invocation: ActionInvocation,
+    ) -> Result<Response, BridgeError> {
+        if (self.manufacturer_library.pending || self.manufacturer_library.mapping_pending)
+            && !matches!(
+                self.registry.get(&invocation.action).map(|d| d.handler),
+                Some(ActionHandler::ManufacturerLibrary(_))
+            )
+        {
+            return Err(BridgeError::new(
+                "manufacturer_library",
+                "Publish or revert manufacturer library fields first",
+            ));
+        }
+
         if self.cable_library.pending
             && !matches!(
                 self.registry.get(&invocation.action).map(|d| d.handler),
@@ -316,6 +377,15 @@ impl DesktopBridge {
             return Err(BridgeError::new(
                 "symbol_library",
                 "Save or revert pending library fields first",
+            ));
+        }
+        if self.line_tool.is_some()
+            && invocation.action.as_str() != "placement.cancel"
+            && !matches!(invocation.parameters, ActionParameters::LineModification(_))
+        {
+            return Err(BridgeError::new(
+                "line",
+                "Finish or cancel the active line tool.",
             ));
         }
         self.guard_review_action(invocation.action.as_str())?;
@@ -374,6 +444,40 @@ impl DesktopBridge {
                 ..Response::default()
             });
         }
+        if invocation.action.as_str() == "drawing.selection.paste"
+            && matches!(invocation.parameters, ActionParameters::None)
+            && self
+                .registry
+                .state(
+                    &invocation.action,
+                    &invocation.context,
+                    Some(self.document.session()),
+                )
+                .disabled
+                .is_none()
+        {
+            let plan = self
+                .document
+                .session()
+                .prepare_sheet_paste(
+                    invocation.context.view.expect("available paste"),
+                    &mut || {
+                        ecad_adapters::RandomIds::fresh_value().map_err(|e| e.to_string().into())
+                    },
+                )
+                .map_err(|e| BridgeError::new("paste", e))?;
+            invocation.parameters = ActionParameters::SheetPaste(Box::new(plan));
+        }
+        if invocation.action.as_str() == "drawing.connection.convert"
+            && matches!(invocation.parameters, ActionParameters::None)
+        {
+            let error = |e| BridgeError::new("identity", e);
+            invocation.parameters = ActionParameters::ConvertConnection {
+                cable: ecad_adapters::RandomIds::cable().map_err(error)?,
+                route: ecad_adapters::RandomIds::route().map_err(error)?,
+                wire: ecad_adapters::RandomIds::conductor().map_err(error)?,
+            };
+        }
         let outcome = self
             .dispatcher
             .invoke(&self.registry, invocation, Some(&mut self.document))
@@ -406,6 +510,7 @@ impl DesktopBridge {
                 })
             }
             Request::ReportExport { token, cancel, .. } => self.finish_wire_export(&token, cancel),
+            Request::ManufacturerLibrary { request } => self.manufacturer_library_request(request),
             Request::CableLibrary { request } => self.cable_library_request(request),
             Request::SymbolLibrary { request } => self.symbol_library_request(request),
             Request::DrawingActions { context } => self.drawing_actions(context),
@@ -540,7 +645,13 @@ impl DesktopBridge {
                     ..Response::default()
                 })
             }
+            Request::ConnectorEdit {
+                context,
+                edit,
+                input,
+            } => self.edit_connector(context, edit, input),
             Request::PlaceSymbol {
+                connector,
                 mapping,
                 symbol,
                 context,
@@ -551,6 +662,7 @@ impl DesktopBridge {
             } => self.place_symbol(
                 context,
                 crate::symbol_placement::PlacementValues {
+                    connector,
                     device,
                     designation,
                     position,
@@ -608,6 +720,8 @@ impl DesktopBridge {
             request @ (Request::BeginSymbol { .. }
             | Request::PreviewSymbol { .. }
             | Request::CommitSymbol { .. }
+            | Request::PreviewLineModification { .. }
+            | Request::CommitLineModification { .. }
             | Request::BeginMove { .. }
             | Request::PreviewMove { .. }
             | Request::CommitMove { .. }
@@ -625,12 +739,25 @@ impl DesktopBridge {
             request @ (Request::NewSheet { .. }
             | Request::PreviewSheet { .. }
             | Request::CommitSheet { .. }
+            | Request::CreatePageFolder { .. }
             | Request::ChangeSheet { .. }
             | Request::CancelSheet { .. }) => self.sheet_request(request),
-            Request::Snapshot {} => Ok(self.snapshot()),
+            Request::Snapshot {} => {
+                let mut reply = self.snapshot();
+                if let Some(tool) = &self.line_tool {
+                    reply.line_session = Some(tool.session.clone());
+                    reply.request = Some(tool.op.action().into());
+                }
+                Ok(reply)
+            }
             request @ (Request::UpdateMetadata { .. }
+            | Request::PlaceNamedLabel { .. }
+            | Request::EditGlobalLabel { .. }
+            | Request::EditNamedNet { .. }
             | Request::UpdateDefaults { .. }
             | Request::CancelProfileImport {}
+            | Request::LoadUserDefaults {}
+            | Request::SaveUserDefaults { .. }
             | Request::LoadProfiles {}
             | Request::SaveProfile { .. }
             | Request::PreviewProfileImport { .. }
@@ -640,7 +767,12 @@ impl DesktopBridge {
                 Ok(Response {
                     properties: Some(properties::inspect(
                         self.document.session().project(),
-                        context.selection,
+                        context.selection.iter().map(|t| {
+                            self.document
+                                .session()
+                                .project()
+                                .drawing_property_target(*t, context.view)
+                        }),
                     )?),
                     ..Response::default()
                 })
@@ -653,7 +785,12 @@ impl DesktopBridge {
                 let context = self.context(context)?;
                 let commands = properties::edit(
                     self.document.session().project(),
-                    context.selection,
+                    context.selection.iter().map(|t| {
+                        self.document
+                            .session()
+                            .project()
+                            .drawing_property_target(*t, context.view)
+                    }),
                     &property,
                     &value,
                 )?;
@@ -666,7 +803,12 @@ impl DesktopBridge {
                 let context = self.context(context)?;
                 let commands = properties::appearance(
                     self.document.session().project(),
-                    context.selection,
+                    context.selection.iter().map(|t| {
+                        self.document
+                            .session()
+                            .project()
+                            .drawing_property_target(*t, context.view)
+                    }),
                     changes,
                 )?;
                 self.document

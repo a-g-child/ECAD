@@ -37,6 +37,7 @@ export function registerMetadataTests({
     await field(p, 'Engineer / contact').fill('Engineer Ω');
     await field(p, 'Project title').fill('Vehicle <harness>\nPrototype');
     await field(p, 'Project issue').fill('B');
+    await field(p, 'Project issue date').fill('4 December 2026');
     assert.doesNotMatch(await p.title(), /^●/);
     await p.setViewportSize({ width: 960, height: 640 });
     const rect = await dialog(p).boundingBox(),
@@ -66,7 +67,13 @@ export function registerMetadataTests({
       'engineer.name': 'Engineer Ω',
       'project.title': 'Vehicle <harness>\nPrototype',
       'project.issue': 'B',
+      'project.issue_date': '4 December 2026',
     });
+    // The harness appends fixture revisions after the demo revisions; saving orders them by identity.
+    const byPin = (a, b) =>
+      a.definition.localeCompare(b.definition) || a.revision.localeCompare(b.revision);
+    original.template_revisions.sort(byPin);
+    saved.template_revisions.sort(byPin);
     saved.metadata = original.metadata;
     assert.deepEqual(saved, original);
     await pressAction(p, 'Undo', 'Undo complete');

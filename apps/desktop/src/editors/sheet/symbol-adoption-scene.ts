@@ -1,3 +1,5 @@
+import { arcOutline } from '../../shared/drawing/circular-arc';
+import { roundedOutline } from '../../shared/drawing/rounded-rectangle';
 import { sheetEllipse } from '../../shared/drawing/sheet-ellipse';
 import { renderTerminalAnchor } from '../../symbol-pin-render';
 /** Read-only electrical review uses the normal symbol and pin renderers. */
@@ -11,9 +13,14 @@ export function paintAdoptionScene(svg: SVGSVGElement, rows: SceneRow[]) {
   for (const row of rows) {
     if (row.shape === 'symbol' && row.symbol) renderSymbol(group, row);
     else if (row.shape === 'ellipse') group.append(sheetEllipse(row));
-    else if (row.shape === 'path') {
-      const path = document.createElementNS(ns, 'polyline');
-      path.setAttribute('points', row.points.map((p) => p.join(',')).join(' '));
+    else if (row.shape === 'path' || row.shape === 'arc') {
+      const outline =
+        row.shape === 'arc' ? arcOutline(row.points) : roundedOutline(row.points, row.corner_radii);
+      const path = document.createElementNS(ns, outline ? 'path' : 'polyline');
+      path.setAttribute(
+        outline ? 'd' : 'points',
+        outline ?? row.points.map((p) => p.join(',')).join(' '),
+      );
       path.setAttribute('fill', 'none');
       path.setAttribute('stroke', row.colour);
       path.setAttribute('stroke-width', String(row.width));

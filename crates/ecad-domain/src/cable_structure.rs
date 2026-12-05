@@ -174,7 +174,10 @@ impl CableStructure {
         }
         Ok(())
     }
-    pub(crate) fn remap(
+    /// Rebuild construction with mapped real core and terminal identities.
+    /// # Errors
+    /// Rejects mappings that collapse distinct cores or create invalid groups.
+    pub fn remap(
         &self,
         core: impl Fn(ConductorId) -> ConductorId,
         terminal: impl Fn(TerminalId) -> TerminalId,

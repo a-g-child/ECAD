@@ -2,6 +2,7 @@
 use ecad_domain::*;
 fn doc(id: u128, number: &str) -> ProjectDrawingDocument {
     ProjectDrawingDocument {
+        folders: Default::default(),
         id: DrawingDocumentId::new(id).unwrap(),
         number: number.into(),
         title: format!("Package {number}\nTitle"),
@@ -12,6 +13,7 @@ fn doc(id: u128, number: &str) -> ProjectDrawingDocument {
 fn sheet(id: u128) -> DrawingSheet {
     DrawingSheet {
         entries: Default::default(),
+        folder: String::new(),
         inherited_variant: None,
         kind: ecad_domain::SheetKind::Schematic,
         template: None,

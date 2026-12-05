@@ -6,6 +6,8 @@ use std::{error::Error, fmt};
 /// A drawing proposal violates units, identity, references, or role applicability.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DrawingError {
+    /// Unknown stroke pattern.
+    LinePattern,
     /// Invalid shared text emphasis or paragraph anchor.
     TextFormat(crate::TextFormatError),
     /// Picture identity is unavailable.
@@ -50,6 +52,9 @@ pub enum DrawingError {
 impl fmt::Display for DrawingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::LinePattern => {
+                f.write_str("Choose Solid, Dashed, Dotted or Dash-dot for the line style")
+            }
             Self::TextFormat(error) => error.fmt(f),
             Self::MissingPicture(id) => write!(f, "Picture {id} is unavailable"),
             Self::DuplicatePicture(id) => write!(f, "Picture {id} already exists"),

@@ -11,7 +11,9 @@ export function renderRouteHandles(
   if (selected.size !== 1) return;
   const row = rows.find(
     (r) =>
-      selected.has(keyOf(r.target)) && r.target.kind === 'route' && r.route_mode === 'orthogonal',
+      selected.has(keyOf(r.target)) &&
+      (r.target.kind === 'route' || (r.target.kind === 'cable' && !!r.cable_symbols)) &&
+      r.route_mode === 'orthogonal',
   );
   if (!row) return;
   const ns = 'http://www.w3.org/2000/svg';

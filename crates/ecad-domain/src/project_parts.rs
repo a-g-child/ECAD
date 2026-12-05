@@ -52,6 +52,9 @@ impl Project {
             .device_part_states
             .values()
             .any(|s| s.assignment.as_ref().is_some_and(|a| a.part == r))
+            || self
+                .devices()
+                .any(|d| d.connectors().any(|c| c.part == Some(r)))
         {
             return Err(PartError::InUse(r).into());
         }
@@ -85,6 +88,24 @@ impl Project {
                 .is_some_and(|a| a.allow_unverified)
         {
             return Err(PartError::Unverified(findings).into());
+        }
+        if old.assignment.as_ref().map(|a| a.part) == state.assignment.as_ref().map(|a| a.part)
+            && let Some(mapping) = self.part_reference_mapping(device)
+        {
+            for (endpoint, binding) in &mapping.connections {
+                if let PartConnectionRef::Terminal(id) = endpoint
+                    && state.assignment.as_ref().and_then(|a| a.terminals.get(id))
+                        != Some(&binding.terminal)
+                {
+                    return Err(PartError::Invalid(
+                        "Update the reference mapping with this physical assignment".into(),
+                    )
+                    .into());
+                }
+            }
+        }
+        if old.assignment.as_ref().map(|a| a.part) != state.assignment.as_ref().map(|a| a.part) {
+            self.part_reference_mappings.remove(&device);
         }
         if state == DevicePartState::default() {
             self.device_part_states.remove(&device);
@@ -133,6 +154,19 @@ impl Project {
             .manufacturer_part(a.part)
             .ok_or(PartError::Missing(a.part))?
             .content();
+        if a.selection_only {
+            if !a.terminals.is_empty() {
+                return Err(PartError::Invalid(
+                    "A part-only selection has no declared contact mapping".into(),
+                )
+                .into());
+            }
+            return Ok(crate::part_compatibility::findings(
+                &state.requirements,
+                a,
+                part,
+            ));
+        }
         if a.terminals.len() != part.terminals.len()
             || part
                 .terminals
@@ -154,14 +188,19 @@ impl Project {
                 .into());
             }
         }
-        if used != owner.terminals().map(Terminal::id).collect() {
+        if !part.terminals.is_empty() && used != owner.terminals().map(Terminal::id).collect() {
             return Err(PartError::Invalid("Map every real device terminal exactly once; changing a part never adds or removes terminals".into()).into());
         }
-        Ok(crate::part_compatibility::findings(
-            &state.requirements,
-            a,
-            part,
-        ))
+        let mut findings = crate::part_compatibility::findings(&state.requirements, a, part);
+        if part.terminals.is_empty() && owner.terminals().len() > 0 {
+            findings.push(PartFinding {
+                code: PartFindingCode::ContactsUnknown,
+                terminal: None,
+                part_terminal: None,
+                incompatible: false,
+            });
+        }
+        Ok(findings)
     }
     pub(super) fn validate_parts(&self) -> Result<(), ModelError> {
         for (device, state) in &self.device_part_states {

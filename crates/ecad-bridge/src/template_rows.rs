@@ -14,7 +14,7 @@ pub(crate) struct TemplateView {
     pub dirty: bool,
     pub pending: bool,
     pub variants: Vec<VariantRow>,
-    pub catalog: Vec<(String, String)>,
+    pub catalog: Vec<crate::project_templates::SavedTemplateRow>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct VariantRow {
@@ -91,7 +91,7 @@ impl TemplateView {
         doc: &TemplateDocument,
         selected: TemplateVariantId,
         pending: bool,
-        catalog: Vec<(String, String)>,
+        catalog: Vec<crate::project_templates::SavedTemplateRow>,
     ) -> Self {
         Self {
             catalog_error: None,
@@ -124,7 +124,7 @@ impl TemplateEditRow {
             s.parse::<u32>().map_err(|_| {
                 BridgeError::new(
                     "template",
-                    "Use nonnegative integer micrometres within the supported range",
+                    "Enter a nonnegative length within the supported range",
                 )
             })
         };

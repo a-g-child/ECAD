@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 fn sheet(n: u128, number: &str, kind: SheetKind) -> DrawingSheet {
     DrawingSheet {
         entries: Default::default(),
+        folder: String::new(),
         inherited_variant: None,
         id: SheetId::new(n).unwrap(),
         kind,

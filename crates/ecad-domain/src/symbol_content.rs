@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Only [`SymbolRevision`] can be bundled, placed or published.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolContent {
+    connector_contacts: Option<u16>,
     reference: SymbolRef,
     name: String,
     artwork: Vec<SymbolArtwork>,
@@ -26,6 +27,8 @@ impl SymbolContent {
             .into_iter()
             .enumerate()
             .map(|(i, points)| SymbolArtwork {
+                corner_radii: [0; 4],
+                line_pattern: None,
                 id: SymbolArtworkId::new(i as u128 + 1).expect("nonzero legacy ordinal"),
                 shape: SymbolArtworkShape::Path(points),
             })
@@ -68,6 +71,7 @@ impl SymbolContent {
         }
         presentation.retain(|_, p| *p != SymbolPinPresentation::default());
         Ok(Self {
+            connector_contacts: None,
             reference,
             name,
             artwork,
@@ -117,5 +121,24 @@ impl SymbolContent {
     /// Resolve a pin without interpreting its printed label.
     pub fn pin(&self, id: SymbolPinId) -> Option<&SymbolPin> {
         self.pins.get(&id)
+    }
+}
+
+impl SymbolContent {
+    /// Default generic contact count for a cable-connector symbol, or None for detailed pins.
+    pub fn connector_contacts(&self) -> Option<u16> {
+        self.connector_contacts
+    }
+    /// Select normal detailed pins or a collapsed cable connector through the same symbol library.
+    /// # Errors
+    /// Counts outside 1–256 and contact pins on a collapsed connector reject without dropping artwork.
+    pub fn with_connector_contacts(mut self, contacts: Option<u16>) -> Result<Self, ModelError> {
+        if contacts.is_some_and(|n| n == 0 || n > 256)
+            || (contacts.is_some() && !self.pins.is_empty())
+        {
+            return Err(ConnectorError("A cable connector uses 1–256 contacts and one cable attachment; use a detailed symbol for contact pins".into()).into());
+        }
+        self.connector_contacts = contacts;
+        Ok(self)
     }
 }

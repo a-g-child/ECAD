@@ -5,6 +5,72 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    /// Place a new global label, resolving its typed net name within the captured project.
+    PlaceNamedLabel {
+        /// Captured revision and view.
+        context: serde_json::Value,
+        /// Existing or new project net name.
+        name: String,
+        /// Picked location and connection.
+        attachment: crate::net_labels::Attachment,
+        /// Monotonic input identity.
+        input: String,
+    },
+    /// Place, reposition or remove a global net label in the captured view.
+    EditGlobalLabel {
+        /// Captured project, view and revision.
+        context: serde_json::Value,
+        /// Existing placement to move or remove.
+        id: Option<String>,
+        /// Net identity. Omit to remove.
+        net: Option<String>,
+        /// Typed destination name when editing a placement by name instead of net identity.
+        name: Option<String>,
+        /// Exact tip or run attachment.
+        attachment: Option<crate::net_labels::Attachment>,
+        /// Monotonic host input.
+        input: String,
+    },
+    /// Edit a project-wide named net. Omit id to create, omit name to remove.
+    EditNamedNet {
+        /// Captured project and revision.
+        context: serde_json::Value,
+        /// Existing net identity for rename/removal.
+        id: Option<String>,
+        /// New name for insertion or rename.
+        name: Option<String>,
+        /// Monotonic host input identity.
+        input: String,
+    },
+    /// Read the user's baseline independently of the active project.
+    LoadUserDefaults {},
+    /// Validate and replace new-project settings captured from this user's baseline.
+    SaveUserDefaults {
+        /// Initial baseline reviewed by this editor.
+        expected: serde_json::Value,
+        /// Proposed drawing settings.
+        defaults: serde_json::Value,
+        /// Monotonic host input identity.
+        input: String,
+    },
+    /// Preview two ordered picks against the originally captured sheet revision.
+    PreviewLineModification {
+        /// Active interaction identity.
+        session: String,
+        /// Graphical path and point on the first side.
+        first: (String, [String; 2]),
+        /// Boundary path and point, or just a side point for offset.
+        second: (Option<String>, [String; 2]),
+        /// Radius, setback or parallel distance in micrometres.
+        distance: String,
+    },
+    /// Commit exactly the preview identified by the token.
+    CommitLineModification {
+        /// Closed preview identity.
+        token: String,
+        /// Monotonic input identity.
+        input: String,
+    },
     /// Commit the captured electrical section cut through the registered Delete operation.
     CommitRouteCut {
         /// Closed original-revision proposal identity.
@@ -62,8 +128,12 @@ pub enum Request {
         /// Monotonic shared host input identity.
         input: String,
     },
-    /// Read or operate on the external symbol catalogue.
-    /// Query or mutate a version-bound generic cable catalogue.
+    /// Reusable cross-project manufacturer catalogue.
+    ManufacturerLibrary {
+        /// Strict catalogue operation.
+        request: crate::ManufacturerLibraryRequest,
+    },
+    /// Reusable generic cable catalogue operations.
     CableLibrary {
         /// Strict operation payload, separate from persisted library data.
         request: crate::CableLibraryRequest,
@@ -174,8 +244,19 @@ pub enum Request {
         /// Shared monotonic host input identity.
         input: String,
     },
+    /// Apply one exact connector transaction through the registered action.
+    ConnectorEdit {
+        /// Captured project revision and drawing view.
+        context: serde_json::Value,
+        /// Strict semantic edit; never arbitrary commands.
+        edit: crate::connector_edits::Edit,
+        /// Shared host input identity.
+        input: String,
+    },
     /// Place reviewed equipment or an existing device representation at exact coordinates.
     PlaceSymbol {
+        /// Existing device-local connector group; required when ambiguous.
+        connector: Option<String>,
         /// Complete explicit pin bindings.
         mapping: Option<Vec<crate::symbol_placement::PinBinding>>,
         /// Exact bundled body; absent chooses the generic body.
@@ -344,10 +425,21 @@ pub enum Request {
         context: serde_json::Value,
         /// Existing sheet identity.
         id: String,
-        /// remove or move.
+        /// Destination path for a folder move.
+        folder: Option<String>,
+        /// remove, move or folder.
         operation: String,
         /// Final ordinal for movement.
         index: usize,
+        /// Monotonic host input identity.
+        input: String,
+    },
+    /// Create a named folder in the captured document.
+    CreatePageFolder {
+        /// Captured destination and revision.
+        context: serde_json::Value,
+        /// Full document-local folder path.
+        path: String,
         /// Monotonic host input identity.
         input: String,
     },
@@ -506,6 +598,8 @@ pub enum Request {
     },
     /// Allocate one transient symbol placement proposal without creating equipment.
     BeginSymbol {
+        /// Existing device-local connector group.
+        connector: Option<String>,
         /// Complete explicit pin bindings retained through previews.
         mapping: Option<Vec<crate::symbol_placement::PinBinding>>,
         /// Exact bundled body; absent chooses the generic body.

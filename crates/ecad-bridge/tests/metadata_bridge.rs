@@ -36,9 +36,9 @@ fn metadata_editor_request_and_commit_are_portable_one_step_and_noop_preserves_r
     let before = snap(&b);
     let seed = action(&mut b, "document.metadata.edit");
     assert_eq!(seed["request"], "metadata");
-    assert_eq!(seed["metadata"].as_array().unwrap().len(), 8);
+    assert_eq!(seed["metadata"].as_array().unwrap().len(), 9);
     assert!(!b.is_dirty());
-    let updated=update(&mut b,json!({"company.name":"Example","company.address":"First line\n\nLast line\n","project.title":"Vehicle harness","project.issue":"B"})).unwrap();
+    let updated=update(&mut b,json!({"company.name":"Example","company.address":"First line\n\nLast line\n","project.title":"Vehicle harness","project.issue":"B","project.issue_date":"2026-12-04"})).unwrap();
     assert_eq!(updated["snapshot"]["scene"], before["scene"]);
     action(&mut b, "document.save");
     let mut loaded = DesktopBridge::from_path(&path).unwrap();
@@ -55,6 +55,13 @@ fn metadata_editor_request_and_commit_are_portable_one_step_and_noop_preserves_r
             "project.title"
         ),
         "Vehicle harness"
+    );
+    assert_eq!(
+        value(
+            &action(&mut loaded, "document.metadata.edit")["metadata"],
+            "project.issue_date"
+        ),
+        "2026-12-04"
     );
     action(&mut b, "document.undo");
     let revision = snap(&b)["revision"].clone();

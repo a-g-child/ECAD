@@ -53,6 +53,7 @@ fn projection_keeps_occurrences_duplicates_unplaced_objects_exact_numbers_and_sh
                     paper: SheetPaper::default(),
                     template: None,
                     entries: Default::default(),
+                    folder: String::new(),
                     inherited_variant: None,
                     placement: None,
                 },

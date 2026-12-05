@@ -37,6 +37,8 @@ fn setup() -> Project {
         .unwrap();
     project
         .insert_drawing_polyline(DrawingPolyline {
+            arc: false,
+            corner_radii: [0; 4],
             ellipse: false,
             id: line(),
             view: view(),
@@ -46,6 +48,7 @@ fn setup() -> Project {
         .unwrap();
     project
         .insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: anchor(9),
             view: view(),
             terminal: TerminalId::new(301).unwrap(),
@@ -87,6 +90,13 @@ fn pointer(position: DrawingPoint, choice: SnapChoice) -> MovePlacement {
 fn assert_projection(project: &Project, preview: &LayoutPreview) {
     for object in preview.objects() {
         match object {
+            PreviewObject::ObjectLabel { owner, position } => {
+                assert_eq!(project.object_label_position(*owner).unwrap(), *position)
+            }
+            PreviewObject::Cable { link, points } => {
+                assert_eq!(project.symbol_cable_link(link.view, link.cable), Some(link));
+                assert_eq!(project.symbol_cable_points(link).unwrap(), *points);
+            }
             PreviewObject::Symbol(s) => assert_eq!(project.symbol_representation(s.id), Some(s)),
             PreviewObject::Anchor(a) => {
                 assert_eq!(project.drawing().terminal_anchor(a.id), Some(a))
@@ -117,7 +127,7 @@ fn snapped_group_preview_is_non_mutating_and_commit_matches_every_projected_reco
     );
     assert_eq!(preview.destination(), point(40000, 5000));
     assert_eq!(preview.layout().selection(), &group());
-    assert_eq!(preview.layout().objects().len(), 7);
+    assert_eq!(preview.layout().objects().len(), 10);
     assert_eq!(
         preview.layout().affected_routes(),
         &BTreeSet::from([route(1), route(2)])
@@ -263,7 +273,7 @@ fn missing_reference_bad_selection_and_large_translation_offsets_are_typed_failu
             ObjectRef::Route(route(1)),
             MovePlacement::Exact(point(0, 0))
         ),
-        Err(MovePreviewError::Layout(LayoutError::UnsupportedTarget(_)))
+        Err(MovePreviewError::Layout(LayoutError::UncarriedRoute(id))) if id == route(1)
     ));
     let mut project = setup();
     let mut item = project.drawing().label(label()).unwrap().clone();

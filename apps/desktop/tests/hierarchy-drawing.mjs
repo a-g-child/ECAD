@@ -259,7 +259,6 @@ export function registerHierarchyDrawing({ page, until, project, replaceProject,
       await edit
         .getByRole('combobox', { name: 'Target terminal', exact: true })
         .selectOption(terminals[3]);
-      await edit.getByRole('button', { name: 'Preview endpoint change', exact: true }).click();
       await until(
         async () =>
           !(await edit
@@ -305,43 +304,35 @@ export function registerHierarchyDrawing({ page, until, project, replaceProject,
   test('Hierarchy layout review retains invalid coordinates, protects IME and restores exact positions and links with undo', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));
     await replaceProject(seed());
-    const p = await page();
+    const p = await page({ units: 'mm' });
     try {
       await show(p, 0);
       const before = await snapshot(p);
       await open(p);
-      const x = dialog(p).getByRole('textbox', { name: 'Placement 1 X µm', exact: true });
-      await x.fill('9223372036854775807');
-      await dialog(p).getByRole('button', { name: 'Preview hierarchy edit', exact: true }).click();
+      const x = dialog(p).getByRole('textbox', { name: 'Placement 1 X mm', exact: true });
+      await x.fill('9223372036854775807 um');
       await until(async () => !!(await dialog(p).getByRole('alert').innerText()));
-      assert.equal(await x.inputValue(), '9223372036854775807');
+      assert.equal(await x.inputValue(), '9223372036854775807 um');
       assert.equal(
         await dialog(p)
           .getByRole('button', { name: 'Apply hierarchy edit', exact: true })
           .isDisabled(),
         true,
       );
-      await x.fill('25000');
-      await dialog(p).getByRole('button', { name: 'Preview hierarchy edit', exact: true }).click();
+      await x.fill('25');
       await until(
         async () =>
           !(await dialog(p)
             .getByRole('button', { name: 'Apply hierarchy edit', exact: true })
             .isDisabled()),
       );
-      await x.fill('26000');
-      assert.equal(
-        await dialog(p)
-          .getByRole('button', { name: 'Apply hierarchy edit', exact: true })
-          .isDisabled(),
-        true,
-      );
+      await x.fill('26');
       await x.evaluate((node) =>
         node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })),
       );
       assert.equal(
         await dialog(p)
-          .getByRole('button', { name: 'Preview hierarchy edit', exact: true })
+          .getByRole('button', { name: 'Apply hierarchy edit', exact: true })
           .isDisabled(),
         true,
       );
@@ -357,8 +348,7 @@ export function registerHierarchyDrawing({ page, until, project, replaceProject,
       await dialog(p).getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.deepEqual((await snapshot(p)).revision, before.revision);
       await open(p);
-      await dialog(p).getByRole('textbox', { name: 'Placement 1 X µm', exact: true }).fill('25000');
-      await dialog(p).getByRole('button', { name: 'Preview hierarchy edit', exact: true }).click();
+      await dialog(p).getByRole('textbox', { name: 'Placement 1 X mm', exact: true }).fill('25');
       await until(
         async () =>
           !(await dialog(p)
@@ -385,11 +375,13 @@ export function registerHierarchyDrawing({ page, until, project, replaceProject,
   test('Hierarchy authoring creates real scopes and interface aliases while rejected moves preserve every drawing', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));
     const seeded = seed();
+    for (const [index, parent] of subs.entries()) {
+      seeded.subsystems.push({ id: id(0xe60310 + index), name: 'Drive', parent });
+    }
     await replaceProject(seeded);
     const p = await page();
     const field = (name) => dialog(p).getByRole('combobox', { name, exact: true });
     const preview = async () => {
-      await dialog(p).getByRole('button', { name: 'Preview hierarchy edit', exact: true }).click();
       await until(
         async () =>
           !(await dialog(p)
@@ -405,6 +397,20 @@ export function registerHierarchyDrawing({ page, until, project, replaceProject,
       await show(p, 0);
       await open(p);
       await field('Hierarchy operation').selectOption('subsystem');
+      const parents = field('Hierarchy subsystem');
+      assert.equal(
+        await parents
+          .getByRole('option', { name: 'H-Conveyor / Drive', exact: true })
+          .getAttribute('value'),
+        id(0xe60310),
+      );
+      assert.equal(
+        await parents
+          .getByRole('option', { name: 'H-Conveyor copy / Drive', exact: true })
+          .getAttribute('value'),
+        id(0xe60311),
+      );
+
       await dialog(p)
         .getByRole('textbox', { name: 'Hierarchy name', exact: true })
         .fill('H-New subsystem');
@@ -417,7 +423,6 @@ export function registerHierarchyDrawing({ page, until, project, replaceProject,
       await field('Hierarchy device').selectOption(devices[0]);
       await field('Hierarchy subsystem').selectOption(subsystem);
       const before = await snapshot(p);
-      await dialog(p).getByRole('button', { name: 'Preview hierarchy edit', exact: true }).click();
       await until(async () => !!(await dialog(p).getByRole('alert').innerText()));
       assert.deepEqual((await snapshot(p)).revision, before.revision);
       await dialog(p).getByRole('button', { name: 'Cancel', exact: true }).click();

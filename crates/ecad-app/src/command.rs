@@ -12,6 +12,26 @@ mod numbers;
 /// A committed document edit, independent of UI tool activation or transport DTOs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
+    /// Set the name of a project net; None removes it. The inverse retains its exact identity.
+    NamedNet(ecad_domain::NetId, Option<String>),
+    /// Place, reposition or remove a named signal tag.
+    GlobalLabel(ecad_domain::LabelId, Option<ecad_domain::GlobalLabel>),
+    /// Replace validated source-owned connector groups on one actual device.
+    DeviceConnectors {
+        /// Actual terminal owner.
+        device: DeviceId,
+        /// Complete connector groups.
+        groups: Vec<ecad_domain::Connector>,
+    },
+    /// Replace a view-local cable depiction without rewiring its cores.
+    SymbolCableLink {
+        /// Captured drawing view.
+        view: ecad_domain::ViewId,
+        /// Actual assembly.
+        cable: ecad_domain::CableId,
+        /// Exact depiction, or removal.
+        link: Option<ecad_domain::SymbolCableLink>,
+    },
     /// Bundle a project-local immutable cable declaration.
     InsertCablePart(Arc<ecad_domain::CablePart>),
     /// Remove only an unused cable declaration.
@@ -33,6 +53,15 @@ pub enum Command {
         device: DeviceId,
         /// Complete explicit desired state; default restores wholly generic design.
         state: ecad_domain::DevicePartState,
+    },
+    /// Replace an occurrence assignment and its exact offline reference evidence atomically.
+    DevicePartChoice {
+        /// Actual existing device.
+        device: DeviceId,
+        /// Independent requirements and physical selection.
+        state: ecad_domain::DevicePartState,
+        /// Complete offline structural correspondence, or no saved reference intent.
+        mapping: Option<ecad_domain::OccurrencePartMapping>,
     },
     /// Bundle an immutable connector profile without publishing to a shared library.
     InsertConnectorProfile(Arc<ecad_domain::ConnectorProfile>),
@@ -231,6 +260,27 @@ impl Command {
                 }
             }
 
+            Self::DeviceConnectors { device, groups } => {
+                let old = project.set_device_connectors(*device, groups.clone())?;
+                if &old == groups {
+                    return Ok(None);
+                }
+                Self::DeviceConnectors {
+                    device: *device,
+                    groups: old,
+                }
+            }
+            Self::SymbolCableLink { view, cable, link } => {
+                let old = project.set_symbol_cable_link(*view, *cable, link.clone())?;
+                if &old == link {
+                    return Ok(None);
+                }
+                Self::SymbolCableLink {
+                    view: *view,
+                    cable: *cable,
+                    link: old,
+                }
+            }
             Self::InsertManufacturerPart(p) => {
                 if !project.insert_manufacturer_part(p.clone())? {
                     return Ok(None);
@@ -241,13 +291,31 @@ impl Command {
                 Self::InsertManufacturerPart(project.remove_manufacturer_part(*r)?)
             }
             Self::DevicePartState { device, state } => {
+                let mapping = project.part_reference_mapping(*device).cloned();
                 let old = project.set_device_part_state(*device, state.clone())?;
                 if &old == state {
                     return Ok(None);
                 }
-                Self::DevicePartState {
+                Self::DevicePartChoice {
                     device: *device,
                     state: old,
+                    mapping,
+                }
+            }
+            Self::DevicePartChoice {
+                device,
+                state,
+                mapping,
+            } => {
+                let old =
+                    project.set_device_part_choice(*device, state.clone(), mapping.clone())?;
+                if old == (state.clone(), mapping.clone()) {
+                    return Ok(None);
+                }
+                Self::DevicePartChoice {
+                    device: *device,
+                    state: old.0,
+                    mapping: old.1,
                 }
             }
             Self::InsertConnectorProfile(p) => {
@@ -370,6 +438,20 @@ impl Command {
                 }
                 let previous = project.replace_template_defaults(value.clone())?;
                 Self::TemplateDefaults(previous)
+            }
+            Self::GlobalLabel(id, label) => {
+                let old = project.set_global_label(*id, *label)?;
+                if old == *label {
+                    return Ok(None);
+                }
+                Self::GlobalLabel(*id, old)
+            }
+            Self::NamedNet(id, name) => {
+                let old = project.set_named_net(*id, name.as_deref())?;
+                if old.as_ref() == project.named_nets().get(id) {
+                    return Ok(None);
+                }
+                Self::NamedNet(*id, old)
             }
             Self::ProjectMetadata(value) => {
                 let previous = project.replace_metadata(value.clone());

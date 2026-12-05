@@ -85,6 +85,15 @@ pub enum SnapTarget {
         /// Explicit ordered endpoint.
         end: SnapEnd,
     },
+    /// End of the straight portion of a selected rounded rectangle side.
+    ArtworkSideEnd {
+        /// Rectangle identity.
+        polyline: PolylineId,
+        /// Side index in the authored outline.
+        side: usize,
+        /// Ordered side endpoint.
+        end: SnapEnd,
+    },
     /// Rounded midpoint of a route segment; indices are transient revision-local targets.
     RouteMidpoint {
         /// Existing route identity.
@@ -124,7 +133,9 @@ impl SnapTarget {
     pub(crate) fn priority(self) -> u8 {
         match self {
             Self::Terminal(_) => 0,
-            Self::RouteEndpoint { .. } | Self::PolylineEndpoint { .. } => 1,
+            Self::RouteEndpoint { .. }
+            | Self::PolylineEndpoint { .. }
+            | Self::ArtworkSideEnd { .. } => 1,
             Self::RouteMidpoint { .. }
             | Self::PolylineMidpoint { .. }
             | Self::ArtworkCentre(_)

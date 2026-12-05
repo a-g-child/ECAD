@@ -3,6 +3,71 @@ use super::*;
 impl DesktopBridge {
     pub(super) fn settings_request(&mut self, request: Request) -> Result<Response, BridgeError> {
         match request {
+            Request::LoadUserDefaults {} => {
+                let settings = crate::user_defaults::load(self.user_defaults_path.as_deref())?;
+                Ok(Response {
+                    defaults: Some(defaults::project(&settings)),
+                    ..Response::default()
+                })
+            }
+            Request::SaveUserDefaults {
+                defaults, expected, ..
+            } => {
+                crate::user_defaults::save(self.user_defaults_path.as_deref(), defaults, expected)?;
+                Ok(Response::default())
+            }
+            Request::PlaceNamedLabel {
+                context,
+                name,
+                attachment,
+                input,
+            } => self.place_named_label(context, name, attachment, input),
+            Request::EditGlobalLabel {
+                context,
+                id,
+                net,
+                name,
+                attachment,
+                input,
+            } => self.edit_global_label(context, id, net, name, attachment, input),
+            Request::EditNamedNet {
+                context,
+                id,
+                name,
+                input,
+            } => {
+                let context = self.context(context)?;
+                let nets = self.document.session().project().named_nets();
+                let id = match id {
+                    Some(raw) => {
+                        let id = raw.parse().map_err(|e| BridgeError::new("net", e))?;
+                        if !nets.contains_key(&id) {
+                            return Err(BridgeError::new("net", "Choose an existing net"));
+                        }
+                        id
+                    }
+                    None if name.is_some() => {
+                        let id = ecad_adapters::RandomIds::net()
+                            .map_err(|e| BridgeError::new("identity", e))?;
+                        if nets.contains_key(&id) {
+                            return Err(BridgeError::new(
+                                "identity",
+                                "Net identity already in use",
+                            ));
+                        }
+                        id
+                    }
+                    None => return Err(BridgeError::new("net", "Choose a net to remove")),
+                };
+                self.invoke(ActionInvocation {
+                    input_id: input_id(&input)?,
+                    action: ActionId::new("project.nets.edit").expect("builtin"),
+                    source: InvocationSource::Toolbar,
+                    repeat: false,
+                    context,
+                    parameters: ActionParameters::NamedNet(id, name),
+                })
+            }
             Request::UpdateMetadata {
                 template_catalog,
                 template_defaults,

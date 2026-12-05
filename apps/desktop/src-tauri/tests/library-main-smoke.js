@@ -94,7 +94,9 @@
     if (!(await invoke('probe')).dirty)
       throw new Error('Inactive retained draft lost the native dirty guard');
     await invoke('attempt-exit');
-    await until(() => document.body.textContent.includes('Save your changes before'));
+    await until(() => document.querySelector('dialog[open][aria-label="Close ŒCAD"]'));
+    [...document.querySelectorAll('dialog[open][aria-label="Close ŒCAD"] button')]
+      .find((b) => b.textContent === 'Return to editing').click();
     const tab = () => document.querySelector(`[role="tab"][data-editor-key="symbol:${retained}"]`);
     await until(() => tab() && !tab().disabled);
     tab().click();
@@ -120,9 +122,7 @@
     lead.focus();
     lead.value = '3 mm';
     lead.dispatchEvent(new Event('input', { bubbles: true }));
-    [...document.querySelectorAll('button')]
-      .find((b) => b.textContent === 'Apply symbol properties')
-      .click();
+    button('Apply symbol properties').click();
     await until(
       async () =>
         (await invoke('probe')).state.reply.snapshot.symbol_editor.pins.find((p) => p.label === '1')
@@ -150,9 +150,7 @@
     offset.focus();
     offset.value = '2 mm';
     offset.dispatchEvent(new Event('input', { bubbles: true }));
-    [...document.querySelectorAll('button')]
-      .find((b) => b.textContent === 'Apply symbol properties')
-      .click();
+    button('Apply symbol properties').click();
     await until(
       async () =>
         (await invoke('probe')).state.reply.snapshot.symbol_editor.pins.find((p) => p.label === '1')
@@ -183,37 +181,41 @@
     await invoke('trace', phase);
     await invoke('attempt-exit');
     await invoke('trace', 'exit call returned');
-    await until(() => document.body.textContent.includes('Save your changes before'));
+    await until(() => document.querySelector('dialog[open][aria-label="Close ŒCAD"]'));
+    [...document.querySelectorAll('dialog[open][aria-label="Close ŒCAD"] button')]
+      .find((b) => b.textContent === 'Return to editing').click();
     phase = 'discard';
     await until(() => !button('Discard symbol draft').disabled);
     button('Discard symbol draft').click();
     await until(async () => !(await invoke('probe')).dirty);
     phase = 'placement handoff';
     await invoke('place');
-    await until(() => !!document.querySelector('dialog[open] #symbol-placement-heading'));
-    const dialog = document
-      .querySelector('dialog[open] #symbol-placement-heading')
-      .closest('dialog');
-    [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+    const pointerPanel = () => document.querySelector('.symbol-bar:not([hidden])');
+    const placementButton = name => [...(pointerPanel()?.querySelectorAll('button:enabled') ?? [])]
+      .find(b => b.textContent === name);
+    await until(() => placementButton('Cancel'));
+    await until(async () => !(await invoke('probe')).windows.includes('symbol-library'));
+    placementButton('Cancel').click();
+    await until(() => !pointerPanel());
     if ((await invoke('probe')).dirty)
       throw new Error('Cancelled library placement changed the project');
     const sceneBeforePlacement = (await invoke('probe')).state.reply.snapshot.scene;
     phase = 'placed symbol revision review';
+    button('Symbol library').click();
+    await until(async () => (await invoke('probe')).windows.includes('symbol-library'));
     await invoke('place');
-    await until(() => !!document.querySelector('dialog[open] #symbol-placement-heading'));
-    const placement = document
-      .querySelector('dialog[open] #symbol-placement-heading')
-      .closest('dialog');
-    const designation = placement.querySelector('[aria-label="Designation"]');
+    await until(() => placementButton('Apply'));
+    const designation = pointerPanel().querySelector('.symbol-designation-input');
     designation.value = '-NATIVE-ADOPT';
     designation.dispatchEvent(new Event('input', { bubbles: true }));
-    [...placement.querySelectorAll('button')].find((b) => b.textContent === 'Place device').click();
+    await until(() => placementButton('Apply'));
+    placementButton('Apply').click();
     await until(async () =>
       (await invoke('probe')).state.reply.snapshot.scene.some(
         (r) => r.shape === 'symbol' && r.label === '-NATIVE-ADOPT',
       ),
     );
-    await until(() => !document.querySelector('dialog[open] #symbol-placement-heading'));
+    await until(() => !pointerPanel());
     const placed = (await invoke('probe')).state.reply.snapshot.scene.find(
       (r) => r.shape === 'symbol' && r.label === '-NATIVE-ADOPT',
     );

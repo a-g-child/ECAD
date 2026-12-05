@@ -163,7 +163,7 @@ export function registerSymbolCompletion({
       await p.getByRole('tab', { name: 'Library', exact: true }).click();
       await p.getByRole('button', { name: 'Symbol library', exact: true }).click();
       const d = p.getByRole('dialog', { name: 'Symbol library', exact: true });
-      await until(async () => (await d.locator('[data-result-key]').count()) === count + 1);
+      await until(async () => (await d.locator('[data-result-key^="library:"]').count()) === count);
       const loaded = performance.now() - start;
       await d.getByRole('button', { name: 'Thumbnail view', exact: true }).click();
       await until(async () => (await d.locator('svg[data-thumbnail-revision]').count()) > 2);
@@ -204,7 +204,10 @@ export function registerSymbolCompletion({
             document.activeElement?.getAttribute('data-result-key')?.startsWith('builtin:'),
           ),
       );
-      await p.keyboard.press('ArrowDown');
+      const builtinCount = await d
+        .locator('.symbol-thumbnail[data-result-key^="builtin:"]')
+        .count();
+      for (let n = 0; n < builtinCount; n++) await p.keyboard.press('ArrowDown');
       await until(
         async () =>
           (await d
@@ -224,19 +227,14 @@ export function registerSymbolCompletion({
         await definition.locator('.tree-label').evaluate((n) => n.scrollWidth > n.clientWidth),
         true,
       );
-      const revision = tree.getByRole('treeitem', {
-        name: 'Revision 2 · Recommended',
-        exact: true,
-      });
-      assert.equal(await revision.locator('svg').getAttribute('data-icon'), 'revisions');
-      await revision.focus();
-      await p.keyboard.press('Enter');
-      await until(async () => (await revision.getAttribute('aria-selected')) === 'true');
-      assert.equal(await revision.getAttribute('title'), 'Revision 2 · Recommended');
-      assert.equal(
-        await revision.locator('.tree-label').evaluate((n) => n.scrollWidth > n.clientWidth),
-        false,
+      await definition.click();
+      const revision = d.getByRole('combobox', { name: 'Symbol revision', exact: true });
+      assert.equal(await revision.locator('option').count(), 2);
+      assert.match(
+        await revision.locator('option:checked').innerText(),
+        /^Revision 2 · Recommended/,
       );
+      assert.equal(await tree.getByRole('treeitem', { name: /^Revision / }).count(), 0);
       const source = tree.locator('[data-tree-key="source:library"]');
       assert.equal(await source.locator('svg').getAttribute('data-icon'), 'folder');
       assert.equal(
@@ -244,7 +242,8 @@ export function registerSymbolCompletion({
         false,
       );
       await search.fill('Thumbnail 000');
-      await tree.getByRole('treeitem', { name: 'Revision 1', exact: true }).click();
+      await tree.getByRole('treeitem', { name: 'Thumbnail 000 recommended', exact: true }).click();
+      await revision.selectOption(`library:${hex(1000)}:${hex(100001)}`);
       await until(
         async () =>
           (await d.locator(`[data-thumbnail-revision="${hex(1000)}:${hex(100001)}"]`).count()) ===
@@ -255,6 +254,16 @@ export function registerSymbolCompletion({
           'Geometry 0 revision 1',
         ),
       );
+      const revisionChoice = d.getByRole('combobox', { name: 'Symbol revision', exact: true });
+      assert.equal(await revisionChoice.locator('option').count(), 2);
+      await revisionChoice.selectOption(`library:${hex(1000)}:${hex(100002)}`);
+      assert.equal(await d.locator('.symbol-thumbnail').count(), 1);
+      await until(
+        async () =>
+          (await d.locator(`[data-thumbnail-revision="${hex(1000)}:${hex(100002)}"]`).count()) ===
+          1,
+      );
+      await revisionChoice.selectOption(`library:${hex(1000)}:${hex(100001)}`);
       await d.getByRole('button', { name: 'List view', exact: true }).click();
       await d.getByRole('button', { name: 'Thumbnail 000 earlier', exact: true }).waitFor();
       await d.getByRole('button', { name: 'Thumbnail view', exact: true }).click();

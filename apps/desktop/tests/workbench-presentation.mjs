@@ -33,7 +33,7 @@ export function registerWorkbenchPresentation({ page, until, root }) {
         ['Light', 'Compact'],
         ['Dark', 'Comfortable'],
       ]) {
-        await menuCommand(p, 'View', 'workspace.appearance');
+        await menuCommand(p, 'File', 'workspace.appearance');
         const prefs = p.getByRole('dialog', { name: 'Preferences', exact: true });
         await prefs.getByRole('radio', { name: theme, exact: true }).check();
         await prefs.getByRole('radio', { name: density, exact: true }).check();

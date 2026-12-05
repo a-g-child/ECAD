@@ -89,8 +89,8 @@ export function registerInlineVariables({ page, button, until, root }) {
     assert.equal(await inline.isVisible(), true);
     assert.equal(await text.inputValue(), original);
     assert.deepEqual(await text.evaluate((n) => [n.selectionStart, n.selectionEnd]), [7, 14]);
-    await insertVariable(inline, 'project.title');
-    const expected = 'Before {{project.title}} after\nSecond line';
+    await insertVariable(inline, 'project.issue_date');
+    const expected = 'Before {{project.issue_date}} after\nSecond line';
     assert.equal(await text.inputValue(), expected);
     await text.press(`${primary}+z`);
     assert.equal(await text.inputValue(), original);
@@ -104,10 +104,37 @@ export function registerInlineVariables({ page, button, until, root }) {
     await text.dispatchEvent('contextmenu');
     await picker.getByRole('button', { name: 'sheet.number', exact: true }).click();
     assert.equal(await text.inputValue(), expected + '{{sheet.number}}');
+    const badges = inline.locator('.variable-pill');
+    assert.deepEqual(await badges.allTextContents(), ['project.issue_date', 'sheet.number']);
+    await p.evaluate(() => { document.documentElement.dataset.palette = 'prism'; });
+    const outline = (element) => getComputedStyle(element).backgroundImage.split('), linear-gradient(').at(-1);
+    const fieldOutline = await text.evaluate(outline);
+    assert.match(fieldOutline, /^90deg,/);
+    assert.equal(await badges.first().evaluate(outline), fieldOutline);
+    await text.press('Backspace');
+    assert.equal(await text.inputValue(), expected);
+    assert.deepEqual(await badges.allTextContents(), ['project.issue_date']);
+    await text.press(`${primary}+z`);
+    assert.equal(await text.inputValue(), expected + '{{sheet.number}}');
+    await text.evaluate((n) => n.setSelectionRange(n.value.length, n.value.length));
+    await text.press('ArrowLeft');
+    assert.equal(await text.evaluate((n) => n.selectionStart), expected.length);
+    await text.press('Delete');
+    assert.equal(await text.inputValue(), expected);
+    await text.press(`${primary}+z`);
+    await text.fill('Before {{sheet.title}}{{sheet.number}} after');
+    const badge = await badges.first().boundingBox();
+    await p.mouse.click(badge.x + badge.width / 2, badge.y + badge.height / 2);
+    assert.equal(await inline.locator('.variable-pill.selected').evaluate(outline), fieldOutline);
+    await text.press('Backspace');
+    assert.equal(await text.inputValue(), 'Before {{sheet.number}} after');
+    await text.fill('Literal \\{{sheet.title}} {{unknown.field}} {{sheet.');
+    assert.equal(await badges.count(), 0);
+    await text.fill(expected + '{{sheet.number}}');
     await until(async () => lastRuns?.length === 4);
     assert.deepEqual(lastRuns, [
       { kind: 'literal', value: 'Before ' },
-      { kind: 'field', value: 'project.title' },
+      { kind: 'field', value: 'project.issue_date' },
       { kind: 'literal', value: ' after\nSecond line' },
       { kind: 'field', value: 'sheet.number' },
     ]);

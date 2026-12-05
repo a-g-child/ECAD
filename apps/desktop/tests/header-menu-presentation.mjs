@@ -145,7 +145,7 @@ export function registerHeaderMenus({ page, until, root }) {
     try {
       await p.setViewportSize({ width: 960, height: 640 });
       const center = await p.locator('.editor-center').boundingBox();
-      await menuCommand(p, 'View', 'workspace.appearance');
+      await menuCommand(p, 'File', 'workspace.appearance');
       const d = p.getByRole('dialog', { name: 'Preferences', exact: true });
       await d.getByRole('radio', { name: 'Dark', exact: true }).check();
       await d.getByRole('radio', { name: 'Comfortable', exact: true }).check();

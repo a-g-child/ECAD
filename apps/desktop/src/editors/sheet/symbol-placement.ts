@@ -1,3 +1,4 @@
+import { pickPlacementSymbol } from './placement-symbol-picker';
 import type { PlacementContinuation } from '../../shared/tools/placement-continuation';
 import { dialogFrame } from '../../shared/controls/dialog-frame';
 /** Reviewed exact or pointer placement retains complete body/pin/terminal identity intent. */
@@ -24,12 +25,16 @@ export class SymbolPlacement {
   private targetDevice: string | undefined;
   private device = element('select', 'property-input');
   private symbol = element('select', 'property-input');
+  private connector = element('select', 'property-input');
   private designation = element('input', 'property-input');
   private x = element('input', 'property-input');
   private y = element('input', 'property-input');
+  private defaultLoading = false;
+  private defaultInfo = element('p', 'settings-note');
   private pending = false;
   private composing = false;
   private failure = '';
+  private picked: { key: string; revision?: string } | null = null;
   private lastSource: string | null = null;
   private preview = new SymbolBodyPreview();
   private bindings = new SymbolBindings(() => this.controls());
@@ -81,17 +86,26 @@ export class SymbolPlacement {
       void this.startPointer();
     });
     this.symbol.addEventListener('change', () => this.sourceChanged());
+    this.connector.onchange = () => this.renderBindings(false);
     this.device.addEventListener('change', () => this.renderBindings());
     this.x.value = this.y.value = '0';
     dimension(this.x);
     dimension(this.y);
   }
-  open(context: Context, snapshot: Snapshot, existing: boolean, preferred?: string) {
+  async open(
+    context: Context,
+    snapshot: Snapshot,
+    existing: boolean,
+    preferred?: string,
+    revision?: string,
+    direct = false,
+  ) {
     if (this.active) return;
     this.captured = structuredClone({ ...context, focus: 'canvas' });
     this.snapshot = snapshot;
     this.composing = false;
     this.existing = existing;
+    this.picked = preferred ? { key: preferred, revision } : null;
     this.title.textContent = existing ? 'Place existing device representation' : 'Place symbol';
     this.place.textContent = existing ? 'Place representation' : 'Place device';
     this.body.replaceChildren();
@@ -134,29 +148,50 @@ export class SymbolPlacement {
     this.designation.value = `-X${number}`;
     writeDimension(this.x, '0');
     writeDimension(this.y, '0');
-    this.body.append(
-      element(
-        'p',
-        '',
-        existing
-          ? 'Choose a symbol and map it to existing equipment. Then place it on the active drawing sheet.'
-          : 'Review the device designation and terminal mapping, then place the symbol on the sheet.',
-      ),
-    );
+    const details = element('details', 'symbol-placement-details');
+    details.append(element('summary', '', 'Symbol and terminal mapping'));
+    const sourceFields = existing ? this.body : details;
     for (const [caption, field] of [
       ['Symbol body', this.symbol],
       [existing ? 'Device' : 'Designation', existing ? this.device : this.designation],
+      ['Connector', this.connector],
       ['Origin X', this.x],
       ['Origin Y', this.y],
     ] as const) {
       const label = element('label', 'settings-field');
       field.setAttribute('aria-label', caption);
       label.append(element('span', '', caption), field);
-      this.body.append(label);
-      if (field === this.symbol) this.body.append(this.preview.root);
+      if (field === this.symbol && this.picked) {
+        const change = element('button', 'plain', 'Change symbol');
+        change.type = 'button';
+        change.onclick = () => {
+          if (this.pending || this.composing || !this.captured) return;
+          pickPlacementSymbol(this.captured, this.symbol.value, (reply) => {
+            const key = reply.library_selection;
+            const body = reply.snapshot?.symbol_bodies.find((b) => b.key === key);
+            if (!key || !body || !reply.snapshot)
+              throw new Error('The selected symbol is unavailable.');
+            if (key === this.symbol.value) return;
+            this.snapshot = reply.snapshot;
+            this.picked = { key, revision: reply.library_revision_number };
+            this.symbol.replaceChildren(new Option(body.name, key));
+            this.sourceChanged();
+          });
+        };
+        sourceFields.append(this.preview.root, change);
+      } else {
+        if (field === this.symbol) sourceFields.append(label, this.preview.root);
+        else this.body.append(label);
+      }
     }
-    this.body.append(this.bindings.root);
-    this.sourceChanged();
+    sourceFields.append(this.defaultInfo, this.bindings.root);
+    if (!existing) this.body.append(details);
+    await this.sourceChanged();
+    if (direct && this.source && this.bindings.valid) {
+      await this.startPointer();
+      return;
+    }
+    details.open = !this.bindings.valid;
     this.dialog.showModal();
     (existing ? this.device : this.designation).focus();
   }
@@ -167,7 +202,15 @@ export class SymbolPlacement {
     this.failure = '';
     if (!this.snapshot) return;
     this.lastSource = this.symbol.value;
-    this.preview.render(this.source, this.existing);
+    const pickedRevision =
+      this.picked?.key === this.symbol.value ? this.picked.revision : undefined;
+    this.preview.render(
+      this.source,
+      this.existing,
+      this.picked && this.source
+        ? `${this.source.name}${pickedRevision ? ' · Revision ' + pickedRevision : ''}`
+        : undefined,
+    );
     const selected = this.device.value || this.targetDevice;
     this.device.replaceChildren();
     for (const device of this.snapshot.objects.filter((r) => r.target.kind === 'device')) {
@@ -177,7 +220,7 @@ export class SymbolPlacement {
           r.parent?.kind === 'device' &&
           r.parent.id === device.target.id,
       ).length;
-      if (count !== this.source?.pins.length) continue;
+      if (count < (this.source?.pins.length ?? 0)) continue;
       const option = element('option', '', device.label);
       option.value = device.target.id;
       this.device.append(option);
@@ -186,10 +229,65 @@ export class SymbolPlacement {
       this.device.value = selected;
     else if (this.targetDevice) this.device.selectedIndex = -1;
     this.renderBindings();
+    return this.renderDefaultPart();
   }
-  private renderBindings() {
+  private async renderDefaultPart() {
+    const symbol = this.symbol.value;
+    this.defaultInfo.textContent = '';
+    if (this.existing) return;
+    this.defaultLoading = true;
+    this.controls();
+    try {
+      const catalogue = (
+        await send({ type: 'manufacturer_library', request: { operation: 'query' } })
+      ).manufacturer_library;
+      if (this.symbol.value !== symbol || this.existing) return;
+      const map = catalogue?.mappings?.find((m) => m.symbol === symbol && m.symbol_default);
+      const part = catalogue?.parts.find((p) => p.key === map?.part);
+      if (map && part) {
+        this.defaultInfo.textContent = `Default part: ${part.manufacturer} ${part.order_code}. Assigned automatically; reassign later using Manufacturer part mapping. Unspecified electrical data remains Unverified.`;
+        const endpoints = new Map(
+          part.terminals.length
+            ? part.terminals.map((t) => [`terminal:${t.id}`, t.designation])
+            : (catalogue?.details[part.key]?.record.connections ?? []).map((c) => [
+                `catalogue:${c.id}`,
+                c.reference,
+              ]),
+        );
+        this.bindings.useDefault(
+          new Map(map.links.map((l) => [l.pin, endpoints.get(l.connection) ?? ''])),
+        );
+      }
+    } catch {
+      /* The placement request reports source failures; generic placement remains available. */
+    } finally {
+      if (symbol === this.symbol.value) {
+        this.defaultLoading = false;
+        this.controls();
+      }
+    }
+  }
+  private renderBindings(refresh = true) {
+    if (refresh) {
+      const old = this.connector.value;
+      this.connector.replaceChildren(new Option('Whole device', ''));
+      for (const group of this.snapshot?.connectors.filter((c) => c.device === this.device.value) ??
+        [])
+        this.connector.append(new Option(group.label, group.id));
+      this.connector.value = [...this.connector.options].some((o) => o.value === old) ? old : '';
+      if (this.source?.connector_contacts && this.connector.options.length === 2)
+        this.connector.selectedIndex = 1;
+    }
+    this.connector.parentElement!.hidden = !this.existing;
+
     if (this.snapshot)
-      this.bindings.render(this.source, this.snapshot, this.existing, this.device.value);
+      this.bindings.render(
+        this.source,
+        this.snapshot,
+        this.existing,
+        this.device.value,
+        this.connector.value,
+      );
     this.controls();
   }
   private controls() {
@@ -197,7 +295,7 @@ export class SymbolPlacement {
     this.another.disabled =
       this.pointer.disabled =
       this.place.disabled =
-        this.pending || this.composing || !valid;
+        this.pending || this.defaultLoading || this.composing || !valid;
     this.cancel.disabled = this.pending;
     if (!this.pending)
       this.error.textContent =
@@ -207,12 +305,13 @@ export class SymbolPlacement {
           : this.existing && !this.device.value
             ? this.device.options.length
               ? 'Choose a compatible device and review every binding.'
-              : 'No device has the terminal count required by this body.'
+              : 'No device has enough terminals for this symbol.'
             : 'Every pin requires a distinct, nonblank terminal binding.');
   }
   private values() {
     return {
       device: this.existing ? this.device.value : null,
+      connector: this.existing ? this.connector.value || null : null,
       symbol: this.symbol.value,
       mapping: this.bindings.value,
       designation: this.designation.value,

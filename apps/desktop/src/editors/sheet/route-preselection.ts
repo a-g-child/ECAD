@@ -62,7 +62,9 @@ export class RoutePreselection {
     showTargetHint(
       this.svg,
       this.hint,
-      section ? 'Select wire segment ' + (section.index + 1) : 'Select whole wire',
+      section
+        ? `${row.target.kind === 'cable' ? 'Drag cable' : 'Select wire'} segment ${section.index + 1}`
+        : `Select whole ${row.target.kind === 'cable' ? 'cable' : 'wire'}`,
       { x: event.clientX, y: event.clientY },
       14,
     );

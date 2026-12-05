@@ -1,3 +1,4 @@
+import { distinctChoiceLabels } from '../shared/controls/choice-labels';
 import { AutomaticPreview } from '../shared/tools/automatic-preview';
 import { dialogFrame } from '../shared/controls/dialog-frame';
 import { TemplateFieldMappings } from '../shared/controls/template-field-mappings';
@@ -5,7 +6,8 @@ import { TemplateFieldMappings } from '../shared/controls/template-field-mapping
 import type { Reply, SheetPreview, TemplateAdoptionRow } from '../bridge/types';
 import { inputId, send, errorText } from '../bridge/transport';
 import { element } from '../shared/controls/ui';
-import { SavedTemplateChooser } from '../shared/controls/saved-template-chooser';
+import { unitPresentation, formatLength, unitLabel } from '../shared/controls/dimensions';
+import { SavedTemplateChooser, templateCaption } from '../shared/controls/saved-template-chooser';
 import { paperBox, renderPaper } from '../paper';
 import type { Shell } from './shell';
 
@@ -82,12 +84,13 @@ export class TemplateRevisionDialog {
     this.warning.textContent = row.library_error ?? '';
     this.warning.hidden = !row.library_error;
     const families = new Map([
-      ...row.members.map((m) => [m.current.definition, m.current.label] as const),
-      ...row.documents.map((d) => [d.current.definition, d.current.label] as const),
+      ...row.members.map((m) => [m.current.definition, m.current.family] as const),
+      ...row.documents.map((d) => [d.current.definition, d.current.family] as const),
     ]);
+    const names = distinctChoiceLabels([...families.values()]);
     this.family.replaceChildren(
-      ...[...families].map(([id, name]) => {
-        const option = element('option', '', `${name} · definition ${id}`);
+      ...[...families].map(([id], index) => {
+        const option = element('option', '', names[index]);
         option.value = id;
         return option;
       }),
@@ -123,8 +126,9 @@ export class TemplateRevisionDialog {
       const missing = element('option', '', 'Choose target variant');
       missing.value = '';
       select.append(missing);
-      for (const choice of variants) {
-        const option = element('option', '', `${choice.label} · variant ${choice.variant}`);
+      const labels = distinctChoiceLabels(variants.map(templateCaption));
+      for (const [index, choice] of variants.entries()) {
+        const option = element('option', '', labels[index]);
         option.value = choice.variant;
         select.append(option);
       }
@@ -162,7 +166,7 @@ export class TemplateRevisionDialog {
         element(
           'p',
           'settings-note',
-          `Current default ${owner.current.key}. Every inheritor must be reviewed; explicit overrides stay pinned unless checked below.`,
+          `Current default ${templateCaption(owner.current)}. Every inheritor must be reviewed; explicit overrides stay pinned unless checked below.`,
         ),
         variant,
       );
@@ -182,21 +186,9 @@ export class TemplateRevisionDialog {
       const note = element(
         'p',
         'settings-note',
-        `Current ${member.current.key} · ${member.inherited ? 'Inherited; individual updates create an override' : 'Explicit sheet pin'}`,
+        `Current ${templateCaption(member.current)} · ${member.inherited ? 'Inherited; individual updates create an override' : 'Explicit sheet pin'}`,
       );
-      const variant = element('select', 'property-input');
-      variant.setAttribute('aria-label', `Target variant for ${sheet.number}`);
-      const missing = element('option', '', 'Choose target variant');
-      missing.value = '';
-      variant.append(missing);
-      for (const choice of variants) {
-        const option = element('option', '', `${choice.label} · variant ${choice.variant}`);
-        option.value = choice.variant;
-        variant.append(option);
-      }
-      variant.value = variants.some((c) => c.variant === member.current.variant)
-        ? member.current.variant
-        : '';
+      const variant = variantSelect(`Target variant for ${sheet.number}`, member.current.variant);
       const fieldHost = element('div');
       const mapFields = () => {
         const chosen = variants.find((v) => v.variant === variant.value);
@@ -294,11 +286,9 @@ export class TemplateRevisionDialog {
           ? [...documentKey.split(':').slice(0, 3), after.sheet.inherited_variant].join(':')
           : documentKey);
       pair.append(
-        element(
-          'p',
-          'settings-note',
-          `Paper ${member.before.sheet.width} × ${member.before.sheet.height} → ${after.sheet.width} × ${after.sheet.height} µm. Target ${targetKey}. ${after.frame.title_block_too_small ? 'Title block cannot fit within the paper margins.' : ''}`,
-        ),
+        unitPresentation(element('p', 'settings-note'), (node) => {
+          node.textContent = `Paper ${formatLength(member.before.sheet.width)} × ${formatLength(member.before.sheet.height)} → ${formatLength(after.sheet.width)} × ${formatLength(after.sheet.height)} ${unitLabel()}. Target ${this.captionForKey(targetKey)}. ${after.frame.title_block_too_small ? 'Title block cannot fit within the paper margins.' : ''}`;
+        }),
       );
       this.previews.append(pair);
     }
@@ -308,7 +298,7 @@ export class TemplateRevisionDialog {
         element(
           'p',
           'settings-note',
-          `Document ${owner.label}: ${owner.current.key} → ${target}. Inheritance is retained for all ${owner.inheritors.length} inheriting sheets.`,
+          `Document ${owner.label}: ${templateCaption(owner.current)} → ${this.captionForKey(target)}. Inheritance is retained for all ${owner.inheritors.length} inheriting sheets.`,
         ),
       );
     }
@@ -321,6 +311,10 @@ export class TemplateRevisionDialog {
         ),
       );
     this.message.textContent = `${row.updates.length} selected sheets reviewed · ${overflow} text overflow markers across current and proposed layouts. Apply commits one undoable edit. Existing typed field bindings retain their project/document/sheet values; explicit field mappings are reviewed and unmatched sheet values are retained.`;
+  }
+  private captionForKey(key: string) {
+    const saved = this.row?.choices.find((choice) => choice.key === key);
+    return saved ? templateCaption(saved) : 'retained sheet template';
   }
   private paper(preview: SheetPreview, name: string) {
     const wrapper = element('div', 'sheet-draft-preview');

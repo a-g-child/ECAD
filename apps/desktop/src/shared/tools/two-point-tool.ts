@@ -8,7 +8,7 @@ export interface TwoPointOptions<P> {
   point: (event: PointerEvent) => P | null;
   begin?: (point: P) => void;
   dimensionShape?: DimensionShape;
-  polygonSides?: HTMLSelectElement;
+  parameter?: HTMLSelectElement;
   dimensionPoint?: (point: P) => readonly string[];
   preview: (start: P, end: P, offsets?: DimensionLocks) => void;
   finish: (start: P, end: P) => Promise<boolean>;
@@ -24,6 +24,7 @@ export class TwoPointTool<P> {
     second: boolean;
   } | null = null;
   private dimensions: LiveDimensions | null = null;
+  private initialParameter: HTMLElement | null = null;
   private latest: P | null = null;
   private addedTabIndex = false;
   private ending = false;
@@ -35,6 +36,19 @@ export class TwoPointTool<P> {
     private surface: SVGSVGElement,
     private options: TwoPointOptions<P>,
   ) {
+    if (options.dimensionShape === 'polygon' && options.parameter) {
+      this.initialParameter = document.createElement('div');
+      this.initialParameter.className = 'shape-parameter';
+      this.initialParameter.append(options.parameter);
+      this.initialParameter.onkeydown = (event) => {
+        if (event.key === 'Escape' && !event.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          options.cancel();
+        }
+      };
+      surface.after(this.initialParameter);
+    }
     surface.addEventListener('pointerdown', this.down, true);
     surface.addEventListener('pointermove', this.move, true);
     surface.addEventListener('pointerup', this.up, true);
@@ -106,8 +120,9 @@ export class TwoPointTool<P> {
             if (this.latest !== null) this.complete(this.latest, true);
           },
           this.cancel,
-          this.options.polygonSides,
+          this.options.parameter,
         );
+        this.initialParameter?.remove();
         this.dimensions.show(['0', '0']);
       }
       this.options.phase?.('finish');
@@ -159,6 +174,7 @@ export class TwoPointTool<P> {
   close() {
     this.closed = true;
     this.dimensions?.close();
+    this.initialParameter?.remove();
     if (this.addedTabIndex) this.surface.removeAttribute('tabindex');
     const pointer = this.state?.pointer;
     this.state = null;

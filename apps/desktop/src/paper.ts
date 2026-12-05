@@ -1,3 +1,4 @@
+import { arcOutline } from './shared/drawing/circular-arc';
 import { sheetEllipse } from './shared/drawing/sheet-ellipse';
 import { renderTerminalAnchor } from './symbol-pin-render';
 import { renderPicture } from './picture-render';
@@ -21,6 +22,7 @@ export function renderPaper(
   list: DrawingListRow | null = null,
 ) {
   svg.replaceChildren();
+  svg.classList.add('drawing-sheet-display');
   const mm = (value: string) => Number(value) / 1000,
     w = mm(sheet.width),
     h = mm(sheet.height);
@@ -48,10 +50,12 @@ export function renderPaper(
         height: row.points[1][1] - y,
       });
     else if (row.shape === 'ellipse') group.append(sheetEllipse(row));
-    else if (row.shape === 'path')
+    else if (row.shape === 'path' || row.shape === 'arc')
       group.append(
-        node('polyline', {
-          points: row.points.map((p) => p.join(',')).join(' '),
+        node(row.shape === 'arc' ? 'path' : 'polyline', {
+          ...(row.shape === 'arc'
+            ? { d: arcOutline(row.points) }
+            : { points: row.points.map((p) => p.join(',')).join(' ') }),
           fill: 'none',
           stroke: row.colour,
           'stroke-width': row.width,

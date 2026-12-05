@@ -103,6 +103,10 @@ impl SymbolRevision {
     pub fn reference(&self) -> SymbolRef {
         self.content.reference()
     }
+    /// Generic contact count when this body is a collapsed cable connector.
+    pub fn connector_contacts(&self) -> Option<u16> {
+        self.content.connector_contacts()
+    }
     /// Literal display name.
     pub fn name(&self) -> &str {
         self.content.name()
@@ -144,9 +148,15 @@ pub struct SymbolTerminal {
     /// Distinct view-local anchor owned by this representation.
     pub anchor: AnchorId,
 }
-/// A translation-only graphical occurrence of an existing device; not additional equipment.
+/// A translated and optionally reflected graphical occurrence of an existing device; not additional equipment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolRepresentation {
+    /// Detailed connector occurrence depicted by this single-contact overview symbol.
+    pub overview_device: Option<DeviceId>,
+    /// User placement delta for the live object caption, in document micrometres.
+    pub label_offset: DrawingPoint,
+    /// Optional real connector represented in collapsed or detailed form.
+    pub connector: Option<ConnectorId>,
     /// Stable drawing representation identity.
     pub id: SymbolRepresentationId,
     /// Exact project-bundled symbol body.
@@ -157,12 +167,38 @@ pub struct SymbolRepresentation {
     pub view: ViewId,
     /// Exact source-space origin, in micrometres.
     pub origin: DrawingPoint,
+    /// Local x/y reflections, applied before translation; immutable source bodies stay unchanged.
+    pub mirrored: [bool; 2],
     /// Complete pin-to-terminal mapping; labels and coordinate coincidence are not keys.
     pub pins: BTreeMap<SymbolPinId, SymbolTerminal>,
     /// Stroke appearance with normal project/view/style/object inheritance.
     pub appearance: Appearance,
     /// Live designation/terminal text appearance, independent of electrical fields.
     pub text_appearance: Appearance,
+}
+impl SymbolRepresentation {
+    /// Reflect a local point without translating it. Text glyphs retain their orientation.
+    /// # Errors
+    /// Rejects coordinates whose reflected value exceeds the signed micrometre range.
+    pub fn local_point(&self, point: DrawingPoint) -> Result<DrawingPoint, DrawingError> {
+        let reflect = |v: i64, mirrored: bool| {
+            if mirrored {
+                v.checked_neg().ok_or(DrawingError::CoordinateOverflow)
+            } else {
+                Ok(v)
+            }
+        };
+        Ok(DrawingPoint {
+            x: reflect(point.x, self.mirrored[0])?,
+            y: reflect(point.y, self.mirrored[1])?,
+        })
+    }
+    /// Project a definition-local point into exact drawing coordinates.
+    /// # Errors
+    /// Rejects reflection or translation overflow.
+    pub fn project_point(&self, point: DrawingPoint) -> Result<DrawingPoint, DrawingError> {
+        self.local_point(point)?.translated(self.origin)
+    }
 }
 /// Exact local symbol/anchor/touching-route state for coherent movement and undo.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,4 +207,6 @@ pub struct SymbolLayout {
     pub representations: Vec<SymbolRepresentation>,
     /// Deduplicated owned anchors and the exact union of touching routes.
     pub routes: RouteLayout,
+    /// Exact view-local cable paths touching the selected connector symbols.
+    pub cables: Vec<crate::SymbolCableLink>,
 }

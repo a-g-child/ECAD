@@ -1,6 +1,47 @@
 # Current capability checklist
 
-Line, Rectangle, Circle, Ellipse and Polygon in the sheet, symbol and template editors offer **Keep placing**. With it enabled, each completed shape starts a fresh placement of the same kind. Escape discards the unfinished shape. Undo removes one completed shape at a time. Each workspace remembers its own setting. **Edit → Repeat last shape** (Shift+R on the canvas) restarts the most recently completed two-point shape tool in that editor. Cancelling a different shape or undoing a placement retains the last completed tool for the current session.
+The desktop opens the **Project explorer** on a normal launch. **Projects → Explore** searches recent project filenames and paths, including .ecad files directly inside folders added by the user. Browse also accepts legacy JSON projects. Opening uses the existing guarded document lifecycle.
+
+**Place symbol** closes the symbol library and starts pointer placement with the selected revision and its default bindings. Each sheet click places one new device and prepares the next unused designation. Escape discards the pending copy. The compact placement bar exposes the ID and exact X/Y coordinates. **Place with options…** groups the symbol preview and pin mapping in an expandable section of the exact-position and terminal-mapping review.
+
+**File → Save As** suggests `project.ecad`. Open accepts both `.ecad` and legacy `.json` projects. Finder identifies `.ecad` files as ŒCAD projects with the ŒCAD icon. The underlying project data uses the existing JSON schema.
+
+**Electrical → Global labels** starts continuous placement. Click a point on the schematic, enter a net name and press Enter. Tab completes a suggested name, tapping Shift cycles matches, and the dropdown browses every project net. A new name and its first placement share one undo step. Escape exits. **Manage named nets…** in the Electrical explorer creates, renames and deletes project nets. Crossings offer a choice of runs. Choose **Cable reference** for the bundle or an individual core for signal membership. Each wire or core accepts one named net across views. Click a tag to select it and show its name and attachment in the inspector. Double-click to edit the name directly, or drag to move or reconnect. Renaming or removing the last placement of a net cleans up its old name in the same undo step. Other placements keep their original net. Label placement and movement use the sheet’s grid snap setting and tolerance. A short lead marks each label’s attachment point with an open ring when free and a filled dot when attached. Draw Wire highlights free tags and can start or finish at their tips, including when dragging an existing free wire end onto a tag. While drawing a cable between connectors, click a free tag along the path to attach a whole-cable reference. Routing and attachment commit together. Names alone use v45 and placed labels use v46.
+
+**File → Preferences…** and the header cog open workspace preferences. **Object defaults…** saves drawing appearance, caption formatting and wire route presets in the user configuration directory. New wire routes and cable overviews currently share the route stroke preset. Each new project starts with a copy. Existing projects retain their settings, editable under **Edit → Drawing defaults…**.
+
+Right-click a sheet in the Pages tree and choose **Delete sheet** to remove it from its document. The status bar offers **Undo sheet deletion** while that deletion is the next project undo, including after deleting the final sheet. It restores the sheet in its original position. Its source drawing view is retained. **Rename sheet…** opens the same sheet with its title selected and its drawing number available to edit.
+
+Grid settings include independent major and minor intensity sliders for dots and lines. Each editor remembers its settings locally. The midpoint keeps the original grid colours.
+
+In the template editor, Delete or Backspace removes selected artwork or a table explicitly selected in the navigator. Undo restores the complete object. Right-click artwork or cells on the canvas or in the navigator for their editing commands.
+
+In **Text and variables**, recognised references appear as pills. In Prism, their outlines use the same gradient as focused fields. Backspace after a pill or Delete before it removes the entire reference in one local edit.
+
+The Prism interface palette pairs Charcoal surfaces with violet actions, blue selections and pink symbol highlights. Focused fields and keyboard controls use a pink-to-violet outline in both modes. Sepia and Dark paper use softer minor divisions with stronger major lines.
+
+The desktop application is named **ŒCAD** (Open ECAD). The workspace header, browser favicon and packaged desktop icons share an isometric blue and pink cube with raised wiring and junction pads. The source artwork is in `apps/desktop/app-icon.png`. The macOS desktop build refreshes the Dock icon in the application bundle.
+
+Closing the main desktop window and choosing Quit use the same project review. With unsaved project changes, choose **Save and close**, **Discard and close** or **Cancel**. An untitled project opens Save As. Cancelling the chooser or encountering a save conflict keeps the project open. A pending template, symbol, library or drawing operation shows what to finish or discard in its editor before closing.
+
+
+Template **Sheet fields** offers custom text and presets for drawing, check and approval dates, sign-off names, drawing status and scale. Apply a field and insert it in cell or free text via **Insert variable → Sheet entries**. In **Sheets and paper**, type a separate value for each sheet. Clear its override to restore the template default. For a date shared across the project, set **Project issue date** in Project properties and insert **Project → Issue date**. Dates retain their entered spelling.
+
+The detached desktop drawing template explorer previews saved paper layouts and hands new or selected drafts to the main editor. A visible Save template command publishes validated edits. The explorer supports search, revision and variant selection, independent duplication, and confirmed deletion of a library family while preserving project copies.
+
+The symbol/MFP mapper now uses a compact shared Automatic/Custom reference workflow. Schematic and symbol-library targets are fixed; catalogue-only references can map without ratings or an acknowledgement form. Assigned MFPs sit beneath symbols, with default-part selection in the symbol inspector. Project v36 retains mode and exact offline bindings; library v5 retains Automatic intent. See [ADR 0166](decisions/0166-reference-only-part-assignment.md).
+
+Drawing line styles now offer **Solid**, **Dashed**, **Dotted** and **Dash-dot** on sheet paths, circles/ellipses, wire routes and placed symbol outlines. Select **Line style** in Appearance; **Use default** restores inheritance. Drawing defaults set the project fallback. Symbol-definition shapes and template artwork expose the same choices through their existing property completion, with exact undo/redo and portable save/reopen. See [ADR 0164](decisions/0164-line-patterns.md). Custom dash lengths and phase, template borders/table rules and print/export parity remain future work.
+
+Generated parallel-wire fans now leave at least 5 mm of straight wire at both connector banks before turning. The shortest fan member also has this exit, and existing border-turning fans are repaired on movement without crowding neighbouring lanes. The corridor reserves room for both exits; insufficient room rejects without changing the document.
+
+Moving a device with parallel orthogonal connections now retains separate bend channels based on the existing pin pitch. The top/middle/bottom wires stagger their horizontal lead-ins when a bank moves down; upward, mirrored and vertical arrangements follow their corresponding spatial order. Simple previously collapsed paths recover on movement. Separate authored lanes and rigid whole-group routes retain their geometry; insufficient channel room rejects the move preview. Electrical endpoints stay fixed to their real terminals and Undo restores exact prior paths. This is a bounded local corridor policy, not global obstacle routing. See [ADR 0161](decisions/0161-parallel-wire-bend-spacing.md).
+
+Enclosure-selected assemblies containing symbols, owned pins and their connecting wires can be dragged directly from a selected body, pin or wire. Internal wires move once with their anchors, retaining their exact path and electrical bindings. Release commits one undoable move; mirrored representations keep their reflection. Explicit wire selections require both attached ends to be carried by the selected group. See [ADR 0160](decisions/0160-complete-assembly-group-movement.md).
+
+Schematic **Mirror selection** now includes complete placed symbols alongside artwork and standalone anchors. Existing pivot/axis previews retain readable text, immutable symbol sources and electrical pin identity. Internal routes reflect every vertex; boundary routes adjust locally. Exact undo/redo, movement and revision adoption retain reflection state. Mirrored occurrences save in project v34/symbol v4; unmirrored files retain their earlier compatible format. Placed-symbol rotation and picture mirroring remain unsupported. See [ADR 0159](decisions/0159-schematic-symbol-mirroring.md).
+
+The ribbon highlights the current drawing tool through successive placements. Escape returns to selection. Line, Rectangle, Circle, Ellipse and Polygon stay active after placement in the sheet, symbol and template editors. Escape exits and discards any unfinished shape. Each completed shape is one undo step. Click the first point to reveal compact dimension fields, or drag to place directly. Polygons also offer a side count before the first point. **Edit → Repeat last shape** (Shift+R on the canvas) restarts the most recently completed two-point shape tool in that editor. Cancelling a different shape or undoing a placement retains the last completed tool for the current session.
 
 In the symbol editor, **Locate off-grid pin** selects a pin that misses the schematic wiring grid. With several such pins, repeated clicks cycle through them in tree order. The canvas pans only if the target is outside the visible drawing area and preserves the current zoom.
 
@@ -22,7 +63,11 @@ Template artwork shares the schematic and symbol editors’ rectangle and ellips
 
 The Drawing, Symbol and Template ribbons offer Polygon. After placing the centre, adjust the side count (3–32), radius and first-vertex angle in the live controls. Either dimension can follow the pointer while the other is fixed. Each editor retains the closed outline as editable graphical vertices.
 
-The shared rectangle inspector offers a chamfer setback for graphical artwork on sheets and in symbols. Applying a positive setback bevels all four corners and retains the artwork identity as a closed eight-sided path. Undo restores the rectangle and its resize grips.
+Sheet, symbol and template rectangle properties include a two-by-two corner grid and a shared radius in the current drawing units. Selected corners render as circular arcs. Corner rounding survives save and reload, and applying it is undoable.
+
+Sheet **Draw → Modify** provides trim, extend, fillet, chamfer and parallel offset for straight graphical lines. A compact cursor field sets radius, equal setback or distance. The original-revision preview commits as one undoable transaction. Fillets between lines retain one circular arc through the start, radius point and end. Projects containing these arcs use v44. Older sampled fillets offer an undoable **Convert to circular arc** in Geometry. Exact rectangle corner radii remain available through Corners.
+
+The Draw ribbon exposes Fillet and Chamfer under Corners for selected rectangles on sheets, in symbols and in templates. Fillet opens the individual corner toggles and Chamfer focuses the setback field. Applying a positive setback bevels all four corners and retains the artwork identity as a closed eight-sided path. Undo restores the rectangle and its resize grips.
 
 Schematic placement and move tools can snap to the centre of a rectangle, circle or ellipse, and to the top, right, bottom or left point of a circle or ellipse. The tool feedback identifies Centre and Quadrant snaps. Exact numeric entry and snap suppression still bypass these targets.
 
@@ -52,15 +97,15 @@ Double-click a placed sheet annotation to edit it on the drawing. Enter adds a l
 
 Symbol and cable libraries have independently resizable category, result and inspector panes. Click anywhere in a result cell to highlight it and inspect its library item. In list view, use the eye button or right-click a heading to choose properties, drag headings to reorder, or click anywhere in a heading and type to filter that column. The filter overlays the title and preserves the header height. Filters combine with catalogue search beside the eye button. Escape clears the focused column filter. Right-click the library root to create a category, or a category to create a child, rename, move or remove it when empty. The Categories toolbar button opens the manual editor. Pane sizes, visible columns, order and column widths are workspace preferences for each library.
 
-The main header combines project commands and global command search. On macOS it shares the native title bar with the window controls. Open sheets from the Pages tree and switch between them with the bottom editor pills.
+The main header combines project commands and global command search. On macOS it shares the native title bar with the window controls. The main editor opens maximized to the available desktop area, retaining normal window controls without entering full-screen mode. Open sheets from the Pages tree and switch between them with the bottom editor pills.
 
 The [UI design specification](ui-design-specification.md) sets the staged visual direction. The first slice adds the Charcoal default palette, subdued selection and category-coloured ribbon glyphs. The shell uses 32 px pane headers, raised header surfaces, flat side panels with a canvas-facing edge, and a 24 px status strip. The [verification profiles](testing-strategy.md#local-check-profiles) include a three-workflow UI smoke check and named browser runs. The ribbon shows one horizontal row of tools per tab, with 24 px icons above single-line captions, group titles below and a persisted 28 px tab-only layout available from the ribbon, View menu, Preferences and command search. Drawing and definition inspectors and the cable library share native collapsible property headings. Sheet text uses a multiline content editor, shared formatting toolbar, exact X and Y spin boxes and collapsed diagnostic properties. Drawing labels can select compatible project styles and reset local overrides. Templates, symbol text and supported connection-label channels use the same formatting controls, with independent bold and italic toggles beside the alignment groups.
 
 The native cable catalogue opens in its own modeless window beside the schematic (the browser harness uses the application window) with a category browser, sortable results and an inspector that identifies unsaved edits. Column dividers support drag and keyboard adjustment. Proportions persist across sessions and can be reset above the table. Libraries, report panes and management dialogs share a labelled close icon in the header.
 
-Drawing → Symbol opens the symbol library to choose the revision for placement. In this picker, double-clicking a result or pressing Enter continues to placement settings. In the library browser, the same gestures edit the selected revision. Editing a built-in starts a personal copy.
+Drawing → Symbol opens the symbol library to choose the revision for placement. In this picker, double-clicking a result or pressing Enter continues to placement settings. In the library browser, the same gestures edit the selected revision. Editing a built-in saves a revision of the same definition to My library. Duplicate creates a separate definition. Confirmed deletion removes the entire catalogue definition, including its revisions, and suppresses deleted built-ins on reload. Placed project symbols retain their bundled revisions.
 
-The symbol library groups revision actions beside the preview, identifies unsaved detail and category edits, and shares compact command buttons with the cable catalogue. Symbol results have sticky sortable column headings, and the thumbnail view follows the same order. Symbol and cable lists share draggable, keyboard-adjustable column dividers and each remembers its own widths.
+The symbol library keeps New and Reload together and Place symbol at the opposite end of the toolbar. Editing, duplication and manufacturer assignment sit beside the preview. Right-click a symbol in the tree, list or thumbnails (or press Shift+F10 or the Context Menu key) for commands targeting that revision. The popup sizes to its command rows and stays within the window. The inspector shows revision-management actions for the applicable source and removal state, identifies unsaved detail and category edits, and shares compact command buttons with the cable catalogue. Symbol results have sticky sortable column headings, and the thumbnail view follows the same order. Symbol and cable lists share draggable, keyboard-adjustable column dividers and each remembers its own widths.
 
 The junction and splice dialog uses named wire ends, reveals route-removal approvals for affected drawings and keeps identifiers in expandable operation details.
 
@@ -91,8 +136,8 @@ Project and Properties pane widths follow the active editor. Drag the inside edg
 | Shared tools | Common text attributes/variable editing, appearance controls, primitive geometry/tool helpers and captured preview queue | Editors supply coordinate/style/commit adapters; shared infrastructure does not make every tool available in every editor |
 | Grid | Symbol editor overlays the schematic grid at the insertion origin, flags off-grid pin connection points and shows the nearest intersection for a selected off-grid pin. Symbol editor ink, pin markers and wiring guides adapt to the light and dark canvas. An independent toggle snaps individual pin placements and drags to the sheet pitch. Artwork retains the symbol grid. Reusable sheet/template/symbol grid contexts, footer toggle, long-press/right-click settings and snap preferences; numeric/Alt bypass | Grid is workspace preference, not project connectivity; template snapping defaults off, symbol snapping on |
 | Symbol authoring | Blank/unfinished retained drafts; stable path/ellipse/text/pin identities, direct selection/reshape, mixed groups/arrange, exact draft history and navigable publication validation | Draft persistence/restart recovery and richer electrical pin semantics remain future work |
-| Symbol pins | Variable counts, explicit complete terminal mappings, facing/leads, circle/square/triangle/pill markers, movable identifier offsets and shared rendered geometry | No multipart/subset mapping or device-terminal topology editing; labels do not establish connectivity |
-| Symbol library | Modeless detached native window, in-app fallback, category→definition→revision tree, search, list/thumbnails, metadata, removal/restore, recommendations and bounded previews | One local writable catalogue; restored revision selection, multi-root distribution and global usage review remain extensions |
+| Symbol pins | Variable counts, explicit complete terminal mappings, facing/leads, circle/square/triangle/pill markers, draggable identifiers that can be picked up over neighbouring pin markers, exact identifier offsets and shared rendered geometry | No multipart/subset mapping or device-terminal topology editing; labels do not establish connectivity |
+| Symbol library | Modeless detached native window, in-app fallback, category→definition→revision tree, search, list/thumbnails, metadata, confirmed deletion, recommendations and bounded previews | One local writable catalogue; restored revision selection, multi-root distribution and global usage review remain extensions |
 | Symbol entry points | Library ribbon → Symbols opens browser; Edit opens main-workspace draft; placed-symbol right-click → Edit symbol captures its exact body; Drawing offers Symbol/Existing placement | Browsing never silently chooses an editor body or places an occurrence |
 | Symbol revision adoption | Drawing → More… → Review symbol revision for selected same-definition occurrences on one sheet; artwork/pin/mapping/route review, closed commit and exact undo | Explicit adoption only; other occurrences stay pinned. New/replaced pins need existing-terminal mapping; count mismatch is blocked |
 | Connections/deletion | Drawing Wire creates conductor+route in one transaction, reviews existing matches, snaps/highlights connectors in green; drawing Delete preserves electrical equipment/conductors | Conductor-first W chooser selects an existing route or creates geometry only; revision-bound diagnostics locate valid unconnected terminals/free ends. Interior orthogonal vertex handles, exact X/Y editing, all-view endpoint review, cable/core assignment/transfers and reviewed spare-core creation are implemented; manual project wire numbers have optional property editing, exact history and v21 storage; explicit extended CSV export retains the legacy formats. Physical colour, exact area and cable-local core marks are implemented with v22/body v4/library v2 storage and explicit physical CSV. Reviewed batch numbering under the [field contract](electrical-fields-and-numbering.md) captures real conductors, preserves/fills or explicitly replaces numbers and validates final-map swaps with one exact undo; waypoint insertion/removal UI also remains incomplete |
@@ -109,7 +154,7 @@ This bounded integration uses fixed semantic glyphs and numeric layout. Hierarch
 
 ## Persistence and lifecycle boundaries
 
-- Project, library and bridge DTOs are separate. Current project readers support through v31 (part-bearing reusable electrical bodies; v30 adds cable part declarations and explicit actual-core maps; v29 adds project-local device manufacturer declarations and explicit occurrence mappings; v28 adds immutable connector profiles and sheet-owned live label intent; v27 adds sheet-owned hierarchy drawings/links; v26 adds cable pairs/screens/bonds; v25 adds installed terminal bridges; v24 adds source-owned device classification; v23 adds device-local fixed internal links; v22 adds source-owned physical conductor values; v21 adds project wire numbers and v20 adds sheet-entry schemas/values); nested template v9 carries declarations, and v8 text-format bodies are accepted; rich symbol bodies use nested schema v2, and custom pin marker/identifier offsets require v3/project v19. Nested electrical body v9/library v7 add part declarations and source-owned requirements/maps; body v8/library v6 add cable construction; body v7/library v5 add installed bridges and occurrence maps; body v6/library v4 add classification; body v5/library v3 add fixed internal links; body v4/library v2 retain physical attributes; old bodies/catalogs keep body v3/library v1. Compatible content retains earlier canonical envelopes. These are evolving prototype formats, not a finalized interchange promise. See [ADR 0085](decisions/0085-symbol-connector-graphics-and-identifier-placement.md).
+- Project, library and bridge DTOs are separate. Current project readers support through v36 (offline occurrence reference mappings and intent; v35 adds line patterns; v34 adds mirrored schematic representations; v33 adds sheet ellipses; v32 adds cable classification; v31 adds part-bearing reusable electrical bodies; v30 adds cable part declarations and explicit actual-core maps; v29 adds project-local device manufacturer declarations and explicit occurrence mappings; v28 adds immutable connector profiles and sheet-owned live label intent; v27 adds sheet-owned hierarchy drawings/links; v26 adds cable pairs/screens/bonds; v25 adds installed terminal bridges; v24 adds source-owned device classification; v23 adds device-local fixed internal links; v22 adds source-owned physical conductor values; v21 adds project wire numbers and v20 adds sheet-entry schemas/values); nested template v9 carries declarations, and v8 text-format bodies are accepted; rich symbol bodies use nested schema v2, and custom pin marker/identifier offsets require v3/project v19; reflected representations use nested symbol v4/project v34. Nested electrical body v9/library v7 add part declarations and source-owned requirements/maps; body v8/library v6 add cable construction; body v7/library v5 add installed bridges and occurrence maps; body v6/library v4 add classification; body v5/library v3 add fixed internal links; body v4/library v2 retain physical attributes; old bodies/catalogs keep body v3/library v1. Compatible content retains earlier canonical envelopes. These are evolving prototype formats, not a finalized interchange promise. See [ADR 0085](decisions/0085-symbol-connector-graphics-and-identifier-placement.md).
 - Published bodies are immutable and projects bundle exact revisions for offline use. Saving a library revision, changing a recommendation and adopting it into a project are distinct operations. Library writes are outside project undo.
 - File change detection is optimistic, not a filesystem lock. Cooperating library writers use locks; retained locks are reported, not stolen. General project locking, power-loss recovery, path-alias/permission policy and multi-file transactions remain incomplete.
 - Undo/history and unfinished editor drafts are session-local. No general autosave/restart recovery or byte-based history budget is claimed.
@@ -126,6 +171,29 @@ The bounded Pinout Generator document-v1 import returns immutable geometry plus 
 The registered unbound `project.connection_labels.edit` action owns profile/mapping/import/placement review for menus, palette and remapped keys. The generic-seven arrangement supplies explicit schematic faces; custom numeric geometry and outlines create immutable local copies. Label device/profile changes clear draft maps instead of guessing assignments. SVG activation/context actions edit the whole label; all generated electrical fields remain read-only. The batch shares one electrical report. New labels copy text/stroke presets once, and shared FontPalette/named-style/colour/dimension controls retain sparse appearance intent. Retained submitted preview drafts participate in native dirty/revision keys and recover after webview reload with a fresh-preview requirement. Strict request envelopes were extracted from DTO projections; controller/transport files remain below their 800-line extraction triggers.
 
 ## Recorded verification
+
+Shared device-part mapper verification: **2026-11-29, macOS/aarch64**. All **18 focused Rust tests** and **7 browser workflows** passed. Coverage includes exact occurrence pin/terminal evidence with undisplayed real terminals, checked and unverified declarations, immutable library sources, explicit spares, stale/pinned/invalid guards, exact undo/save/reopen, click/keyboard/drag/reassignment, both library entry points, retained draft/IME behavior, live declaration captions, read-only catalogue references and dark/narrow dialog bounds. The shared graph was extracted into the controls layer; the committed edit and project schemas are unchanged. Commands run:
+
+- `CARGO_BUILD_JOBS=2 cargo test --offline --locked -p ecad-bridge --test manufacturer_parts --test symbol_part_mapping --test manufacturer_library`
+- `CARGO_BUILD_JOBS=2 cargo clippy --offline --locked -p ecad-bridge --lib -- -D warnings`
+- `CARGO_BUILD_JOBS=2 cargo xtask ui-workflow 'Manufacturer mapping preserves identities' 'Manufacturer drafts survive reload' 'sheet symbol explicitly assigns' 'Reusable symbol part mapper'`
+- `CARGO_BUILD_JOBS=2 cargo xtask ui-smoke`
+- `npm --prefix apps/desktop run build` and `npm --prefix apps/desktop run format:check`
+
+Browser suites ran sequentially with authorized local loopback access. Initial form tests were adjusted to expand the new secondary sections after adding contacts. Screenshots in `target/ui/device-part-mapping.png` and `target/ui/device-part-mapping-narrow.png` were reviewed. Native interaction and Linux/Windows runtime validation were not run for this UI slice.
+
+Line-style verification: **2026-11-29, macOS/aarch64**. All 33 focused Rust tests (15 line-pattern/artwork/library cases and 18 existing style/default regressions) and all 10 relevant browser workflows passed. The browser checks cover all three editors, default inheritance, saved explicit patterns, undo/redo, continuous hit targets, existing appearance controls, symbol geometry and workspace smoke behavior. Frontend formatting/build, diff checks and links in the changed documentation passed. Commands run:
+
+- `cargo test --offline --locked -p ecad-adapters --test line_patterns --test template_artwork -p ecad-app --test symbol_artwork`
+- `cargo test --offline --locked -p ecad-app --test symbol_artwork symbol_line_pattern -- --nocapture`
+- `cargo test --offline --locked -p ecad-adapters --test symbol_library symbol_line_patterns`
+- `CARGO_BUILD_JOBS=2 cargo test --offline --locked -p ecad-adapters --test style_workflow -p ecad-bridge --test defaults_bridge`
+- `npm --prefix apps/desktop run build` and `npm --prefix apps/desktop run format:check`
+- `CARGO_BUILD_JOBS=2 cargo clippy --offline --locked --workspace --all-targets -- -D warnings` (passed on the corrected final state)
+- `cargo xtask ui-smoke`
+- `cargo xtask ui-workflow 'line styles' 'shared appearance choices' 'template appearance composite' 'existing symbol paths and pins' 'drawing defaults validate atomically'`
+
+The browser workflows ran sequentially with authorized loopback access. An initial selector accessibility issue and missing fixture default were corrected; the symbol and template cases reset their backend between tests. `cargo xtask full` was attempted: the first run was stopped during prolonged all-target lint/build contention, and its retry identified the corrected fixture initializer. The aggregate all-target runtime suite, native-host gates and Linux/Windows validation are not claimed complete.
 
 Latest R5 bounded desktop verification: **2026-11-19, macOS/aarch64**. All **41 focused Rust tests** passed: five new captured connection-label/profile/import/reference tests, fourteen headless label/profile/style/adoption/import tests, twelve registry/router tests, eight hierarchy layout/storage/navigation tests and two physical-property/report tests. Coverage includes complete live seven-contact/multiwire/self-loop rows, explicit unmapped states, exact saved editor coordinates above 2^53, immutable copies, stale/foreign/replayed preview rejection, matching-invalid token revocation, retained submitted drafts, save-as/dirty protection, scoped occurrence references and identity disambiguation. Registry inventory is now **122**. The final nine test executables were built with offline/locked Cargo and completed in three independent local workers; no remote service or mocked electrical model was used.
 
@@ -194,6 +262,8 @@ Pinned devices require Make local; ancestry and exact undo remain. Reusable-sour
 Verification on macOS/aarch64: all 10 new manufacturer-part tests and 49 neighboring pinout/adoption, internal-link, junction, terminal-bridge, cable-structure and hierarchy tests passed across eight integration executables. Both workspace doctests, warning-free workspace rustdoc, final formatting, dependency boundaries and workspace all-target Clippy with warnings denied passed. `cargo xtask full` was invoked; after roughly 20 minutes overall its aggregate test phase was still compiling and was stopped. That aggregate runtime gate remains incomplete, rather than passed. The focused suites were compiled offline/locked and run with bounded process concurrency; cold executable startup took 73–194 seconds while test bodies took 0.01–0.03 seconds. No UI/browser/native workflow changed or was run for this headless slice; Linux/Windows execution and scale probes were not run.
 
 ## Manufacturer parts: bounded desktop review
+
+Library → Manufacturer parts now opens the independent reusable device/connector catalogue described below. Electrical → Parts and Edit retain the separate project mapping review.
 
 Edit → Manufacturer part mapping… and command search share the unbound/remappable `project.manufacturer_parts.edit` action. Captured real devices and offline catalogue revisions support manual immutable source declarations, independent requirements, explicit contact-to-terminal/spare maps, unassignment retaining requirements, before/after selection and compatibility findings. Accepted unknowns remain visible and Unverified; hard mismatches block Apply. Existing catalogue bodies are read-only, and pinned devices require Make local. Current device BOM rows derive from actual occurrences once.
 
@@ -328,6 +398,8 @@ Local Chromium inspection on **2026-11-20, macOS/aarch64** checked both tool lay
 
 
 ## Appearance foundations and segmented choices
+
+Appearance preferences offer White paper, Sepia and Dark paper for drawing sheets and template previews. Sepia uses warm brown grid marks and Dark paper uses silver grid marks, with stronger major divisions in both line and dot modes. The display preference is independent of the interface theme and persists locally.
 
 The first production visual foundation now provides View/search → Appearance preferences, semantic light/dark surfaces and Compact/Comfortable control/tree tokens. Native segmented radio groups expose System/Light/Dark and density as visible choices. Live previews preserve drawing content and sheet drafts; Cancel/Escape restores the latest applied baseline, Apply saves and remains open, and OK applies/closes. Reset stages defaults until applied. The strict versioned local store retains unsupported saved data until explicit reset/apply, reports session-only writes, follows system appearance and synchronizes committed choices to other windows without replacing an open local preview.
 
@@ -664,7 +736,7 @@ active tools, explorer modes/rows, preferences navigation, toggles, library rows
 menus and editor pills. Selected icon/metadata colours yield to selection ink;
 hover preserves the selected fill. Property badges and pressed font/grid controls
 also receive the paired text. Unselected semantic glyph colours and authored
-SVG drawing data keep their existing owners. Palette storage remains version 2.
+SVG drawing data keep their existing owners. Appearance storage reads version 2 palettes and saves the sheet style with version 3.
 
 Verification on **2026-11-21, macOS/aarch64**: **19 focused offline checks** passed,
 covering all fourteen contrast combinations, saturated selections, dark selection
@@ -1592,3 +1664,648 @@ See [cable library contract](cable-library.md) and [ADR 0155](decisions/0155-gen
 - [x] Library creation copies nominal area to new spare cores and functional class to the real cable. Overview strokes use workspace class colours. Classified projects use v32, nested electrical bodies v10 and classified subsystem libraries v8. See the [cable library workflow](cable-library.md).
 
 Verified on macOS/aarch64 with the full Rust gate, 374 UI checks, desktop gate and offline native build. The browser regression covers editable classification, both gauge directions, reference-current changes and unsupported insulation, class colour/reset, and moving a property into a named category.
+
+## Reusable manufacturer library
+
+- [x] Separate immutable device/connector catalogue and strict v1 storage with exact contact identities/capacities, retained publication order and reversible lineage removal.
+- [x] Observed-version cooperative publication; conflicts, retained locks and history rewrites reject without replacing the current observation.
+- [x] Library/Edit/search entry points and resizable category/list/inspector browser with search, sorting, new declarations, duplication, new revisions and exact project-declaration publication.
+- [x] Explicit undoable exact-revision project import; no automatic assignment, requirements, topology or drawing changes. Offline bundled revisions stay pinned.
+- [x] Unfinished-field lifecycle guards, composition protection, invalid-value retention and interrupted-edit Revert after webview reload.
+- [ ] Detached native manufacturer window, editable user categories, recommendations, external catalogue exchange, cable manufacturer library and catalogue-driven placement.
+
+See [manufacturer library contract](manufacturer-parts.md#reusable-manufacturer-library) and [ADR 0157](decisions/0157-reusable-manufacturer-library.md). Verification on **2026-11-27, macOS/aarch64**:
+
+- `cargo test --offline --locked -p ecad-adapters -p ecad-bridge -p ecad-app --test manufacturer_library --test manufacturer_parts --test action_contract`: **35 passed** (seven new library cases, fifteen existing manufacturer cases and thirteen registry/router cases). This run used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` to avoid the editor's separate all-target build lock.
+- `target/debug/xtask ui-workflow 'manufacturer library' 'Manufacturer mapping' 'Manufacturer drafts' 'workspace ribbon tabs retain bounds' 'engineering ribbon commands open existing' 'Single library entry manages saved bodies'`: **seven passed** against real Rust state. An initial run found the unattached search control; it is now mounted and verified. The existing mapping menu helper now waits for action availability before opening the menu, resolving its combined-run startup race. The catalogue screenshot was visually reviewed.
+- `target/debug/xtask ui-smoke`: **three passed**. Browser runs required local loopback access and ran sequentially using the native build cache. The final smoke rerun also passed after the search-control adjustment.
+- `target/debug/xtask desktop`: **passed**, including formatting/build, native Clippy and both native host tests. This is host validation, not physical pointer/IME or Windows/Linux acceptance.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed on the final core implementation using the native build cache.
+- `npm run format:check`, `npm run build`, `cargo fmt --all` and `git diff --check`: passed.
+- `target/debug/xtask full`: **incomplete**, stopped after more than 21 minutes of build-lock contention and all-target Clippy compilation. Formatting and dependency boundaries passed; do not interpret this as a passed aggregate core test gate. The full `ui` aggregate, scale workload and other operating systems were not run for this slice.
+
+The direct `target/debug/xtask` executable runs the same profiles as `cargo xtask`, bypassing only the outer Cargo build lock.
+
+## Manufacturer library reference information and publishing feedback
+
+- [x] Named required-field diagnostics and focus for manufacturer/order code/source and explicitly declared connector family/keying, with Manual entry provenance for new manual declarations.
+- [x] Optional per-revision series with search, sorting and manufacturer-specific series filter.
+- [x] Embedded PNG/JPEG reference picture with preview, removal in a new revision, bounded/full image validation, immutable historical data and content deduplication.
+- [x] Strict optional v2 details/asset envelope, canonical v1 retention, failed-write/history protection and unchanged project persistence/assignments/BOMs.
+- [x] Ordered draft protection during picture loading; bad pictures retain the existing image/fields; undeclared interface inputs stay hidden in the catalogue workspace.
+
+See [manufacturer library](manufacturer-parts.md#reusable-manufacturer-library) and [ADR 0157](decisions/0157-reusable-manufacturer-library.md). Verification on **2026-11-27, macOS/aarch64**:
+
+- `cargo test --offline --locked -p ecad-adapters -p ecad-bridge -p ecad-app --test manufacturer_library --test manufacturer_parts --test action_contract`: **39 passed**. After adding the populated-v1/JPEG upgrade case, `cargo test --offline --locked -p ecad-adapters --test manufacturer_library --test pictures`: **10 passed**. These cover **43 distinct headless cases** across both runs, including required-field messages, strict v1/v2 history, deduplicated embedded PNG/JPEG, failed imports, retained locks, mapping compatibility and exact project undo. Runs used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` after root checks waited on the editor's Cargo lock.
+- `target/debug/xtask ui-smoke`: **three passed** on the final frontend.
+- `target/debug/xtask ui-workflow 'manufacturer library' 'Manufacturer mapping' 'Manufacturer drafts' 'Cable library browses nested user categories'`: **six passed** against real Rust state. Coverage includes the screenshot's missing order code/interface details, focus and retained inputs, default manual provenance, series search/filter, invalid-picture retention, exact picture reload, revision-local removal and readable field widths at 960 pixels. The final screenshot was visually reviewed. Browser runs were sequential and used approved loopback access.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed using the native build cache.
+- `target/debug/xtask desktop`: passed formatting/build, native Clippy and both host tests. `cargo fmt --all -- --check`, frontend Prettier/TypeScript/Vite and `git diff --check` also passed.
+- Full `full`/`ui` aggregates were not rerun for this follow-up; the earlier bounded full-gate run remains incomplete. No scale, physical native chooser/IME or Windows/Linux acceptance is claimed.
+
+## Manufacturer catalogue organisation and symbol association
+
+- [x] Shared catalogue column visibility/order/width/reset/filter/sort controls with persistent preferences and default Manufacturer/Series/Model/Part number/Connections/Revision columns.
+- [x] Grouped manufacturer identity, internal part numbers/details, labelled datasheets, supplier details/order numbers and retained reference photos.
+- [x] Global optional connection count and stable reference notes for every part class, distinct from checked contact declarations and actual device topology.
+- [x] Exact default-symbol references with retained labels plus fixed typed symbol/2D drawing/3D model references; no automatic representation replacement or CAD import.
+- [x] Sheet-symbol part mapping can capture catalogue choices and bundle the exact declaration plus explicit map in one undoable project edit, preserving existing symbol/routes and closed source bodies through catalogue disappearance.
+- [x] Strict optional v3 catalogue records with canonical v1/v2 retention, immutable published history and unchanged project schemas.
+
+See [catalogue organisation](manufacturer-parts.md#catalogue-organisation-and-linked-representations) and [ADR 0157](decisions/0157-reusable-manufacturer-library.md). Verification on **2026-11-27, macOS/aarch64**:
+
+- `cargo test --offline --locked -p ecad-adapters -p ecad-bridge -p ecad-app --test manufacturer_library --test manufacturer_parts --test action_contract --test pictures`: **48 passed**, using `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`. A final `cargo test --offline --locked -p ecad-bridge --test manufacturer_library` rerun passed **seven**, including application after the captured catalogue file disappears and exact undo.
+- `target/debug/xtask ui-smoke`: **three passed**. `target/debug/xtask ui-workflow 'manufacturer library' 'manufacturer catalogue shares' 'sheet symbol explicitly assigns' 'Manufacturer mapping' 'Manufacturer drafts' 'Cable library column widths' 'Cable library browses nested user categories'`: **eight passed**; the remaining cable workflow timed out loading its page before interaction. Its isolated rerun, `target/debug/xtask ui-workflow 'Cable library browses nested user categories'`, passed, covering **nine distinct affected workflows**. Browser suites ran sequentially with approved local loopback access. The catalogue record screenshot was visually reviewed.
+- `cargo clippy --offline --locked --workspace --lib --test manufacturer_library -- -D warnings`: passed. `target/debug/xtask desktop`: passed formatting/build, native Clippy and **two host tests**.
+- `cargo fmt --all -- --check`, frontend Prettier/TypeScript/Vite and `git diff --check` passed. Full `full`/`ui` aggregates were not rerun for this slice; the earlier bounded full-gate run remains incomplete. No scale, physical native chooser/IME or Windows/Linux acceptance is claimed.
+
+## Manufacturer inspector pictures and editing
+
+- [x] Reference picture first, with compact overlaid Add/Replace/Remove controls and device/connector placeholders that follow classification changes.
+- [x] Collapsible Properties retains the reference slot; editing and invalid-field focus reopen the required groups without modifying saved catalogue data.
+- [x] Explicit **Edit manufacturer part** opens an existing part as a new immutable revision, or a reusable copy of a project-only declaration; Revert restores the selected revision and its image. Removed parts require restoration.
+
+Verification on **2026-11-27, macOS/aarch64**:
+
+- `target/debug/xtask ui-workflow 'manufacturer library edits existing'`: **one passed**, covering collapsed-field validation, classification placeholders, actual upload-button file chooser delivery, editing/publication, preserved historical pictures and picture-removal Revert.
+- `target/debug/xtask ui-smoke`: **three passed**. `target/debug/xtask ui-workflow 'manufacturer library' 'manufacturer catalogue shares' 'sheet symbol explicitly assigns' 'Manufacturer mapping' 'Manufacturer drafts' 'Cable library column widths'`: **nine passed** against the real Rust host, sequentially with approved loopback access and `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`.
+- `npm run build`, `npm run format:check` and `git diff --check` passed. The picture-first layout was visually reviewed at 960 × 640. This slice changes frontend presentation only; full Rust/UI aggregates and native/platform acceptance were not rerun.
+
+## Searchable manufacturer preview grid
+
+- [x] List/Thumbnail controls matching symbol browsing, with a remembered workspace view preference and unchanged catalogue/document storage.
+- [x] Exact-revision photo cards, lazy embedded images, device/connector fallbacks and readable manufacturer/series/model/part-number/revision labels.
+- [x] Shared search, category/series scope, selection and ordering across views; retained table preferences, separate scroll positions and Arrow/Home/End card navigation. Table column filters apply only in List view, matching symbol behaviour.
+- [x] Draft/IME protection across both presentations and bounded layouts at 960 × 640.
+
+Verification on **2026-11-27, macOS/aarch64**:
+
+- `target/debug/xtask ui-workflow 'manufacturer library thumbnail grid'`: **one passed**. The final integrated run of `target/debug/xtask ui-workflow 'manufacturer library' 'manufacturer catalogue shares' 'sheet symbol explicitly assigns' 'Manufacturer mapping' 'Manufacturer drafts' 'Cable library column widths' 'Thumbnail and list views share exact revisions' 'Detached library layout gives searchable'`: **12 passed**, including the preview regression and neighbouring symbol/cable controls.
+- `target/debug/xtask ui-smoke`: **three passed**. Browser runs were sequential with approved local loopback access and `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`.
+- `npm run build`, `npm run format:check` and `git diff --check`: passed. Normal and compact preview screenshots were visually reviewed. Full Rust/UI aggregates and physical native/platform acceptance were not rerun for this frontend-only slice.
+
+## Collapsed library results and selectable revisions
+
+- [x] Manufacturer results group by definition in List and Thumbnail views; separate duplicates remain distinct. Prefer the selected matching revision, otherwise the newest match. Historical identity and series data stay searchable.
+- [x] Manufacturer part and symbol inspectors expose exact revision selectors; symbol category trees show one leaf per definition without revision children. Source collections remain distinct, recommendations and existing project pins remain unchanged.
+- [x] Cable search considers historical bodies before grouping and retains a selected matching revision in its single result. The existing Cable revision selector updates the displayed result and fields together.
+- [x] Pending edits lock revision selectors; editing/import/placement continue using the explicitly selected exact body. Manufacturer sort ties use readable manufacturer/part numbers before internal keys.
+
+Verification on **2026-11-27, macOS/aarch64**:
+
+- `target/debug/xtask ui-workflow 'Symbol library publishes searchable' 'Thumbnail and list views share exact revisions' 'Detached library layout gives searchable' 'manufacturer library' 'manufacturer catalogue shares' 'Cable library browses nested user categories' 'Cable library column widths' 'sheet symbol explicitly assigns' 'Manufacturer mapping' 'Manufacturer drafts'`: **14 passed**. Coverage includes one result per definition, exact revision switching, historical fields/photos, symbol edit/placement and recommendations, independent duplicates, guarded drafts and explicit project mapping. The symbol-selector screenshot was visually reviewed.
+- `target/debug/xtask ui-smoke`: **three passed**. `node --test tests/cable-library.test.mjs` (in `apps/desktop`): **three passed**. Browser suites ran sequentially with approved local loopback access and `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`.
+- Frontend build/format and `git diff --check` passed. After eliminating a repeated cable catalogue scan, `target/debug/xtask ui-workflow 'Cable library browses nested user categories'` passed again on the final build. Full Rust/UI aggregates and physical native/platform acceptance were not rerun for this frontend-only slice. The symbol browser remains a cohesive catalogue lifecycle/composition owner above the 500-line review threshold; the revision selector adds no storage or independent mutation path.
+
+## Manufacturer tree scopes and shared compound filters
+
+- [x] Manufacturer category → manufacturer → series → model → part tree with descendant filtering, distinct-definition counts, historical search, keyboard navigation, Project declarations and Removed parts. Separate category/series selectors removed; pending edits lock navigation.
+- [x] Shared column predicates combine with AND, global search and tree scope in manufacturer, symbol and cable catalogues. Header × controls and labelled removable chips clear one predicate without changing the others or marking a document/library dirty.
+- [x] Predicates remain active and removable in manufacturer/symbol thumbnail views. Sorting/reordering retains filters, hiding a filtered column drops its predicate, and Escape/IME handling stays local to the edited control.
+- [x] Shared filter state/control ownership extracted from the catalogue header layout; bounded header overlays retain pane/footer geometry and column resize behaviour.
+
+Verification on **2026-11-27, macOS/aarch64**:
+
+- `target/debug/xtask ui-workflow 'manufacturer library tree descendants' 'Detached library layout gives searchable' 'Cable library browses nested user categories'`: **three passed**, including real manufacturer+series+connection-count conjunctions, child scopes, independent filter removal, thumbnail continuity and composition/draft protection.
+- `target/debug/xtask ui-smoke`: **three passed**. `target/debug/xtask ui-workflow 'Symbol library publishes searchable' 'Thumbnail and list views share exact revisions' 'Detached library layout gives searchable' 'manufacturer library' 'manufacturer catalogue shares' 'Cable library browses nested user categories' 'Cable library column widths' 'sheet symbol explicitly assigns' 'Manufacturer mapping' 'Manufacturer drafts'`: **15 passed** on the integrated frontend. Browser suites ran sequentially with approved local loopback access and `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`.
+- `npm run build`, `npm run format:check` and `git diff --check`: passed. The tree/compound-filter screenshot was visually reviewed. Full Rust/UI aggregates and physical native/platform acceptance were not rerun for this frontend-only slice.
+
+## Detached manufacturer catalogue window
+
+- [x] Dedicated modeless native manufacturer window with independent remembered/clamped bounds, existing-window refocus and unchanged browser fallback. Reuses the tree, compound filters, list/previews, revision selector and inspector.
+- [x] Fourth authenticated window role/session/input slot on the shared controller. Allows manufacturer requests, picture validation and read-only symbol choices; rejects direct project operations and other catalogue mutations.
+- [x] Exact, revision-guarded project import reconciles in the drawing window while the catalogue stays open. It is a metadata import rather than a placement request. Publication remains outside project undo.
+- [x] Native close/quit and refocus preserve unpublished fields. Background projections skip unfinished edits; pending changes notify peer windows and catalogue queries do not recursively broadcast. Background main snapshots do not reopen or focus the native window.
+- [x] Debug native smoke supports manufacturer mode and an optional `ECAD_NATIVE_SMOKE_EXECUTABLE` for an isolated build without replacing a running dev server's executable.
+
+Verification on **2026-11-27, macOS/aarch64**:
+
+- `cargo test --offline --locked -p ecad-bridge --test window_bridge --test manufacturer_window --test manufacturer_library`: **13 passed**, with `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`. Includes role isolation, read-only symbol choices, independent opening/session counters, pending refocus, busy/stale captures, exact import and main-window undo without removing the published catalogue.
+- `cargo clippy --offline --locked -p ecad-bridge --test manufacturer_window --test window_bridge -- -D warnings`: passed. `target/debug/xtask desktop` passed formatting/build, native Clippy and **two host tests**. `cargo fmt --all -- --check`, native manifest formatting, frontend Prettier/TypeScript/Vite and `git diff --check` passed.
+- `target/debug/xtask ui-smoke`: **three passed**. `target/debug/xtask ui-workflow 'Symbol library publishes searchable' 'Thumbnail and list views share exact revisions' 'Detached library layout gives searchable' 'manufacturer library' 'manufacturer catalogue shares' 'Cable library browses nested user categories' 'Cable library column widths' 'sheet symbol explicitly assigns' 'Manufacturer mapping' 'Manufacturer drafts'`: **15 passed**, sequentially with approved loopback access.
+- `CARGO_BUILD_JOBS=2 CARGO_NET_OFFLINE=true npm run desktop:build -- --debug` passed using an isolated `/private/tmp` target after contention with the live dev server. Against that executable, `node tests/native-library-smoke.mjs --manufacturers` and `node tests/native-library-smoke.mjs --cables` (with `ECAD_NATIVE_SMOKE_EXECUTABLE` set) both **passed** in real Tauri/WKWebView sessions. Manufacturer coverage includes visible main drawing, off-screen bounds recovery, pending-draft refocus, OS close/quit protection, publication/import, reopen and clean-checkpoint undo. Logs are `target/native-manufacturer-library-smoke.log` and `target/native-cable-library-smoke.log`; all project/config writes used temporary directories.
+- Full Rust/UI aggregate gates were not rerun. Native physical file-picker/IME and Windows/Linux acceptance are not claimed.
+
+## Symbol/manufacturer structural mapping and automatic defaults (2026-11-27)
+
+- [x] Both libraries launch a separate symbol/manufacturer mapper with an exact source selection. The native host adds a fifth authenticated role and independent client session/input slot, captured source/context state and guarded close/quit. Browser fallback uses a separate dialog.
+- [x] Vector symbol/photo previews, labelled endpoint buttons and preview pin hits support click or drag links, individual removal and unique exact-reference auto mapping. Require all symbol pins to map distinctly, allow unused part connections, and keep reference notes separate from checked electrical capabilities.
+- [x] Generic 2/3/4/8-pin connector sources can have independent maps to multiple parts. Retain map history in catalogue v4, select a profile per exact pair, and independently recommend default symbols and manufacturer parts without rewriting published source revisions.
+- [x] New symbol placement captures and assigns its saved default part automatically. All real part connections survive a simplified symbol; device, part bundle/assignment, symbol and anchors commit in one undo transaction. Pointer previews retain the closed source/assignment. Existing-device additional representations preserve their part; existing occurrence mapping remains reassignable.
+- [x] Catalogue-only declarations can be selected without inventing checked contacts or electrical ratings. Nonempty real equipment with no checked contacts always carries ContactsUnknown and stays explicitly Unverified. Checked contact declarations retain complete real-terminal maps and non-overridable incompatibility checks.
+- [x] Pending mappings guard source editing, save-as and lifecycle replacement; reload recovery requires reverting interrupted fields. The older per-revision Symbol reference remains a mapper preset. Fixed 2D/3D ownership is unchanged. See [ADR 0158](decisions/0158-symbol-manufacturer-mappings.md).
+
+Verification (macOS/aarch64; isolated `/private/tmp/ecad-mapping-target` and `/private/tmp/ecad-mapping-native` caches, cached offline dependencies):
+
+- `CARGO_TARGET_DIR=/private/tmp/ecad-mapping-target CARGO_BUILD_JOBS=3 target/debug/xtask full`: passed dependency boundaries, formatting, warnings-denied all-target Clippy, workspace tests, doctests and warnings-denied rustdoc. Added source-opening/lifecycle tests were also checked with `cargo test --offline --locked -p ecad-bridge --test symbol_part_mapping`: **five passed**.
+- Adapter publication/mapping coverage in the full gate includes **12 tests** across `manufacturer_library` and `symbol_part_mappings`: ambiguous auto matching, duplicate/foreign links, source immutability, versioned publication, independent recommendations, selecting an earlier profile, exact round trips and rejecting invalid restored endpoints before creating a destination.
+- `target/debug/xtask ui-smoke`: **three passed**. The affected neighbour run passed **14 workflows**; its two fixture assumptions were corrected (five built-in choices and exact part reselection) and `target/debug/xtask ui-workflow 'Reusable symbol part mapper' 'Thumbnail and list views share exact revisions'`: **two passed**. New mapping coverage includes click/drag links, unused connections, mapped automatic placement and opening subsequent reassignment. The browser screenshot was visually reviewed.
+- `target/debug/xtask desktop`: passed frontend format/build and separate host format, warnings-denied Clippy and **two host tests**. `CARGO_TARGET_DIR=/private/tmp/ecad-mapping-native CARGO_NET_OFFLINE=true npm run desktop:build -- --debug` built the standard Tauri executable. `ECAD_NATIVE_SMOKE_EXECUTABLE=/private/tmp/ecad-mapping-native/debug/ecad-desktop node apps/desktop/tests/native-library-smoke.mjs --mapping`: **passed on Darwin/arm64**, including real detached creation, preselection, source queries, unsaved-close feedback, map publication, visible save controls and normal closure. Log: `target/native-mapping-library-smoke.log`.
+- The full `target/debug/xtask ui` gate was attempted: bridge tests and frontend format/build passed; the broad browser run encountered failures outside the mapper and was stopped. `target/debug/xtask ui-workflow 'mixed selection uses applicable subsets'` independently reproduces its first failure without opening a library: the fixture tries filling a text-colour input inside a collapsed property section. This batch does **not** claim a passing full UI aggregate or native Windows/Linux validation. Detailed logs are retained under `target/verification/symbol-part-mapping/`.
+
+### Schematic symbol mirroring verification (2026-11-28)
+
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo test --offline --locked -p ecad-adapters --test symbols`: **19 passed**, including both mirror axes, owned-anchor deduplication, complete and boundary routes, fixed-origin changes, overflow rejection, exact undo/redo, schema downgrade rejection, old-byte compatibility and mixed ellipse/standalone-anchor save/reopen.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo test --offline --locked -p ecad-bridge --test symbol_adoption --test transform_bridge`: **eight passed**, including preview/commit agreement, retained reflection through explicit revision adoption and offline reopen, plus existing closed-proposal guards.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target target/debug/xtask ui-workflow 'place device and repeat representation' 'mirror controls preserve route identity' 'R previews an explicit pivot'`: **three passed** with the real Rust host. Placement now exercises symbol mirroring, axis switching, preview/commit agreement, undo/redo and v34 save/reopen. The resulting screenshot was visually reviewed.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target target/debug/xtask ui-smoke`: **three passed**. Browser execution required local loopback access; the initial sandboxed attempt could not bind its server and was rerun with that access.
+- `npm run build`, focused Prettier checks and `git diff --check`: **passed**. The production bundle retains its existing size advisory.
+
+`CARGO_TARGET_DIR=/Users/andrew/dev/Rust/ECAD/apps/desktop/src-tauri/target target/debug/xtask desktop`: **passed** frontend formatting/build, native formatting, warnings-denied all-target Clippy and two macOS/aarch64 host tests.
+
+`target/debug/xtask full` passed dependency boundaries, formatting and warnings-denied all-target workspace Clippy. The subsequent broad test-executable rebuild was stopped before the full Rust test suite, doctests and rustdoc completed; this change does **not** claim a completed full gate. Earlier attempts waited on the running desktop app’s build cache; completed feature and desktop checks used the available cache separately. The full `ui` aggregate was not run.
+
+Broad-check logs are retained under `target/verification/schematic-mirroring/`. No native physical-input or Windows/Linux runtime validation is claimed.
+
+### Complete wired assembly dragging verification (2026-11-28)
+
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo test --offline --locked -p ecad-adapters --test symbols`: **21 passed**, including new whole-assembly selections, mirrored representations, body/pin/wire references, exact common offsets, one-step undo/redo and rejection of partial or foreign references.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo test --offline --locked -p ecad-bridge --test symbol_adoption --test move_bridge --test transform_bridge`: **15 passed**. The new bridge regression dispatches the registered Move action for a complete symbol/pin/wire selection, grabs its wire and verifies exact preview/commit/undo agreement.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo test --offline --locked -p ecad-adapters --test layout_workflow`: **15 passed** after updating two existing assertions to the more specific uncarried-wire error. `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo test --offline --locked -p ecad-app --test action_contract`: **13 passed**.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target target/debug/xtask ui-workflow 'place device and repeat representation'`: **passed** with the new real enclosure-selection regression. It confirms seven selected representations, owned pins and a wire; real DOM hit testing verifies dragging each of a symbol body, an exposed wire section and an owned pin. Every member moves by the same offset, retained bends/reflections survive and one Undo/Redo restores exact scenes. The screenshot `target/ui/wired-group-drag.png` was visually reviewed. Initial fixture failures came from unrelated demo wire hit strokes and a covered wire leg; the fixture now removes unrelated wires and finds an exposed section through real pointer hit testing.
+- Neighbour workflows passed through `target/debug/xtask ui-workflow`: `move group previews connected routes`, `mirror controls preserve route identity`, `object drag preserves selected group`, and `Wire segment and vertex dragging`. Browser suites ran sequentially with loopback access and `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target target/debug/xtask ui-smoke`: **three passed**. `node --test tests/arrangement-guidance.test.mjs` from `apps/desktop`: **six passed**. `npm run build`, affected-file Prettier checks, Rust formatting and `git diff --check`: **passed**.
+- `CARGO_TARGET_DIR=apps/desktop/src-tauri/target cargo clippy --offline --locked -p ecad-app -p ecad-bridge -p ecad-adapters --lib -- -D warnings`: **passed**. Full workspace/UI/native aggregate gates and physical native-input validation were not rerun for this bounded selection/gesture fix; no persistence schema or geometry algorithm changed.
+
+### Parallel-wire bend spacing verification (2026-11-28)
+
+All Cargo and browser checks below used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` with cached dependencies. Browser suites ran sequentially with local loopback access.
+
+- `cargo test --offline --locked -p ecad-adapters --test parallel_wire_spacing --test layout_workflow --test symbols`: **45 passed** (nine spacing regressions, 15 layout contracts and 21 symbol/ownership/history contracts). Spacing coverage includes 16 combinations of axis, ordered A/B direction, bank direction and displacement; moving either bank; small offsets; nonuniform pitch; recovery from existing overlap; reversing a turn; retaining already-clear authored lanes, free paths and complex detours; rigid complete-group translation; unrelated views; full-span integer coordinates; insufficient-room/overflow rejection and exact transaction rollback with redo retained. Save/reopen and exact undo/redo preserve conductor, anchor, appearance and source identities.
+- `cargo test --offline --locked -p ecad-bridge --test move_bridge --test symbol_adoption --test transform_bridge`: **15 passed**, covering the existing closed-proposal, movement/snap, symbol-revision and exact projection/history contracts.
+- `target/debug/xtask ui-workflow 'place device and repeat representation' 'Wire segment and vertex dragging' 'move group previews connected routes'`: **three passed**. The placement workflow now includes a real three-pin connector drag: its transient fan matches the committed paths, the top/middle/bottom bends use 20/10/0 mm offsets for a 10 mm pitch, electrical conductor IDs remain exact and Undo/Redo restores complete scenes. The final screenshot `target/ui/parallel-wire-spacing.png` was visually reviewed. The accompanying enclosure/group and individual segment/vertex drag workflows remain passing.
+- `target/debug/xtask ui-smoke`: **three passed**, including the production frontend build. The existing bundle-size advisory remains.
+- `cargo clippy --offline --locked -p ecad-adapters --test parallel_wire_spacing -- -D warnings` and `cargo clippy --offline --locked -p ecad-domain -p ecad-app -p ecad-adapters -p ecad-bridge --lib -- -D warnings`: **passed**. Rust formatting, affected browser-file Prettier checks and `git diff --check`: **passed**.
+
+The full workspace/UI/native aggregate gates, physical native input, broad obstacle routing and scalability sweeps were not run for this slice. No storage schema, action inventory, connectivity or external-library behavior changed. This bounded policy applies to matching parallel orthogonal banks in simple corridors; it does not claim separation from arbitrary unrelated drawing obstacles or automatic rewrites of complex authored detours.
+
+### Straight connector exits in parallel fans (2026-11-28)
+
+Generated bend channels now include a 5 mm straight departure and reserve at least 5 mm of straight approach at the other bank. A three-wire 10 mm-pitch fan therefore uses 25/15/5 mm departure lengths. Existing fans whose shortest leg turns on the connector are repaired on a subsequent individual device move, merging neighbouring channel allocations as needed to retain their clearance. Rigid complete-group translation and already-compliant authored lanes remain exact.
+
+Verification used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` with offline/cached dependencies:
+
+- `cargo test --offline --locked -p ecad-adapters --test parallel_wire_spacing --test layout_workflow --test symbols`: **47 passed**. The spacing suite now contains 11 regressions, including legacy-fan escape repair, minimum straight segments at both banks, a corridor that fits exactly, a corridor short by 1 µm, all directions/axes and exact undo/rollback.
+- `target/debug/xtask ui-workflow 'place device and repeat representation' 'Wire segment and vertex dragging' 'move group previews connected routes'`: **three passed** with loopback access. The real three-pin drag now asserts 25/15/5 mm lead-ins and complete preview/commit/undo/redo agreement. `target/ui/parallel-wire-spacing.png` was visually reviewed.
+- `cargo clippy --offline --locked -p ecad-adapters --test parallel_wire_spacing -- -D warnings` and `cargo clippy --offline --locked -p ecad-domain -p ecad-app -p ecad-adapters -p ecad-bridge --lib -- -D warnings`: **passed**. Rust formatting, affected-file Prettier checks and `git diff --check`: **passed**.
+
+- `target/debug/xtask ui-smoke`: **three passed**, including the production frontend build. Browser suites ran sequentially; the existing bundle-size advisory remains.
+
+Full workspace/UI/native aggregate gates and physical native-input validation were not rerun for this bounded fan-layout extension. It retains the local simple-corridor scope documented in ADR 0161; no schema, electrical identity or action inventory changed.
+
+### Measurement-unit presentation audit (2026-11-28)
+
+- [x] Generic inspector length labels and values agree with the selected mm/in/µm preference. Read-only positions and route vertices use exact structured coordinate strings from the bridge, including full-width signed integer values.
+- [x] Hierarchy layout controls and before/after summaries, connector profile paths/contacts, legacy connector import scale, saved-template sizes, template revision paper summaries and grid validation use the shared unit boundary. Shared field wrappers preserve dynamic visible/accessibility captions. Validation guidance no longer asks users to enter internal integer micrometres in converted fields.
+- [x] Unit changes update mounted captions, values and descriptions without document mutations; untouched rounded inch values retain their exact canonical coordinates. Canonical bridge values, persistence, historic source/provenance and physical conductor gauge units retain their separate contracts.
+
+Verification used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` with cached/offline dependencies; browser suites ran sequentially with local loopback access.
+
+- `cargo test --offline --locked -p ecad-bridge --test document_bridge --test inspector_drafts --test connection_labels --test hierarchy_drawing`: **18 passed**, including the extended full-range coordinate projection regression.
+- `target/debug/xtask ui-workflow 'inspector lengths and read-only positions' 'shared coordinate paths' 'length conversion is exact' 'Hierarchy layout review' 'Connection labels create a real seven-terminal' 'Connection labels review legacy geometry' 'Shared saved-template chooser' 'template cell caption and content formats'`: **eight passed**. New regressions cover live mm/in/µm inspector captions/values/accessibility, unchanged scene/revision, exact retained inch coordinates and multi-path editing. The hierarchy regression now uses mm and verifies saved canonical coordinates and undo/redo. An initial new assertion compared revision objects by reference; it was corrected to compare their contents.
+- `target/debug/xtask ui-smoke`: **three passed**, including the TypeScript/production Vite build. The existing bundle-size advisory remains.
+- `cargo clippy --offline --locked -p ecad-bridge --lib -- -D warnings`, Rust formatting, affected-file Prettier checks and `git diff --check`: **passed**.
+
+Full workspace/UI/native aggregate gates and physical native-input validation were not rerun for this presentation slice. No persistence schema, document geometry or action/command dispatch contract changed.
+
+### Delete electrical objects and refresh tree identities (2026-11-28)
+
+- [x] Delete/Backspace now removes complete equipment and whole conductors from the real project, including their dependent representations across views. Their actual device/terminal/wire tree entries disappear. One Undo restores exact identities, terminations, numbering, mappings, cable construction and drawing geometry; Redo repeats the same deletion.
+- [x] Device/cable/conductor context menus expose Delete from project, including equipment retained by earlier drawing-only deletions. The distinct unbound Remove from drawing action retains electrical objects and is available through Edit, object/group context menus and command search. Both use shared captured action eligibility and the central dispatcher.
+- [x] Selected wire sections retain their existing electrical-cut behavior. Unsupported partial pin selections and pinned-instance ownership reject coherently. Cable core deletion retains surviving cores/construction/requirements and clears invalidated complete part selections; library definitions are retained. See [ADR 0162](decisions/0162-project-object-deletion.md).
+
+Verification uses `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` with cached/offline dependencies. Browser suites run sequentially with loopback access. Final integrated results are recorded below.
+
+- `cargo test --offline --locked -p ecad-adapters --test electrical_delete --test connection_authoring -p ecad-app --test action_contract -p ecad-bridge --test wire_authoring --test explorer_bridge`: **51 passed** on the final state (nine new deletion cases, three drawing/connection cases, 13 action contracts, 24 bridge wiring/history cases and two explorer cases). Coverage includes actual tree-object removal, other-view/repeated mirrored placements, connected cables/spares, surviving screen identities, invalidated manufacturer mapping cleanup with retained requirements, pinned rejection, nested interfaces, text focus, stale actions, save/reopen and exact Undo/Redo. Routing fixtures that deliberately retain conductors now use Remove from drawing explicitly.
+- `target/debug/xtask ui-workflow 'electrical explorer menus preselect' 'Delete and Backspace remove project objects' 'additive picking preserves the group' 'page clicks and context menus' 'Wire segment and vertex dragging'`: **five passed**. Real Delete removes the symbol/device/terminal/wire identities from drawing and tree, Undo restores them, drawing-only removal preserves equipment, and a retained device can be deleted from the electrical tree context menu and restored exactly. The neighbouring menu test now checks End against enabled commands, including an unavailable Locate command for unplaced equipment. An initial run also exposed missing availability-query registration for the new drawing-only action; the shared Rust query now includes it.
+- `target/debug/xtask ui-smoke`: **three passed**, including the production TypeScript/Vite build. The existing bundle-size advisory remains. Browser suites ran sequentially.
+- `node --test tests/electrical-context-menu.test.mjs tests/physical-trace.test.mjs tests/arrangement-guidance.test.mjs` from `apps/desktop`: **21 passed**. Affected-file Prettier, Rust formatting and `git diff --check`: **passed**.
+- `target/debug/xtask full` passed dependency boundaries, formatting and warnings-denied all-target workspace Clippy. The all-target Rust suite compiled and **75 tests across 13 executables passed** before its slow sequential executable run was deliberately interrupted. The full aggregate, remaining workspace tests, doctests and rustdoc therefore remain **incomplete**, not passing. The log is `/tmp/ecad-delete-full.log`. No completed full `ui`/`desktop` aggregate, physical native input or Windows/Linux runtime validation is claimed for this slice. The final focused tests above were run independently on the integrated state.
+
+### Empty subsystem deletion follow-up (2026-11-28)
+
+The remaining “Sensor assembly” entry was an empty functional subsystem, not a stale device representation. Explicit empty subsystem targets now support Delete from project in the electrical tree and the shared Delete action. Selected children are removed before selected parents; hierarchy scope layouts, node placements and detail links are removed coherently. Undo/Redo restores the exact container, parent and affected layouts. Nonempty containers retain equipment/interface/cable guards, and pinned ownership/local ancestry remain protected. Functional ancestors are retained unless explicitly selected, so intentional empty organisation is not silently discarded.
+
+Verification used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` with cached/offline dependencies:
+
+- `cargo test --offline --locked -p ecad-adapters --test electrical_delete --test connection_authoring -p ecad-app --test action_contract -p ecad-bridge --test wire_authoring --test explorer_bridge --test hierarchy_drawing`: **64 passed** across seven executables, including 12 deletion regressions. New coverage reproduces the empty Sensor assembly after device deletion, scoped hierarchy-layout cleanup, child-before-parent deletion, exact persistence/Undo/Redo, nonempty rejection and selected pinned subsystem rejection. Both adapter and bridge hierarchy suites run because they share the selected test target name.
+- `target/debug/xtask ui-workflow 'empty subsystem containers' 'Delete and Backspace remove project objects' 'electrical explorer menus preselect'`: **three passed**. The new browser workflow checks the nonempty disabled reason, deletes the sensor, removes its empty assembly through the real tree menu, verifies the parent survives and the drawing stays exact, then checks Undo/Redo and restored tree identities.
+- `target/debug/xtask ui-smoke`: **three passed**, including the production build; the existing Vite bundle-size advisory remains. Browser suites ran sequentially with loopback access.
+- `cargo clippy --offline --locked -p ecad-app -p ecad-bridge --lib -p ecad-adapters --test electrical_delete -- -D warnings`, Rust formatting, affected-file Prettier checks and `git diff --check`: **passed**.
+
+The previously recorded incomplete full aggregate was not rerun for this bounded extension using the existing subsystem-removal command. No schema, action ID, native-host surface or keyboard binding changed. Physical native input and Windows/Linux runtime checks remain unverified.
+
+### Alt-click multi-wire segment nudging (2026-11-28)
+
+- [x] Alt-click toggles original orthogonal spans into a transient group across one or more routes. Dragging a selected span applies one common offset; adjacent mixed-orientation spans share their corner once. Fixed pins receive local elbows and free ends follow their incident selected spans. Parallel supporting-line gaps remain unchanged.
+- [x] Reuse the registered Edit wire path action for drag and shared numeric X/Y offsets. Exact route/span capture, same-view validation, closed proposals, shared monotonic commit input and exact one-step Undo/Redo remain authoritative in Rust. Simplification follows complete original-index processing; no-op proposals retain authored geometry/revision/redo.
+- [x] Selected spans have explicit overlays/counts. Escape cancels a drag and retains its group; a second Escape clears it. Revision/sheet/geometry changes clear stale indices. Whole-object electrical Delete/Remove/layout operations are disabled for this context; traditional single-section cutting remains separate. No document schema, new action ID or keyboard binding is introduced. See [ADR 0163](decisions/0163-multi-wire-segment-nudging.md).
+
+Verification used `CARGO_TARGET_DIR=apps/desktop/src-tauri/target` and cached/offline dependencies; browser suites ran sequentially with loopback access:
+
+- `cargo test --offline --locked -p ecad-adapters --test route_segment_groups --test route_workflow --test layout_workflow -p ecad-app --test action_contract -p ecad-bridge --test wire_authoring --test move_bridge --test transform_bridge`: **87 passed** at that run (six initial group cases, 15 layout, 17 route, 13 action, 26 bridge wiring/group cases, six move and four transform cases). The subsequent `cargo test --offline --locked -p ecad-adapters --test route_segment_groups`: **seven passed** after adding 32 axis/reversal/sign/terminal-span equivalence cases against the existing single-span edit, and strengthening exact no-op redo retention. There are **88 passing tests across those final focused suites**. Group tests cover spacing, adjacent and disjoint spans, fixed/free ends, authored collinear points, overflow, invalid indices/modes/views, forged target sets, token revocation, lifecycle/stale guards, one transaction, save/reopen and exact Undo/Redo.
+- `target/debug/xtask ui-workflow 'Alt-click wire segments nudge together'`: **passed** with toggling, unchanged document during selection/previews, Delete protection, a delayed final drag preview, all three committed paths, retained pins/identities/spacing, exact Undo/Redo, cancelled-drag group retention, Escape clearing and numeric group offsets. The final combined neighbour run also passed this workflow, `a second wire click isolates one section`, `object drag preserves selected group` and `move group previews connected routes`. Its single-wire workflow timed out in unrelated symbol-picker setup; `target/debug/xtask ui-workflow 'Wire segment and vertex dragging'` **passed** on an independent rerun. The screenshot `target/ui/multi-wire-nudge.png` was visually reviewed.
+- `target/debug/xtask ui-smoke`: **three passed**, including TypeScript/Vite production build. The existing bundle-size advisory remains. Initial gesture-fixture schema flags and cancellation selection retention were corrected during iteration; Undo/Redo follow-up selection waits for the frontend to finish, rather than only checking server state.
+- `node --test tests/wire-route-guidance.test.mjs tests/arrangement-guidance.test.mjs tests/electrical-context-menu.test.mjs` from `apps/desktop`: **26 passed**. `node --test --test-name-pattern='Exact position keeps native' tests/path-guidance.test.mjs`: **one passed**. An initial broader run of `path-guidance.test.mjs` failed three existing primitive-shape cases because its VM imports omit the committed `PrimitiveDimensions` dependency; the primitive implementation/control and that test file were unchanged. These failures are not claimed fixed, and no passing full frontend aggregate is claimed.
+- `cargo clippy --offline --locked -p ecad-domain -p ecad-app -p ecad-bridge --lib -p ecad-adapters --test route_segment_groups -- -D warnings`, Rust formatting, affected-file Prettier and `git diff --check`: **passed**.
+
+Full workspace/UI/native aggregate gates, physical native modifier/drag input and Windows/Linux runtime validation were not rerun. The prior incomplete full-gate result remains recorded. This feature edits active-view geometry and does not claim global obstacle avoidance or automatic separation from unrelated routes.
+
+### Symbol/MFP assignment tidy-up — 2026-11-29
+
+Implemented the [agreed assignment boundary](symbol-mfp-assignment-plan.md) and
+[ADR 0166](decisions/0166-reference-only-part-assignment.md). Both mappers share a
+compact reference control, with Automatic for new pairs and a graph only in
+Custom. Schematic and symbol-library targets are fixed. Occurrence evidence wins
+over reusable maps; otherwise a captured saved library pair is reused. The
+symbol tree exposes assigned MFPs, and its inspector manages the default part.
+Requirements, source editing, BOM/findings and acknowledgement controls are
+removed from this action. Future label/pinout association is deferred.
+
+Project v36 saves mode, exact reference snapshots and actual-terminal bindings;
+library v5 adds Automatic intent while legacy maps retain Custom. The localized
+command restores electrical state and reference evidence together. The obsolete
+occurrence graph adapter and requirement-form component were removed.
+
+Verification on macOS/aarch64:
+
+- `cargo check --offline --locked --workspace` passed during implementation.
+- Focused iteration used `CARGO_BUILD_JOBS=2 cargo test --offline --locked -p ecad-bridge --test symbol_part_mapping -p ecad-adapters --test symbol_part_mappings --test manufacturer_parts`. Adapter manufacturer tests (11), adapter mapping tests (5), and legacy bridge manufacturer tests (5) passed. New fixture errors in the symbol-mapping target were corrected.
+- The final compiled `apps/desktop/src-tauri/target/debug/deps/symbol_part_mapping-f71021635d936cc6` ran with a terminal and **8/8 passed**, including v36 offline snapshots, strict downgrade/null rejection, exact mode undo/redo, undrawn terminals and native role permissions.
+- `npm run build`, `npm run format:check`, and `node --test tests/automatic-preview.test.mjs tests/electrical-context-menu.test.mjs tests/workspace-navigation.test.mjs` passed (18 unit tests). The named-view test mock now includes the existing shared close-button helper. Browser navigation has a separate 30-second allowance; interaction waits are unchanged.
+- `cargo xtask ui-workflow 'Reusable symbol part mapper' 'sheet symbol explicitly assigns' 'Manufacturer mapping presents only' 'Symbol library publishes searchable'` passed all four workflows before the final reusable-map handoff. The same runner through `target/debug/xtask`, with `CARGO_TARGET_DIR=apps/desktop/src-tauri/target`, subsequently passed eight neighboring mapping/catalogue workflows; the extra reusable-map case hit a navigation timeout before opening the app.
+- A complete workspace all-target Clippy pass and an initial `target/debug/xtask desktop` run passed. Final `cargo xtask full`, `target/debug/xtask ui`, and `target/debug/xtask desktop` attempts were stopped after repeated executable startup stalls. Several test-listing processes timed out before entering their harness after 240 seconds. These final aggregate gates are **not claimed as passing**.
+- `target/debug/xtask ui-smoke` initially built the frontend but its Rust host failed to listen within 90 seconds. The final run with `CARGO_TARGET_DIR=apps/desktop/src-tauri/target ECAD_UI_STARTUP_TIMEOUT_MS=300000` passed all three smoke workflows. The final affected-workflow retry used the supported `ECAD_UI_STARTUP_TIMEOUT_MS=300000` and passed both mapping workflows, including the added saved-custom-map handoff from the library to a generic schematic occurrence. No native interaction or Windows/Linux validation is claimed.
+
+Detailed local logs are under `target/assignment-*.log`; light/dark and narrow
+previews are under `target/ui/device-part-*.png` and
+`target/ui/symbol-assigned-part.png`. Test listing was used only to investigate
+startup delays and is not counted as test execution.
+
+### MFP library browsing from assignment — 2026-11-29
+
+The mapping field now offers **Browse MFP library…** using the existing
+`ManufacturerLibraryTree` and `ManufacturerResults` controls: manufacturer,
+series/model facets, searchable columns, filters, sorting and list/thumbnail
+views. Select MFP returns an exact captured revision; Cancel preserves the current
+part and pin links. Both the reusable symbol mapper and the schematic mapper use
+this chooser. It has no source-authoring or publication actions and does not
+change the target symbol. Schematic reviews capture series and revision labels
+alongside their existing source records/pictures; browsing performs no new library
+query or document edit. Keyboard confirmation is confined to the chooser, and
+replacing/locking its owner invalidates pending selection callbacks.
+
+Verification:
+
+- `CARGO_BUILD_JOBS=2 cargo check --offline --locked -p ecad-bridge --lib` passed.
+- `CARGO_BUILD_JOBS=2 cargo test --offline --locked -p ecad-bridge --test symbol_part_mapping` passed all 8 cases, including captured catalogue series/revision metadata.
+- `CARGO_BUILD_JOBS=2 cargo clippy --offline --locked -p ecad-bridge --lib -- -D warnings` passed.
+- `npm run build`, `npm run format:check`, workspace Rust formatting and `git diff --check` passed.
+- With `CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=apps/desktop/src-tauri/target ECAD_UI_STARTUP_TIMEOUT_MS=300000`, `target/debug/xtask ui-workflow 'Reusable symbol part mapper' 'sheet symbol explicitly assigns' 'manufacturer library tree descendants'` passed all 3 workflows. Coverage includes model/series search, thumbnails, cancellation, nested keyboard confirmation, fixed symbol identity, mapping history and neighboring library filters. An initial run was interrupted by live frontend source replacement; the final run passed without source edits.
+- With the same environment, `target/debug/xtask ui-smoke` passed all 3 workflows.
+
+The chooser preview is `target/ui/mfp-library-picker.png`; workflow, smoke and
+Clippy output is retained in `target/mfp-library-picker-*.log`. Native host code,
+project persistence and committed electrical commands are unchanged in this slice.
+
+
+### Connector and cable view direction — 2026-11-30
+
+The agreed [connector/cable contract](electrical-topology.md#connectors-and-cable-attachments)
+and [delivery sequence](roadmap.md#connector-and-cable-views) now distinguish
+named equipment ports and standalone connectors, single cable attachments,
+expanded contact presentations and shared wiring across sheets. Fresh core maps
+default to unique exact references (1 → 1, 2 → 2); Custom remains available.
+Explicit unused contacts and unresolved drafts stay distinct. Existing device,
+terminal, conductor and cable identities remain authoritative; no extra BOM
+objects or duplicate drawing-owned wiring are introduced by the design.
+
+This update records product/architecture direction only. Runtime connector groups,
+group attachment points and explicit no-connect states are not implemented yet.
+Existing whole-device/subsystem cable overviews and pin-level representations
+remain the working foundation. Local documentation links and diff formatting were
+checked; no application tests were run for this documentation-only change.
+
+
+### Connector symbols and shared cable views — 2026-11-30
+
+The first runtime slice supersedes the planning-only status above:
+
+- Normal symbol definitions support individual terminals or a single cable
+  attachment, with 2/3/4/8-contact presets in the symbol library. Fresh standalone
+  placements create real contacts; existing-device placements select a named group.
+- **Electrical → Cables → Connectors** declares equipment ports from detailed
+  symbols, creates/depicts cables between actual connectors, and edits explicit
+  unused contacts. Automatic matches exact local references by default; detailed
+  sheets can define custom core terminations using existing wiring tools.
+- The overview and detailed symbols reuse actual device/terminal/cable/conductor
+  identities. A/B, offline storage, source ownership and exact undo are retained.
+  Drawing removal preserves the cable; physical deletion cleans its depictions.
+- Simple connector MFP assignment uses the existing MFP library picker without
+  contact mapping. Equipment-port references remain separate from equipment BOM
+  selections; unknown mapping data remains Unverified.
+- Initial overview lines followed symbol origins directly; authored cable bends are
+  now covered by decision 0169. Multi-port artwork, mating relationships, reusable
+  pinout integration and explicit spare core-end declarations remain later work.
+  See decision 0167.
+
+Verification on macOS/aarch64:
+
+- `cargo test --offline --locked -p ecad-adapters --test connectors`: 10 passed.
+- `cargo test --offline --locked -p ecad-bridge --test symbol_part_mapping`: 9 passed.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed.
+- `npm run build`, `npm run format:check`, `cargo fmt --all -- --check` and
+  `git diff --check`: passed.
+- `xtask ui-smoke`: all 3 workflows passed. Focused browser workflows passed for
+  cable connector symbols, reusable symbol/MFP mapping, schematic MFP selection,
+  and repeated existing-device placement. The mapper fixture now places its two
+  symbols apart so pointer targeting does not depend on random identity order.
+- Core and bridge checks used the existing desktop target cache. The broad
+  `xtask full` attempt waited behind the IDE's concurrent Cargo workspace check;
+  no full-suite pass is claimed. The native `xtask desktop` attempt passed
+  frontend formatting/build and native Rust formatting, then stalled in the
+  desktop Clippy phase. Both broad attempts were stopped; native/all-target
+  validation and the full `xtask ui` suite remain unverified. The IDE check was
+  left running.
+
+Logs: `target/connector-core-final.log`, `target/connector-bridge-tests.log`,
+`target/connector-clippy-lib.log`, `target/connector-ui-final.log`,
+`target/connector-ui-smoke.log`, `target/connector-ui-mapping.log`,
+`target/connector-ui-neighbours.log`, `target/connector-full.log` and
+`target/connector-desktop.log`. Failed intermediate browser attempts remain in
+neighbor logs; the final mapper and connector rerun passed together. Screenshot:
+`target/ui/cable-connectors.png`.
+
+### Contextual cable drawing — 2026-11-30
+
+The Wire tool now recognizes cable attachment symbols contextually. Source and
+destination clicks, port halos and live previews replace mandatory endpoint
+selection in the connector dialog. The dialog remains available for exact choices
+and unused-contact editing. Pointer-created cables use the same automatic reference
+mapping, real identities and localized undo as explicit connector edits. Reusing an
+attached pair keeps its actual cable/core map. Empty space cannot terminate a
+collapsed cable attachment; individual wires retain their existing behavior.
+Every preview update invalidates the previous cable proposal. Cancellation,
+stale/replayed tokens and mixed cable/pin targets cannot create unintended wiring.
+Cable-to-detailed-symbol fan-out remains future work, with a contextual explanation
+at mixed targets. See decision 0168.
+
+Verification on macOS/aarch64, using the existing desktop Cargo target cache:
+
+- `cargo check --offline --locked --workspace`: passed.
+- `cargo test --offline --locked -p ecad-bridge --test cable_drawing`: 5 passed
+  (pointer preview/commit, stable IDs and reuse, cancellation, invalidation,
+  mixed target rejection, nearby targets and view scope).
+- `cargo test --offline --locked -p ecad-bridge --test wire_authoring`: 26 passed.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed.
+- `npm run build`, `npm run format:check`, `cargo fmt --all -- --check` and
+  `git diff --check`: passed.
+- `xtask ui-workflow 'Cable connector symbols'`: passed with actual source and
+  destination canvas clicks, live feedback, cancellation and detailed contacts.
+- Neighbor workflows passed for real-pin wiring, pin magnets, floating-end joins
+  and blocked cable branches. `xtask ui-smoke`: all 3 workflows passed.
+
+Logs: `target/draw-cable-target-tests.log`, `target/draw-cable-final-tests.log`,
+`target/draw-cable-final-clippy.log`, `target/draw-cable-ui.log`,
+`target/draw-cable-neighbours.log`, `target/draw-cable-smoke.log`,
+`target/draw-cable-format.log` and `target/draw-cable-build.log`.
+The earlier full/native gate limitations remain; these focused checks do not
+establish cross-platform native acceptance.
+
+### Cable path editing — 2026-11-30
+
+Cables drawn between collapsed connector symbols support authored orthogonal bends,
+span drags, interior bend handles, exact segment/bend coordinates and section
+collapse through the existing wire path controls. Pointer previews retain original
+indices/revisions and invalidate old proposals. Cable/core identity, A/B attachment
+and contact maps remain unchanged. Paths belong to their drawing view; connector
+movement adjusts local ends, common group translation carries all vertices, and
+reflection of both symbols transforms the whole path. Exact layout snapshots include
+all affected cable depictions. Save/reload preserves authored points under project
+schema 38; legacy direct depictions remain readable, and downgraded or malformed
+path payloads reject. See decision 0169. Fan-out and multi-cable span group editing
+remain future work.
+
+Verification on macOS/aarch64, with `CARGO_BUILD_JOBS=2` and
+`CARGO_TARGET_DIR=apps/desktop/src-tauri/target`:
+
+- `cargo test --offline --locked -p ecad-domain --lib`: 6 passed.
+- `cargo test --offline --locked -p ecad-adapters --test connectors --test symbols`:
+  15 connector and 21 symbol tests passed, including 5 cable-path regressions.
+- `cargo test --offline --locked -p ecad-bridge --test cable_drawing --test wire_authoring`:
+  7 cable and 26 wire tests passed, including closed path previews, invalidation,
+  drag offsets, exact coordinates, collapse, history and reload.
+- `cargo test --offline --locked -p ecad-adapters --test layout_workflow`:
+  15 passed (run with the neighboring geometry tests).
+- `cargo test --offline --locked -p ecad-adapters --test route_workflow --test route_segment_groups --test placement_workflow --test transform_workflow`:
+  passed: routes 17, segment groups 7, placement 11, transforms 13.
+  The old route-only placement assertion now expects
+  the existing `UncarriedRoute` error; preview assertion helpers cover cable rows.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed.
+- `npm run build`, `npm run format:check`, `cargo fmt --all -- --check` and
+  `git diff --check`: passed.
+- `node --test apps/desktop/tests/wire-route-guidance.test.mjs apps/desktop/tests/electrical-context-menu.test.mjs`:
+  20 passed.
+- `xtask ui-workflow 'Cable connector symbols'`: passed, including actual span and
+  bend drags, exact coordinates, collapse, Escape cancellation and exact history.
+  Neighbor browser workflows passed for wire segment/vertex dragging, wire section
+  collapse and connected group movement. `xtask ui-smoke`: all 3 passed.
+
+The broad `cargo check --offline --locked --workspace --tests --examples` was
+interrupted to release the build lock for focused validation while the IDE's
+independent check continued. No full all-target or native acceptance is claimed;
+`xtask full`, the complete `xtask ui`, and `xtask desktop` remain release gates.
+Logs: `target/cable-path-regressions.log`, `target/cable-path-domain-tests.log`,
+`target/cable-bridge-path-tests2.log`, `target/cable-path-connectors-final.log`,
+`target/cable-path-neighbour-rust2.log`, `target/cable-path-routes-final.log`,
+`target/cable-path-clippy2.log`, `target/cable-path-browser-final.log`,
+`target/cable-path-wire-browser.log`, `target/cable-path-smoke.log`,
+`target/cable-path-ui-unit-final.log`, `target/cable-path-format-final.log` and
+`target/cable-path-build-verified.log`. Intermediate failing runs remain in their
+original logs; the final cable browser run uses the shared wire simplification
+contract, which removes redundant requested corner points.
+
+
+### Cable drawing edit parity — 2026-11-30
+
+Cable paths now expose the normal inspector colour, stroke width, line pattern,
+named-style and exact-vertex controls. Overrides/reset follow the same
+object/view/style/project rules as wire routes; physical cable/core colour fields
+stay separate. Each view owns its depiction's appearance, and new depictions copy
+the route creation preset. Reusing attachments retains that appearance. The typed
+`CablePath { view, cable }` property owner keeps scoped drawing edits separate from
+physical cable selection. Raw vertex property history preserves derived versus
+explicit path authorship exactly, even for equal-valued assignments.
+
+Alt-click cable spans join the existing nudge selection. Cable-only and mixed
+wire/cable groups share one checked X/Y offset, original indices, pointer snapping,
+exact numeric offsets and one closed command batch. Captured context/sequence
+comparison includes `cable_segments` beside `route_segments`; the combined owner
+set must match selection. Superseded/invalid/stale proposals reject, endpoints stay
+fixed and core maps remain unchanged. No-op offsets preserve geometry authorship
+and redo. Whole-object deletion/layout is disabled for span groups. Closed path
+commit validation now lives in `path_dispatch`; no action ID was added. The action
+inventory regression's stale expected count was corrected to the existing 172.
+Project schema 39 stores sparse cable appearance and rejects downgraded payloads.
+See decision 0170.
+
+Verification on macOS/aarch64, using `CARGO_BUILD_JOBS=2` and the desktop Cargo
+cache (`CARGO_TARGET_DIR=apps/desktop/src-tauri/target`):
+
+- `cargo test --offline --locked -p ecad-adapters --test connectors`: 18 passed,
+  including scoped appearance, schema 39 round-trip/downgrade rejection, reset,
+  equal-value vertex authorship, exact undo and no-op cable nudging.
+- `cargo test --offline --locked -p ecad-adapters --test property_workflow --test connectors --test route_segment_groups`:
+  property workflow 12, then-current connectors 17 and wire span groups 7 passed.
+- `cargo test --offline --locked -p ecad-bridge --test cable_drawing --test wire_authoring`:
+  8 cable and 26 wire tests passed on the integrated path-dispatch changes.
+- `cargo test --offline --locked -p ecad-app --test action_contract`: 13 passed.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed.
+- `node --test apps/desktop/tests/wire-route-guidance.test.mjs apps/desktop/tests/electrical-context-menu.test.mjs apps/desktop/tests/workspace-navigation.test.mjs`:
+  26 passed. `npm run format:check`, `cargo fmt --all -- --check` and
+  `git diff --check`: passed. The UI smoke task's TypeScript/Vite build passed.
+- `xtask ui-workflow 'Cable connector symbols'`: passed, including cable colour,
+  width, pattern, Alt-click span groups, pointer drag, exact offsets and undo.
+- `xtask ui-workflow 'Alt-click wire segments' 'Wire segment and vertex dragging' 'line styles on sheet routes'`:
+  all 3 passed. `xtask ui-smoke`: all 3 passed. Browser suites ran sequentially.
+
+Logs: `target/cable-parity-authorship.log`, `target/cable-parity-properties-final.log`,
+`target/cable-parity-bridge-final.log`, `target/cable-parity-actions2.log`,
+`target/cable-parity-clippy-final.log`, `target/cable-parity-unit.log`,
+`target/cable-parity-format-final.log`, `target/cable-parity-browser4.log`,
+`target/cable-parity-neighbour-ui.log` and `target/cable-parity-smoke.log`.
+Intermediate logs retain the missing schema-39 reader allowlist, stale action-count
+assertion and browser fixture failures corrected during iteration. The browser
+fixture now waits for undo to finish rendering and re-exposes the original spans
+before selecting them again. Full/all-target and native release gates were not
+rerun; the focused checks do not establish cross-platform native acceptance.
+
+### Cable span-selection visibility — 2026-11-30
+
+Fixed disappearing cable strokes during span selection. The shared selected-span
+CSS restores the parent's drawing colour through `--route-section-ink`; cable
+rows now supply that variable alongside wire routes. The entire authored cable
+remains visible beneath the selected-span overlay, with no document/topology edit.
+The browser regression checks the actual computed cable stroke and complete point
+list after each selected span, waiting for the existing colour transition. The
+fixture also waits for cancellation availability and avoids sending an unnecessary
+Escape after undo has already cleared spans, which could race with reselection.
+
+Verification on macOS/aarch64, using the desktop Cargo cache:
+
+- `xtask ui-workflow 'Cable connector symbols' 'Alt-click wire segments'`: both
+  passed, including rendered cable visibility and neighboring wire span nudging.
+- `xtask ui-smoke`: TypeScript/Vite build and all 3 workflows passed.
+- `npm run format:check` and `git diff --check`: passed.
+
+Logs: `target/cable-span-visibility-browser-pass.log`,
+`target/cable-span-visibility-smoke.log` and
+`target/cable-span-visibility-format-verified.log`. Earlier attempts retain the
+transition/timing fixture failures. Rust code and persistence were unchanged;
+full/native release gates were not rerun for this rendering fix.
+
+
+### Live object label placement — 2026-11-30
+
+Symbol designations, terminal captions and cable names can be selected and moved
+independently through the normal layout tools. Caption text remains linked to the
+owner, exact offsets survive history/save/reload, and owner movement carries its
+captions without double movement when both are selected. Coupled previews include
+caption positions. Labels are derived drawing targets, never extra physical objects
+or disconnected literal annotations. Owned-pin labels remain independently editable
+while their real pin geometry stays protected. Whole-symbol removal/undo retains
+custom pin caption offsets. Project schema 40 stores sparse offsets on the existing
+representation records and rejects downgraded records carrying those fields.
+See decision 0171.
+
+Verification on macOS/aarch64, using the desktop Cargo cache:
+
+- `cargo test --offline --locked -p ecad-adapters --test object_label_workflow --test symbols`:
+  3 caption regressions and 21 symbol tests passed, including exact owned-pin
+  caption restoration after removing and undoing a symbol.
+- Adapter suites `placement_workflow` (11), `transform_workflow` (13),
+  `layout_workflow` (15), `property_workflow` (12) and `route_workflow` (17) passed.
+- `cargo test --offline --locked -p ecad-bridge --test arrangement_bridge --test cable_drawing --test move_bridge`:
+  4, 8 and 6 tests passed respectively.
+- `cargo clippy --offline --locked --workspace --lib -- -D warnings`: passed.
+- `node --test apps/desktop/tests/object-label-identities.test.mjs apps/desktop/tests/workspace-navigation.test.mjs apps/desktop/tests/electrical-context-menu.test.mjs`:
+  all 15 passed.
+- `xtask ui-workflow 'place device and repeat representation' 'Object labels select'`:
+  both passed. The new workflow covers glyph dragging, retained selection,
+  cancellation, unchanged electrical owners, undo/redo and save/reload. The group
+  workflow includes enclosed pin captions and checks they translate exactly once.
+- The neighboring `Cable connector symbols` browser workflow passed.
+- `xtask ui-smoke`: TypeScript/Vite build and all 3 browser workflows passed.
+- `npm run format:check`, `cargo fmt --all -- --check` and `git diff --check` passed.
+
+Logs: `target/object-label-undo-final.log`, `target/object-label-tests2.log`,
+`target/object-label-core-final-neighbours.log`, `target/object-label-bridge-tests2.log`,
+`target/object-label-final-clippy.log`, `target/object-label-ui-unit.log`,
+`target/object-label-selection-verified.log`, `target/object-label-ui-final.log`
+`target/object-label-format-verified.log` and `target/object-label-smoke.log`.
+Earlier browser logs retain a
+fixture action-availability race and stale enclosure expectations; the final
+group check exposed and fixed label selection reconciliation after a refresh.
+An all-target check was interrupted during slow compilation to release its Cargo
+lock for the focused checks. Full/native release gates were not rerun; these
+checks do not establish cross-platform native acceptance.
+
+### Single-contact cable overviews — 2026-12-01
+
+- [x] Draw a cable on the pins of ordinary single-contact symbols, including
+  the generic one-pin library connector. Start with zero assumed cores.
+- [x] Assign an overview symbol to a detailed connector across sheets. Surface
+  unassigned ends and wiring disagreements in Project diagnostics.
+- [x] Convert a wire between single-contact symbols to an overview cable and
+  convert an eligible cable back through its canvas menu. Retain exact undo.
+- [x] Persist assignments, authored geometry and live labels in project schema 41.
+
+See [drawing workflows](drawing-workflows.md#draw-a-cable-between-ordinary-single-contact-symbols)
+and [decision 0172](decisions/0172-single-contact-cable-overviews.md).
+
+Verification on macOS included the XLR assignment and conversion browser workflow,
+the existing contextual cable and pin-wire workflows, all three UI smoke workflows,
+the desktop TypeScript/Vite build, Prettier and workspace library Clippy.
+
+A sheet marquee containing a cable and both endpoint symbols supports group drag, including when the cable is grabbed. Pins, captions and internal paths follow their owners in the same undoable move.
+
+- [x] Copy and paste whole sheet selections with fresh electrical and drawing
+  identities, collision-free designation and wire numbering, independent
+  internal connections, cross-sheet placement and one undo step per paste.
+  See [copy and paste sheet objects](drawing-workflows.md#copy-and-paste-sheet-objects).
+
+## Desktop option-list review
+
+| Surface | Implemented | Follow-up |
+| --- | --- | --- |
+| Cable library | New and Reload share the toolbar with Create cable from type. Duplicate, New revision and the applicable Remove or Restore command sit with the selected revision and in its pointer/keyboard menu. The footer holds Save and Revert. Native smoke verifies that New, Create and Save are reachable at comfortable density on macOS arm64. | — |
+| Reports | Reports and traces remain directly accessible. Export CSV groups the export commands. Wire list groups Standard, With wire numbers and With physical fields. Each dispatches the existing export action. | Exercise native file choosers on each supported platform. |
+| Templates | Saved choices and revision reviews use template names, sources and paper sizes. Identical captions have local ordinals. Sheet and default pickers group exact variants by definition, using authored variant names for family headings. New library publications display their recorded revision number. Legacy and project-only copies retain their exact references in expanded details. See [ADR 0174](decisions/0174-template-publication-labels.md). | — |
+| Cable part mapping | Part cores and real conductors use the shared two-column mapper with explicit links, spare indicators and a mapped count. Requirements and declarations expand independently. Compatibility findings and acknowledgement remain in the review. Browser coverage verifies 24 reverse-order keyboard connections, focus retention, exact wiring and saved mappings after reopening. | — |
+| Hierarchy | Device, terminal and interface context commands open the corresponding operation with the captured object selected. Duplicate names show their containing subsystem path in the operation and layout pickers. Same-path duplicates retain local ordinals. | — |
+| Symbol placement | After library selection, placement shows the chosen name, available revision number and preview. Change symbol searches all available catalogue revisions in the placement window. Cancellation preserves designation, origin and bindings. The macOS native handoff, cancellation and selection also passed. | — |
+
+
+Verification for this pass included 29 distinct Rust-backed browser workflows across the six surfaces and their neighbouring editing workflows, plus all three `cargo xtask ui-smoke` scenarios. The 17 tests in `cable-library.test.mjs`, `electrical-context-menu.test.mjs` and `workspace-navigation.test.mjs` passed. The desktop web build, Rust formatting check, Tauri debug build and native cable-library smoke (`npm run test:native-library -- --cables`) passed on macOS arm64.
+
+Follow-up verification covered the saved-template chooser and defaults, template revision reviews, sheet creation, hierarchy layout and authoring, custom and variable-pin symbol placement, connector styles, and cable-library resizing. The macOS arm64 native fixtures exercised the detached symbol-to-placement handoff and comfortable-density cable controls. The CSV bridge tests exercised successful writes, cancellation, failed writes and stale targets. Interactive OS save panels on macOS, Windows and Linux remain a separate platform check.
+
+Rust coverage used the `template_library`, `saved_template_choices`, `template_editor`, `project_template_bundles` and `wire_export` integration targets. The workspace-wide `cargo xtask full` stopped at Clippy's `result_large_err` lint in the `route_segment_groups`, `batch_wire_numbering` and `template_editor` test helpers.
+
+### Sheet context menu
+
+Right-click blank paper to open drawing actions. Paste uses the schematic object clipboard, and selection commands remain visible when disabled. Right-click a sheet in the Pages tree for whole-sheet operations. Shift+F10 opens the corresponding menu from either surface.
+
+**Copy sheet** captures the sheet in the current project session. **Paste sheet** inserts it immediately after a clicked sheet, at the end of a clicked document, or at the end of the first document when invoked on the project root. Each paste activates a new sheet with a fresh identity and drawing number. **Duplicate sheet** inserts a copy beside the source in one step. It preserves the source template, entries, view placement, sheet-owned connection labels and hierarchy layout. Both sheets reference the same source view. Each paste or duplication creates one undo step.
+
+### Pages tree folders
+
+Right-click the project, a drawing document or a folder and choose **New folder…**. The project root targets the first drawing document. Drag a sheet onto a folder, or choose **Move to folder…** on the sheet. The chooser accepts existing folders and new paths such as `Controls/Power`. Clearing the path returns a sheet to its document root. Folders accept **Paste sheet**. **Remove empty folder** is available on empty branches.
+
+Folder edits participate in project undo/redo. Project format v43 stores folder paths and explicitly created empty folders. Drawing-document membership, page order and the printed drawing list are independent of these tree groups.
+
+In the Pages tree, right-clicking the blank space opens the project menu for folder creation, sheet creation and paste. Dropping a filed sheet onto that space or the project heading moves it to the top level of its owning document in one undo step.
+
+### Automatic dialog previews
+
+Sheets and paper, company/contact profile imports, hierarchy edits, connection labels and wire endpoint changes refresh their previews when the draft changes. Apply uses the latest validated proposal. Cancelling a dialog discards its preview.

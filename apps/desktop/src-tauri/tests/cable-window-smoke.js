@@ -25,6 +25,24 @@
         () => named('New cable type')?.getClientRects().length && !named('New cable type').disabled,
         'open cable catalogue',
       );
+      document.documentElement.dataset.density = 'comfortable';
+      for (const label of ['New cable type', 'Create cable from type…', 'Save cable to library']) {
+        const control = named(label);
+        await until(() => {
+          const box = control.getBoundingClientRect();
+          return (
+            box.width > 0 &&
+            box.height > 0 &&
+            box.left >= 0 &&
+            box.right <= innerWidth + 1 &&
+            box.top >= 0 &&
+            box.bottom <= innerHeight + 1 &&
+            control.contains(
+              document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+            )
+          );
+        }, label + ' visible at comfortable density');
+      }
       named('New cable type').click();
       const name = named('Cable type name');
       await until(() => document.activeElement === name && !name.disabled, 'new cable fields');

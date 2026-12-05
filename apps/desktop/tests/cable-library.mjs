@@ -388,6 +388,19 @@ export function registerCableLibrary({ page, until, project, root }) {
       assert.equal(await dialog(p).locator('tbody tr').count(), 0);
       await filter.fill('twisted');
       assert.equal(await dialog(p).locator('tbody tr').count(), 1);
+      await dialog(p).getByRole('button', { name: 'Cores', exact: true }).click();
+      await dialog(p).getByRole('searchbox', { name: 'Filter Cores', exact: true }).fill('999');
+      assert.equal(await dialog(p).locator('tbody tr').count(), 0);
+      assert.equal(
+        await dialog(p)
+          .getByRole('group', { name: 'Column filters', exact: true })
+          .getByRole('button')
+          .count(),
+        2,
+      );
+      await dialog(p).getByRole('button', { name: 'Clear Cores filter', exact: true }).click();
+      assert.equal(await dialog(p).locator('tbody tr').count(), 1);
+      assert.equal(await filter.inputValue(), 'twisted');
       const filteredRow = dialog(p).locator('.cable-library-table tbody tr');
       const coresCell = filteredRow.getByRole('cell').nth(1);
       await coresCell.click({ position: { x: 2, y: 2 } });
@@ -399,9 +412,21 @@ export function registerCableLibrary({ page, until, project, root }) {
       const revisions = dialog(p).getByRole('combobox', { name: 'Cable revision' });
       assert.equal(await revisions.locator('option').count(), 2);
       assert.equal((await library(p)).revisions.length, 2);
+      assert.equal(await dialog(p).locator('tr[data-cable-key]').count(), 1);
       await revisions.selectOption(type.key);
+      assert.equal(
+        await dialog(p).locator('tr[data-cable-key]').getAttribute('data-cable-key'),
+        type.key,
+      );
       assert.notEqual(await field('Description').inputValue(), 'Measured on site');
-      await button(p, 'Duplicate cable type').click();
+      const result = dialog(p).locator('tr[data-cable-key] button').first();
+      await result.press('Shift+F10');
+      const actions = p.getByRole('dialog', { name: 'Cable type actions' });
+      await actions.getByRole('button', { name: 'Duplicate cable type' }).waitFor();
+      await p.keyboard.press('Escape');
+      assert.ok(await result.evaluate((b) => b === document.activeElement));
+      await result.click({ button: 'right' });
+      await actions.getByRole('button', { name: 'Duplicate cable type' }).click();
       await field('Cable type name').fill('Larger conductor');
       await field('Area per core (mm²)').fill('4');
       await save(p);

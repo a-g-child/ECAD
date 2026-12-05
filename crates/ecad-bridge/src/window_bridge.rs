@@ -1,7 +1,8 @@
 //! Window roles, captured workspace destinations and globally allocated desktop inputs.
 //! Tauri supplies the authenticated role; callers cannot obtain a second document controller.
 use crate::{
-    BridgeError, CableLibraryRequest, DesktopBridge, Request, Response, SymbolLibraryRequest,
+    BridgeError, CableLibraryRequest, DesktopBridge, ManufacturerLibraryRequest, Request, Response,
+    SymbolLibraryRequest,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -15,6 +16,12 @@ pub enum WindowRole {
     SymbolLibrary,
     /// Operates the cable catalogue and hands project cable creation back to the main window.
     CableLibrary,
+    /// Operates reusable manufacturer declarations and explicitly imports into the captured project.
+    ManufacturerLibrary,
+    /// Edits structural symbol-to-part links, never the document directly.
+    SymbolPartMapping,
+    /// Browses saved drawing templates and hands selected drafts to the template editor.
+    TemplateLibrary,
 }
 /// Ordered native reply. Sequence numbers are exact strings across IPC.
 #[derive(Clone, Debug, Serialize)]
@@ -55,15 +62,23 @@ pub struct LibraryWindowState {
     pub placing: bool,
     /// Enter a new cable type on this explicit opening.
     pub new_cable: bool,
+    /// Exact source preselected by an explicit mapping-window opening.
+    pub mapping_symbol: Option<String>,
+    /// Exact manufacturer preselected by an explicit mapping-window opening.
+    pub mapping_part: Option<String>,
 }
 /// Single document owner shared by native webviews, with role-scoped replay detection.
 pub struct WindowBridge {
     bridge: DesktopBridge,
-    client_inputs: [u64; 3],
-    client_sessions: [u64; 3],
+    client_inputs: [u64; 6],
+    client_sessions: [u64; 6],
     sequence: u64,
     context: Option<Value>,
     blocked: bool,
+    mapping_symbol: Option<String>,
+    mapping_part: Option<String>,
+    mapping_opening: u64,
+    manufacturer_opening: u64,
     cable_opening: u64,
     new_cable: bool,
     opening: u64,
@@ -75,11 +90,15 @@ impl WindowBridge {
     pub fn new(bridge: DesktopBridge) -> Self {
         Self {
             bridge,
-            client_inputs: [0; 3],
-            client_sessions: [0; 3],
+            client_inputs: [0; 6],
+            client_sessions: [0; 6],
             sequence: 0,
             context: None,
             blocked: false,
+            mapping_symbol: None,
+            mapping_part: None,
+            mapping_opening: 0,
+            manufacturer_opening: 0,
             cable_opening: 0,
             new_cable: false,
             opening: 0,
@@ -174,6 +193,8 @@ impl WindowBridge {
             publish: self.publish,
             placing: self.placing,
             new_cable: false,
+            mapping_symbol: None,
+            mapping_part: None,
         }
     }
     /// Whether the cable catalogue has uncommitted fields.
@@ -201,6 +222,80 @@ impl WindowBridge {
             new_cable: self.new_cable,
             publish: false,
             placing: false,
+            ..self.library_state()
+        }
+    }
+    /// Whether closing the manufacturer window would discard unpublished fields.
+    pub fn manufacturer_pending(&self) -> bool {
+        self.bridge.manufacturer_library.pending
+    }
+    /// Focus/open the manufacturer catalogue without replacing its pending fields.
+    /// # Errors
+    /// Reports exhaustion of the opening or host operation counters.
+    pub fn open_manufacturer_library(&mut self) -> Result<(), BridgeError> {
+        self.manufacturer_opening = self
+            .manufacturer_opening
+            .checked_add(1)
+            .ok_or_else(|| error("Window opening counter exhausted"))?;
+        self.advance()
+    }
+    /// Read the manufacturer window's opening and current captured main context.
+    pub fn manufacturer_window_state(&self) -> LibraryWindowState {
+        LibraryWindowState {
+            opening: self.manufacturer_opening.to_string(),
+            new_cable: false,
+            publish: false,
+            placing: false,
+            ..self.library_state()
+        }
+    }
+    /// Whether closing the mapper would discard unfinished links or defaults.
+    pub fn mapping_pending(&self) -> bool {
+        self.bridge.manufacturer_library.mapping_pending
+    }
+    /// Open or refocus the mapper, preserving a pending mapping instead of replacing it.
+    /// # Errors
+    /// Unsaved source catalogue fields and invalid references reject.
+    pub fn open_mapping(
+        &mut self,
+        symbol: Option<String>,
+        part: Option<String>,
+    ) -> Result<(), BridgeError> {
+        if self.mapping_pending() {
+            return Ok(());
+        }
+        if self.manufacturer_pending() || self.library_pending() {
+            return Err(error("Save or revert library fields before mapping"));
+        }
+        if let Some(s) = &symbol {
+            self.bridge.mapping_symbol(s)?;
+        }
+        self.bridge.load_manufacturer_library(false)?;
+        if let Some(p) = &part {
+            let reference = crate::manufacturer_part_values::reference(p)?;
+            if self
+                .bridge
+                .manufacturer_library_catalog()
+                .part(reference)
+                .is_none()
+            {
+                return Err(error("Publish this manufacturer part before mapping it"));
+            }
+        }
+        self.mapping_symbol = symbol;
+        self.mapping_part = part;
+        self.mapping_opening = self
+            .mapping_opening
+            .checked_add(1)
+            .ok_or_else(|| error("Mapping opening counter exhausted"))?;
+        self.advance()
+    }
+    /// Current mapper selection and the shared captured workspace context.
+    pub fn mapping_window_state(&self) -> LibraryWindowState {
+        LibraryWindowState {
+            opening: self.mapping_opening.to_string(),
+            mapping_symbol: self.mapping_symbol.clone(),
+            mapping_part: self.mapping_part.clone(),
             ..self.library_state()
         }
     }
@@ -239,10 +334,56 @@ impl WindowBridge {
                         destination = Some(context.clone());
                     }
                 }
-                Request::SymbolLibrary { .. } => {}
+                Request::ManufacturerLibrary {
+                    request:
+                        ManufacturerLibraryRequest::Mutate {
+                            context,
+                            action,
+                            values,
+                            ..
+                        },
+                } if action == "library.manufacturer_parts.save_mapping"
+                    && values.get("kind").and_then(Value::as_str) == Some("mapping") =>
+                {
+                    if self.blocked || self.context.as_ref() != Some(context) {
+                        return Err(error(
+                            "The workspace destination changed or is busy. Refresh and try again",
+                        ));
+                    }
+                }
+                Request::SymbolLibrary { .. }
+                | Request::ManufacturerLibrary {
+                    request: ManufacturerLibraryRequest::Query {},
+                } => {}
                 _ => {
                     return Err(error(
                         "The symbol library window cannot operate the project directly",
+                    ));
+                }
+            }
+        }
+        if role == WindowRole::TemplateLibrary {
+            match &request {
+                Request::TemplateOperation {
+                    context,
+                    action,
+                    source,
+                    values: None,
+                    ..
+                } if self.bridge.templates.active
+                    && !self.blocked
+                    && self.context.as_ref() == Some(context)
+                    && matches!(
+                        (action.as_str(), source.is_some()),
+                        ("template.new", false)
+                            | (
+                                "template.open" | "template.duplicate" | "template.library.delete",
+                                true
+                            )
+                    ) => {}
+                _ => {
+                    return Err(error(
+                        "The template editor is busy or changed. Reopen Drawing templates and try again",
                     ));
                 }
             }
@@ -271,6 +412,45 @@ impl WindowBridge {
                     ));
                 }
             }
+        }
+        if role == WindowRole::ManufacturerLibrary {
+            match &request {
+                Request::ManufacturerLibrary {
+                    request: ManufacturerLibraryRequest::Mutate { context, .. },
+                } => {
+                    if self.blocked || self.context.as_ref() != Some(context) {
+                        return Err(error(
+                            "The workspace destination changed or is busy. Refresh and try again",
+                        ));
+                    }
+                }
+                Request::ManufacturerLibrary { .. }
+                | Request::ImportPicture { .. }
+                | Request::SymbolLibrary {
+                    request: SymbolLibraryRequest::Query {},
+                } => {}
+                _ => {
+                    return Err(error(
+                        "The manufacturer library window cannot operate the project directly",
+                    ));
+                }
+            }
+        }
+        if role == WindowRole::SymbolPartMapping
+            && !matches!(
+                &request,
+                Request::SymbolLibrary {
+                    request: SymbolLibraryRequest::Query {}
+                } | Request::ManufacturerLibrary {
+                    request: ManufacturerLibraryRequest::Query {}
+                        | ManufacturerLibraryRequest::MappingPending { .. }
+                } | Request::Snapshot {}
+            )
+            && !matches!(&request, Request::ManufacturerLibrary { request: ManufacturerLibraryRequest::Mutate { action, .. } } if action == "library.manufacturer_parts.save_mapping")
+        {
+            return Err(error(
+                "The mapping window can only read sources and save structural mappings",
+            ));
         }
         let slot = if value.get("input").is_some() {
             value.get_mut("input")
@@ -304,10 +484,33 @@ impl WindowBridge {
             &request,
             Request::SymbolLibrary {
                 request: SymbolLibraryRequest::Query {}
+            } | Request::CableLibrary {
+                request: CableLibraryRequest::Query {}
+            } | Request::ManufacturerLibrary {
+                request: ManufacturerLibraryRequest::Query {}
             }
         );
+        let pending = matches!(
+            &request,
+            Request::TemplatePending { .. }
+                | Request::ManufacturerLibrary {
+                    request: ManufacturerLibraryRequest::Pending { .. }
+                        | ManufacturerLibraryRequest::MappingPending { .. }
+                }
+                | Request::CableLibrary {
+                    request: CableLibraryRequest::Pending { .. }
+                }
+                | Request::SymbolLibrary {
+                    request: SymbolLibraryRequest::Pending { .. }
+                }
+        );
         let reply = self.bridge.handle(request)?;
-        let refresh = !query && (reply.snapshot.is_some() || reply.symbol_library.is_some());
+        let refresh = !query
+            && (pending
+                || reply.snapshot.is_some()
+                || reply.symbol_library.is_some()
+                || reply.cable_library.is_some()
+                || reply.manufacturer_library.is_some());
         self.advance()?;
         Ok(WindowReply {
             sequence: self.sequence.to_string(),

@@ -180,8 +180,10 @@ export function registerCellTextLayoutTests({ page, button, until }) {
     await button(p, 'Drawing templates').click();
     await editor.waitFor();
     await editor
-      .getByRole('combobox', { name: 'Saved template variants', exact: true })
-      .selectOption({ label: 'Caption layout regression' });
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Caption layout regression' })
+      .first()
+      .click();
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     await editor.locator('.template-structure [data-template-cell]').first().click();

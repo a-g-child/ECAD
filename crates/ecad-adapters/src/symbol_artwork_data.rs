@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RichRevisionData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    connector_contacts: Option<u16>,
     reference: ReferenceData,
     name: String,
     artwork: Vec<Artwork>,
@@ -15,6 +17,10 @@ pub(crate) struct RichRevisionData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Artwork {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    corner_radii_um: Option<[u32; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line_pattern: Option<String>,
     id: String,
     shape: Shape,
 }
@@ -51,12 +57,15 @@ struct Presentation {
 impl From<&SymbolRevision> for RichRevisionData {
     fn from(b: &SymbolRevision) -> Self {
         Self {
+            connector_contacts: b.connector_contacts(),
             reference: b.reference().into(),
             name: b.name().into(),
             artwork: b
                 .artwork()
                 .iter()
                 .map(|a| Artwork {
+                    corner_radii_um: (a.corner_radii != [0; 4]).then_some(a.corner_radii),
+                    line_pattern: a.line_pattern.map(|v| v.key().into()),
                     id: a.id.to_string(),
                     shape: match &a.shape {
                         SymbolArtworkShape::Path(p) => Shape::Path {
@@ -109,6 +118,8 @@ impl TryFrom<RichRevisionData> for SymbolRevision {
             .into_iter()
             .map(|a| {
                 Ok(SymbolArtwork {
+                    corner_radii: a.corner_radii_um.unwrap_or_default(),
+                    line_pattern: a.line_pattern.as_deref().map(str::parse).transpose()?,
                     id: a.id.parse()?,
                     shape: match a.shape {
                         Shape::Path { points_um } => {
@@ -176,17 +187,29 @@ impl TryFrom<RichRevisionData> for SymbolRevision {
                 return Err(ModelError::from(SymbolError::DuplicatePin(id)).into());
             }
         }
-        Ok(SymbolRevision::from_artwork(
-            b.reference.try_into()?,
-            b.name,
-            artwork,
-            pins,
-            presentation,
+        Ok(SymbolRevision::from_content(
+            SymbolContent::from_artwork(
+                b.reference.try_into()?,
+                b.name,
+                artwork,
+                pins,
+                presentation,
+            )?
+            .with_connector_contacts(b.connector_contacts)?,
         )?)
     }
 }
 
 impl RichRevisionData {
+    pub(super) fn has_connector(&self) -> bool {
+        self.connector_contacts.is_some()
+    }
+    pub(crate) fn has_rounding(&self) -> bool {
+        self.artwork.iter().any(|a| a.corner_radii_um.is_some())
+    }
+    pub(crate) fn has_patterns(&self) -> bool {
+        self.artwork.iter().any(|a| a.line_pattern.is_some())
+    }
     pub(super) fn has_graphics(&self) -> bool {
         self.pin_presentation
             .iter()

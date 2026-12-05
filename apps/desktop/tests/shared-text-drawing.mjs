@@ -37,6 +37,16 @@ export function registerSharedTextDrawing({
         ]),
       ),
     );
+  function nextSheetShape(p) {
+    return p.waitForResponse((response) => {
+      const request = response.request();
+      return (
+        request.url().endsWith('/bridge') &&
+        request.method() === 'POST' &&
+        request.postDataJSON().type === 'begin_path'
+      );
+    });
+  }
   test('standalone sheet text shares all seven attributes, preserves literal braces and round-trips exact history', async () => {
     const fixture = structuredClone(baseline());
     fixture.drawing.styles.push({
@@ -232,39 +242,54 @@ export function registerSharedTextDrawing({
           );
         }
         const svg = p.locator('svg.' + workspace + '-preview:visible');
-        const repeat = p.getByRole('checkbox', { name: 'Keep placing' });
-        const draw = button(p, 'Draw ' + workspace + ' rectangle');
-        await draw.click();
-        assert.equal(await repeat.isChecked(), false);
-        await repeat.check();
-        for (let i = 0; i < 2; i++) {
-          const a = await screen(svg, workspace === 'symbol' ? 0 : 100, 15 + i * 4);
-          const b = await screen(svg, workspace === 'symbol' ? 20 : 130, 25 + i * 4);
-          const previous = await repeat.elementHandle();
-          await p.mouse.move(a.x, a.y);
-          await p.mouse.down();
-          await p.mouse.move(b.x, b.y, { steps: 4 });
-          await p.mouse.up();
-          await p.waitForFunction((node) => !node.isConnected, previous);
-          await repeat.waitFor();
-        }
-        const a = await screen(svg, workspace === 'symbol' ? 0 : 100, 20);
-        await p.mouse.click(a.x, a.y);
-        await p.keyboard.press('Escape');
-        await repeat.waitFor({ state: 'hidden' });
+        const active =
+          workspace === 'symbol'
+            ? p.locator('#symbol-editor-panel[data-tool="rectangle"]')
+            : p.locator('svg[data-artwork-tool="rectangle"]');
+        await button(p, 'Draw ' + workspace + ' rectangle').click();
+        await active.waitFor();
+        const toolButton = button(p, 'Draw ' + workspace + ' rectangle');
+        assert.equal(await toolButton.getAttribute('aria-pressed'), 'true');
+        assert.equal(await p.getByRole('checkbox', { name: 'Keep placing' }).count(), 0);
         const artwork = svg.locator(
           workspace === 'symbol'
             ? '.symbol-stroke[data-symbol-artwork]'
             : '[data-template-graphic]',
         );
+        const before = await artwork.count();
+        for (let i = 0; i < 2; i++) {
+          const a = await screen(svg, workspace === 'symbol' ? 0 : 100, 15 + i * 4);
+          const b = await screen(svg, workspace === 'symbol' ? 20 : 130, 25 + i * 4);
+
+          const restarted = p.waitForResponse((response) => {
+            const r = response.request();
+            if (!r.url().endsWith('/bridge') || r.method() !== 'POST') return false;
+            const body = r.postDataJSON();
+            return workspace === 'symbol'
+              ? body.type === 'symbol_pending' && body.gesture
+              : body.type === 'template_geometry_preview' && body.values?.edit?.start === null;
+          });
+          await p.mouse.move(a.x, a.y);
+          await p.mouse.down();
+          await p.mouse.move(b.x, b.y, { steps: 4 });
+          await p.mouse.up();
+          await until(async () => (await artwork.count()) === before + i + 1);
+          await restarted;
+          await active.waitFor();
+        }
+        const a = await screen(svg, workspace === 'symbol' ? 0 : 100, 20);
+        await p.mouse.click(a.x, a.y);
+        await p.keyboard.press('Escape');
+        await active.waitFor({ state: 'hidden' });
+        assert.equal(await toolButton.getAttribute('aria-pressed'), 'false');
         const count = await artwork.count();
         assert.ok(count >= 2);
         await p.locator('.quick-access [data-action="document.undo"]').click();
         await until(async () => (await artwork.count()) === count - 1);
         await menuCommand(p, 'Edit', 'drawing.shape.repeat');
-        await repeat.waitFor();
+        await active.waitFor();
         await p.keyboard.press('Escape');
-        await repeat.waitFor({ state: 'hidden' });
+        await active.waitFor({ state: 'hidden' });
         assert.equal(await artwork.count(), count - 1);
         assert.deepEqual(p.errors, []);
       } finally {
@@ -278,9 +303,11 @@ export function registerSharedTextDrawing({
     const svg = p.locator('svg.drawing');
     const shapes = svg.locator('.rectangle-artwork .ink');
     await button(p, 'Draw rectangle').click();
-    const repeat = p.getByRole('checkbox', { name: 'Keep placing' });
-    assert.equal(await repeat.isChecked(), false);
-    await repeat.check();
+    const active = p.locator('svg[data-primitive-tool]');
+    await active.waitFor();
+    const rectangle = button(p, 'Draw rectangle');
+    const select = p.locator('#ribbon-panel-drawing [data-tool="select"]');
+    assert.equal(await select.getAttribute('aria-pressed'), 'false');
     for (let i = 0; i < 2; i++) {
       for (const [x, y] of [
         [20 + i * 25, 15],
@@ -293,29 +320,34 @@ export function registerSharedTextDrawing({
         async () =>
           (await shapes.count()) === i + 1 &&
           (await svg.getAttribute('data-primitive-tool')) === 'rectangle' &&
-          (await p.locator('.primitive-bar .placement-stage').innerText()).includes(
-            'Rectangle start',
-          ),
+          !(await p.locator('.live-dimensions').count()),
       );
     }
+    assert.equal(await rectangle.getAttribute('aria-pressed'), 'true');
+    assert.notEqual(
+      await rectangle.evaluate((node) => getComputedStyle(node).backgroundColor),
+      await button(p, 'Draw circle').evaluate((node) => getComputedStyle(node).backgroundColor),
+    );
     const third = await screen(svg, 25, 40);
     await p.mouse.click(third.x, third.y);
     await p.keyboard.press('Escape');
-    await repeat.waitFor({ state: 'hidden' });
+    await active.waitFor({ state: 'hidden' });
+    assert.equal(await select.getAttribute('aria-pressed'), 'true');
+    assert.equal(await rectangle.getAttribute('aria-pressed'), 'false');
     assert.equal(await shapes.count(), 2);
     await pressAction(p, 'Undo', 'Undo complete');
     assert.equal(await shapes.count(), 1);
     assert.equal(await shapes.first().getAttribute('points'), '20,15 35,15 35,30 20,30 20,15');
     await button(p, 'Draw line').click();
-    await repeat.uncheck();
+    await p.locator('svg[data-primitive-tool="line"]').waitFor();
     await p.keyboard.press('Escape');
-    await repeat.waitFor({ state: 'hidden' });
+    await active.waitFor({ state: 'hidden' });
     await p.locator('.canvas:visible').focus();
     await p.keyboard.press('Shift+r');
     await until(async () => (await svg.getAttribute('data-primitive-tool')) === 'rectangle');
-    assert.equal(await repeat.isChecked(), false);
+
     await p.keyboard.press('Escape');
-    await repeat.waitFor({ state: 'hidden' });
+    await active.waitFor({ state: 'hidden' });
     assert.equal(await shapes.count(), 1);
     assert.deepEqual(p.errors, []);
     await p.close();
@@ -338,12 +370,12 @@ export function registerSharedTextDrawing({
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
     await p.mouse.move(b.x, b.y, { steps: 4 });
+    const nextRect = nextSheetShape(p);
     await p.mouse.up();
-    await p.waitForFunction(
-      () =>
-        document.querySelector('.status-message')?.textContent ===
-        'Rectangle created · one undo operation',
-    );
+    await nextRect;
+    await svg.locator('[data-object^="polyline:"]').nth(0).waitFor();
+    await p.locator('svg[data-primitive-tool="rectangle"]').waitFor();
+    await p.keyboard.press('Escape');
     await ready(p);
     assert.equal(commits, 1);
     await pressAction(p, 'Save project', 'Project saved');
@@ -412,12 +444,13 @@ export function registerSharedTextDrawing({
       d = await screen(svg, 15, 25);
     await p.mouse.click(c.x, c.y);
     await p.mouse.move(d.x, d.y);
+    const nextLine = nextSheetShape(p);
     await p.mouse.click(d.x, d.y);
-    await p.waitForFunction(
-      () =>
-        document.querySelector('.status-message')?.textContent ===
-        'Line created · one undo operation',
-    );
+    await nextLine;
+    // A horizontal line has a zero-height SVG bounding box.
+    await svg.locator('[data-object^="polyline:"]').nth(1).waitFor({ state: 'attached' });
+    await p.locator('svg[data-primitive-tool="line"]').waitFor();
+    await p.keyboard.press('Escape');
     await ready(p);
     assert.equal(commits, 2);
     await pressAction(p, 'Save project', 'Project saved');
@@ -530,6 +563,8 @@ export function registerSharedTextDrawing({
       await angle.press('Enter');
       const ink = svg.locator('polyline.ink[points="20,15 25,20 20,25 15,20 20,15"]');
       await ink.waitFor();
+      await p.locator('.shape-parameter select').waitFor();
+      await p.keyboard.press('Escape');
       await pressAction(p, 'Undo', 'Undo complete');
       await ink.waitFor({ state: 'detached' });
       await pressAction(p, 'Redo', 'Redo complete');
@@ -570,6 +605,9 @@ export function registerSharedTextDrawing({
           await first.fill('12.345 mm');
         }
         await second.press('Enter');
+        await entry.waitFor({ state: 'detached' });
+        await p.locator('svg[data-primitive-tool]').waitFor();
+        await p.keyboard.press('Escape');
         await until(async () => !(await svg.getAttribute('data-primitive-tool')));
         const points = await svg.locator('[data-object^="polyline:"] .ink').getAttribute('points');
         assert.equal(
@@ -594,10 +632,7 @@ export function registerSharedTextDrawing({
       await until(async () => (await svg.getAttribute('data-primitive-tool')) === 'ellipse');
       const origin = await screen(svg, 20, 20);
       await p.mouse.click(origin.x, origin.y);
-      const toggle = p.getByRole('button', { name: 'Dimensions…', exact: true });
-      await toggle.locator('kbd').filter({ hasText: 'Tab' }).waitFor();
-      await p.keyboard.press('Tab');
-      await p.getByRole('button', { name: 'Use pointer' }).click();
+      await p.getByRole('group', { name: 'Ellipse dimensions' }).waitFor();
       await p.keyboard.press('Escape');
       await until(async () => !(await svg.getAttribute('data-primitive-tool')));
       assert.equal(await curves.count(), 0);
@@ -610,7 +645,7 @@ export function registerSharedTextDrawing({
         const fields = (
           kind === 'circle'
             ? p.getByRole('group', { name: 'Circle dimensions' })
-            : p.locator('.primitive-bar form')
+            : p.getByRole('group', { name: 'Ellipse dimensions' })
         ).getByRole('textbox');
         if (kind === 'circle') await fields.last().fill('6.5 mm');
         else await fields.first().fill('-8 mm');
@@ -620,6 +655,11 @@ export function registerSharedTextDrawing({
           kind === 'circle' ? 'xpath=self::*[@rx="3.25"]' : 'xpath=self::*[@rx="4"]',
         );
         await curve.waitFor();
+        await fields.first().waitFor({ state: 'detached' });
+        await p.locator('svg[data-primitive-tool]').waitFor();
+        await p.keyboard.press('Escape');
+        await until(async () => !(await svg.getAttribute('data-primitive-tool')));
+
         assert.deepEqual(
           await curve.evaluate((n) => ['cx', 'cy', 'ry'].map((k) => n.getAttribute(k))),
           kind === 'circle' ? ['20', '20', '3.25'] : ['16', '21.5', '1.5'],
@@ -649,11 +689,11 @@ export function registerSharedTextDrawing({
       await p.mouse.click(nearCentre.x, nearCentre.y);
       const nearRim = await screen(svg, 25.15, 20.1);
       await p.mouse.move(nearRim.x, nearRim.y);
-      await p
-        .locator('.primitive-bar .placement-feedback')
-        .filter({ hasText: 'Quadrant snap' })
-        .waitFor();
+      await p.locator('.status-message').filter({ hasText: 'Quadrant snap' }).waitFor();
       await p.mouse.click(nearRim.x, nearRim.y);
+      await p.locator('.live-dimensions').waitFor({ state: 'detached' });
+      await p.locator('svg[data-primitive-tool]').waitFor();
+      await p.keyboard.press('Escape');
       await until(async () => !(await svg.getAttribute('data-primitive-tool')));
       await svg.locator('polyline.ink[points="20,20 25,20"]').waitFor({ state: 'attached' });
       await button(p, 'Draw circle').click();
@@ -666,17 +706,21 @@ export function registerSharedTextDrawing({
       await nextRadius.fill('5 mm');
       await nextRadius.press('Enter');
       await svg.locator('ellipse.ink[cx="25"][cy="20"][rx="5"]').waitFor();
+      await p.locator('.live-dimensions').waitFor({ state: 'detached' });
+      await p.locator('svg[data-primitive-tool]').waitFor();
+      await p.keyboard.press('Escape');
       await button(p, 'Draw line').click();
       await until(async () => (await svg.getAttribute('data-primitive-tool')) === 'line');
       await p.mouse.click(nearCentre.x, nearCentre.y);
       const intersection = await screen(svg, 22.55, 24.36);
       await p.mouse.move(intersection.x, intersection.y);
-      await p
-        .locator('.primitive-bar .placement-feedback')
-        .filter({ hasText: 'Intersection snap' })
-        .waitFor();
+      await p.locator('.status-message').filter({ hasText: 'Intersection snap' }).waitFor();
       await p.mouse.click(intersection.x, intersection.y);
       await svg.locator('polyline.ink[points="20,20 22.5,24.33"]').waitFor({ state: 'attached' });
+
+      await p.locator('.live-dimensions').waitFor({ state: 'detached' });
+      await p.locator('svg[data-primitive-tool]').waitFor();
+      await p.keyboard.press('Escape');
 
       // Construct a tangent to the first circle from the right quadrant of the second.
       await button(p, 'Draw line').click();
@@ -685,24 +729,27 @@ export function registerSharedTextDrawing({
       await p.mouse.click(external.x, external.y);
       await p.getByRole('combobox', { name: 'Line endpoint snap' }).selectOption('tangent');
       await p.mouse.move(intersection.x, intersection.y);
-      await p
-        .locator('.primitive-bar .placement-feedback')
-        .filter({ hasText: 'Tangent snap' })
-        .waitFor();
+      await p.locator('.status-message').filter({ hasText: 'Tangent snap' }).waitFor();
       await p.mouse.click(intersection.x, intersection.y);
       await svg.locator('polyline.ink[points="30,20 22.5,24.33"]').waitFor({ state: 'attached' });
+      await p.locator('.live-dimensions').waitFor({ state: 'detached' });
+      await p.locator('svg[data-primitive-tool]').waitFor();
+      await p.keyboard.press('Escape');
       await button(p, 'Draw line').click();
       await until(async () => (await svg.getAttribute('data-primitive-tool')) === 'line');
       await p.mouse.click(nearCentre.x, nearCentre.y);
       await p.getByRole('combobox', { name: 'Line endpoint snap' }).selectOption('ortho');
       const offAxis = await screen(svg, 35, 23);
       await p.mouse.move(offAxis.x, offAxis.y);
-      await p.locator('.primitive-bar .placement-feedback').filter({ hasText: 'Ortho' }).waitFor();
+      await p.locator('.status-message').filter({ hasText: 'Ortho' }).waitFor();
       const guide = svg.locator('.draft-alignment-guide[data-alignment="horizontal"]');
       await guide.waitFor({ state: 'attached' });
       assert.equal(await guide.getAttribute('y1'), '20');
       assert.equal(await guide.getAttribute('y2'), '20');
       await p.mouse.click(offAxis.x, offAxis.y);
+      await p.locator('.live-dimensions').waitFor({ state: 'detached' });
+      await p.locator('svg[data-primitive-tool]').waitFor();
+      await p.keyboard.press('Escape');
       await guide.waitFor({ state: 'detached' });
       await until(async () => !(await svg.getAttribute('data-primitive-tool')));
       assert.ok(

@@ -5,30 +5,42 @@ import type {
   TemplateVariant,
   TemplateView,
 } from '../../bridge/types';
-import { element } from '../../shared/controls/ui';
+import { native } from '../../bridge/transport';
+import { commandButton, element } from '../../shared/controls/ui';
 import { treeItem, selectTreeItem } from '../../shared/controls/tree-item';
 import type { TemplateSelection } from './template-selection';
 import { dimensionSummary } from '../../shared/controls/dimensions';
+import { TemplateCatalogue } from './template-catalogue';
 export class TemplateNavigator {
   readonly root = element('div', 'editor-content');
-  private catalog = element('select', 'property-input');
+  private save = commandButton('Save template to library', 'save', 'Save template');
+  private catalog: TemplateCatalogue;
   private structure = element('nav', 'template-structure');
   private publication = element('details', 'property-section saved-template-details');
   constructor(
     private owner: {
-      open: (key: string) => void;
+      operation: (id: string, key?: string) => void;
+      browse: () => void;
+      save: () => void;
       paper: () => void;
       table: (table: TemplateTable) => void;
       cell: (table: TemplateTable, cell: TemplateCell) => void;
       artwork: (id: string) => void;
-      properties: () => void;
+      menu: (event: MouseEvent) => void;
     },
   ) {
-    this.catalog.setAttribute('aria-label', 'Saved template variants');
-    const open = element('button', 'plain', 'Open selected template');
-    open.dataset.action = 'template.open';
-    open.addEventListener('click', () => owner.open(this.catalog.value));
-    this.root.append(this.catalog, open, this.publication, this.structure);
+    this.catalog = new TemplateCatalogue(owner.operation);
+    const toolbar = element('div', 'template-catalogue-actions');
+    if (native) {
+      const browse = commandButton('Browse template library', 'open', 'Template library');
+      browse.onclick = owner.browse;
+      toolbar.append(browse);
+    } else {
+      this.root.append(this.catalog.root);
+    }
+    this.save.onclick = owner.save;
+    toolbar.append(this.save);
+    this.root.append(toolbar, this.publication, this.structure);
   }
   select(selected: TemplateSelection) {
     for (const b of this.structure.querySelectorAll<HTMLButtonElement>('button.tree-item')) {
@@ -43,6 +55,13 @@ export class TemplateNavigator {
                   selected.cells.includes(b.dataset.templateCell ?? '')));
       selectTreeItem(b, active);
     }
+  }
+  lockCatalog(locked: boolean, canSave: boolean) {
+    this.catalog.lock(locked);
+    this.save.disabled = locked || !canSave;
+  }
+  confirmLibraryDeletion() {
+    this.catalog.confirmDelete(this.root);
   }
   focusCatalog() {
     this.catalog.focus();
@@ -61,22 +80,7 @@ export class TemplateNavigator {
       element('summary', '', view.dirty ? 'Unsaved template changes' : 'Saved template revision'),
       identity,
     );
-    const selected = this.catalog.value;
-    const counts = new Map<string, number>();
-    for (const [, label] of view.catalog) counts.set(label, (counts.get(label) ?? 0) + 1);
-    this.catalog.replaceChildren(
-      ...view.catalog.map(([key, label]) => {
-        const repeated = counts.get(label)! > 1;
-        const o = element(
-          'option',
-          '',
-          repeated ? `${label} · ${key.slice('saved:'.length)}` : label,
-        );
-        o.value = key;
-        return o;
-      }),
-    );
-    if (view.catalog.some(([key]) => key === selected)) this.catalog.value = selected;
+    this.catalog.update(view);
     this.structure.replaceChildren();
     const props = treeItem('Template properties', 'sheet');
     props.dataset.templatePaper = '';
@@ -90,7 +94,7 @@ export class TemplateNavigator {
       selectTable.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         choose();
-        this.owner.properties();
+        this.owner.menu(e);
       });
       this.structure.append(selectTable);
       this.structure.append(dimensionSummary(table.bounds, 'Table · '));
@@ -102,7 +106,7 @@ export class TemplateNavigator {
         b.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           this.owner.cell(table, cell);
-          this.owner.properties();
+          this.owner.menu(e);
         });
         this.structure.append(b);
       }
@@ -111,6 +115,10 @@ export class TemplateNavigator {
       const item = treeItem(`Artwork ${i + 1} · ${graphic.kind}`, graphic.kind);
       item.dataset.templateArtwork = graphic.id;
       item.addEventListener('click', () => this.owner.artwork(graphic.id));
+      item.addEventListener('contextmenu', (event) => {
+        this.owner.artwork(graphic.id);
+        this.owner.menu(event);
+      });
       this.structure.append(item);
     }
   }

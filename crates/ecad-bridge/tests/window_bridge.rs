@@ -204,3 +204,59 @@ fn cable_window_has_its_own_capture_inputs_and_pending_guard() {
     host.dispatch(cable,&client,json!({"type":"cable_library","request":{"operation":"pending","expected":token,"input":"2","pending":false}})).unwrap();
     assert!(!host.cable_pending());
 }
+
+#[test]
+fn template_window_creates_drafts_only_in_the_captured_ready_editor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut bridge = DesktopBridge::demo().unwrap();
+    bridge
+        .configure_template_store(dir.path().join("templates.json"))
+        .unwrap();
+    let mut host = WindowBridge::new(bridge);
+    let main = host.connect(WindowRole::Main).unwrap();
+    let library = host.connect(WindowRole::TemplateLibrary).unwrap();
+    let project = context(&host);
+    host.dispatch(
+        WindowRole::Main,
+        &main,
+        json!({"type":"action","context":project,"action":"library.templates","input":"1"}),
+    )
+    .unwrap();
+    let snapshot_before = snapshot(&host);
+    let captured = json!({"revision":snapshot_before["revision"], "editor":snapshot_before["template_editor"]["revision"], "view":null, "sheet":null, "selection":[], "focus":"workspace"});
+    let request = |action| json!({"type":"template_operation","action":action,"context":captured,"source":null,"values":null,"input":"1"});
+    host.set_context(captured.clone(), true).unwrap();
+    assert!(
+        host.dispatch(
+            WindowRole::TemplateLibrary,
+            &library,
+            request("template.new")
+        )
+        .is_err()
+    );
+    host.set_context(captured.clone(), false).unwrap();
+    assert!(
+        host.dispatch(
+            WindowRole::TemplateLibrary,
+            &library,
+            request("document.save")
+        )
+        .is_err()
+    );
+    assert!(
+        host.dispatch(
+            WindowRole::TemplateLibrary,
+            &library,
+            request("template.new")
+        )
+        .unwrap()
+        .updates_workspace()
+    );
+    let after = snapshot(&host);
+    assert_eq!(after["template_editor"]["dirty"], true);
+    assert_ne!(
+        after["template_editor"]["definition"],
+        snapshot_before["template_editor"]["definition"]
+    );
+    assert_eq!(after["revision"], snapshot_before["revision"]);
+}

@@ -344,27 +344,54 @@ export function registerTemplateAdoption({
       await editor
         .getByRole('textbox', { name: 'Template name', exact: true })
         .fill('Fields authored in UI');
-      await editor.getByRole('button', { name: 'Add sheet field', exact: true }).click();
       await editor
-        .getByRole('textbox', { name: 'Field label 1', exact: true })
+        .getByRole('textbox', { name: 'Template name', exact: true })
+        .press('Control+Enter');
+      await until(
+        async () =>
+          (await snapshot(p)).template_editor.variants[0].name === 'Fields authored in UI',
+      );
+      await editor.getByText('Common drawing fields', { exact: true }).click();
+      await editor.getByRole('button', { name: 'Drawing date', exact: true }).click();
+      assert.equal(
+        await editor.getByLabel('Field label 1', { exact: true }).inputValue(),
+        'Drawing date',
+      );
+      await editor.getByRole('button', { name: 'Add custom text field', exact: true }).click();
+      await editor
+        .getByRole('textbox', { name: 'Field label 2', exact: true })
         .fill('Inspection note');
-      await editor.getByRole('checkbox', { name: 'Use field default 1', exact: true }).check();
-      await editor.getByRole('textbox', { name: 'Field default 1', exact: true }).fill('Draft');
+      await editor.getByRole('checkbox', { name: 'Use field default 2', exact: true }).check();
+      await editor.getByRole('textbox', { name: 'Field default 2', exact: true }).fill('Draft');
       await editor.getByRole('button', { name: 'Apply properties', exact: true }).click();
       await until(
         async () =>
-          (await snapshot(p)).template_editor.variants[0].fields[0]?.label === 'Inspection note',
+          (await snapshot(p)).template_editor.variants[0].fields[1]?.label === 'Inspection note',
       );
       let draft = (await snapshot(p)).template_editor;
-      const field = draft.variants[0].fields[0].id;
+      const [dateField, noteField] = draft.variants[0].fields;
+      const field = noteField.id;
       assert.match(field, /^[0-9a-f]{32}$/);
       await editor.locator('[data-template-cell]').first().click({ button: 'right' });
+      await p
+        .getByRole('dialog', { name: 'Template object actions' })
+        .getByRole('button', { name: 'Properties', exact: true })
+        .click();
       await editor.getByRole('textbox', { name: 'Text and variables', exact: true }).fill('');
       await editor.getByRole('button', { name: 'Insert variable', exact: true }).click();
       await p
         .getByRole('dialog', { name: 'Insert variable', exact: true })
-        .getByRole('button', { name: `sheet.entry:${field}`, exact: true })
+        .getByRole('button', { name: 'Sheet entry Inspection note', exact: true })
         .click();
+      const variableInput = editor.getByRole('textbox', {
+        name: 'Text and variables',
+        exact: true,
+      });
+      assert.equal(await editor.locator('.variable-pill:visible').innerText(), 'Inspection note');
+      await variableInput.press('Backspace');
+      assert.equal(await variableInput.inputValue(), '');
+      await variableInput.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+      assert.equal(await variableInput.inputValue(), `{{sheet.entry:${field}}}`);
       await editor.getByRole('button', { name: 'Apply properties', exact: true }).click();
       await until(async () =>
         (await snapshot(p)).template_editor.variants[0].tables[0].cells[0].contents.some(
@@ -392,10 +419,11 @@ export function registerTemplateAdoption({
         name: 'Sheet entry Inspection note',
         exact: true,
       });
+      await sheets
+        .getByRole('textbox', { name: 'Sheet entry Drawing date', exact: true })
+        .fill('2026-12-04');
       assert.equal(await value.inputValue(), 'Draft');
-      await sheets.getByRole('checkbox', { name: 'Override Inspection note', exact: true }).check();
       await value.fill('Checked\nSecond line');
-      await sheets.getByRole('button', { name: 'Preview sheet', exact: true }).click();
       await until(
         async () =>
           !(await sheets.getByRole('button', { name: 'Apply sheet', exact: true }).isDisabled()),
@@ -403,10 +431,9 @@ export function registerTemplateAdoption({
       await sheets.getByRole('button', { name: 'Apply sheet', exact: true }).click();
       await sheets.waitFor({ state: 'hidden' });
       const after = await snapshot(p);
-      assert.equal(
-        after.sheets.find((s) => s.id === first.id).entries[0].value,
-        'Checked\nSecond line',
-      );
+      const entries = after.sheets.find((s) => s.id === first.id).entries;
+      assert.equal(entries.find((entry) => entry.field === dateField.id).value, '2026-12-04');
+      assert.equal(entries.find((entry) => entry.field === field).value, 'Checked\nSecond line');
       await pressAction(p, 'Save project', 'Project saved');
       const saved = JSON.parse(await readFile(project(), 'utf8'));
       assert.equal(saved.schema_version, 20);

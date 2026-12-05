@@ -102,6 +102,9 @@ fn setup() -> (tempfile::TempDir, DesktopBridge, SymbolLibrary) {
                         .unwrap(),
                     ),
                     SymbolCommand::InsertRepresentation(Box::new(SymbolRepresentation {
+                        overview_device: None,
+                        label_offset: Default::default(),
+                        connector: None,
                         id: SymbolRepresentationId::new(n).unwrap(),
                         symbol: reference(1),
                         device: DeviceId::new(n).unwrap(),
@@ -110,6 +113,7 @@ fn setup() -> (tempfile::TempDir, DesktopBridge, SymbolLibrary) {
                             x: if n == 1 { 0 } else { 80000 },
                             y: 0,
                         },
+                        mirrored: [false; 2],
                         pins: [1, 2]
                             .map(|p| {
                                 (
@@ -333,4 +337,122 @@ fn unavailable_library_keeps_bundled_choices_and_rejects_stale_review_and_foreig
     assert_ne!(row["review"], new["review"]);
     assert!(preview(&mut b, &row, 1, &[1], false).is_err());
     action(&mut b, "placement.cancel", &[]).unwrap();
+}
+
+#[test]
+fn symbol_mirror_preview_matches_commit_and_preserves_orientation_through_adoption() {
+    let (dir, mut b, _) = setup();
+    let before = snap(&b);
+    let context = ctx(&b, &[1, 2]);
+    let row = call(
+        &mut b,
+        json!({"type":"begin_transform","kind":"mirror","context":context,
+        "reference":{"kind":"symbol","id":format!("{:032x}",1)}}),
+    )
+    .unwrap()["transform"]
+        .clone();
+    assert_eq!(row["valid"], true);
+    assert_eq!(snap(&b), before);
+    let input = snap(&b)["next_input"].clone();
+    let committed = call(
+        &mut b,
+        json!({"type":"commit_transform","token":row["token"],"input":input}),
+    )
+    .unwrap();
+    for object in row["scene"].as_array().unwrap() {
+        assert!(
+            committed["snapshot"]["scene"]
+                .as_array()
+                .unwrap()
+                .contains(object),
+            "preview differs: {object}"
+        );
+    }
+    let mirrored = snap(&b);
+    let pin = mirrored["scene"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["target"]["kind"] == "anchor" && r["target"]["id"] == format!("{:032x}", 11))
+        .unwrap();
+    assert_eq!(pin["points"], json!([[5.0, 5.0]]));
+    assert_eq!(pin["symbol_pin"]["facing"], "left");
+    assert_eq!(pin["symbol_pin"]["position"], json!(["5000", "5000"]));
+    action(&mut b, "document.undo", &[1, 2]).unwrap();
+    assert_eq!(snap(&b)["scene"], before["scene"]);
+    action(&mut b, "document.redo", &[1, 2]).unwrap();
+    assert_eq!(snap(&b)["scene"], mirrored["scene"]);
+    let review = begin(&mut b, &[1, 2]);
+    let proposed = preview(&mut b, &review, 2, &[1, 2], false).unwrap();
+    commit(&mut b, &proposed["token"]).unwrap();
+    action(&mut b, "document.save", &[1, 2]).unwrap();
+    for value in model(&dir).symbol_representations() {
+        assert_eq!(value.mirrored, [true, false]);
+        assert_eq!(value.symbol, reference(2));
+    }
+    let loaded = DesktopBridge::from_path(&dir.path().join("project.json")).unwrap();
+    assert_eq!(snap(&loaded)["scene"], snap(&b)["scene"]);
+}
+
+#[test]
+fn complete_assembly_move_accepts_the_selected_wire_as_the_grab_reference() {
+    let (_dir, mut b, _) = setup();
+    let before = snap(&b);
+    let mut context = ctx(&b, &[1, 2]);
+    context["selection"] = before["scene"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| {
+            matches!(
+                r["target"]["kind"].as_str(),
+                Some("symbol" | "anchor" | "route")
+            )
+        })
+        .map(|r| r["target"].clone())
+        .collect::<Vec<_>>()
+        .into();
+    let requested = call(
+        &mut b,
+        json!({"type":"action","action":"drawing.selection.move","context":context}),
+    )
+    .unwrap();
+    assert_eq!(requested["request"], "move");
+    let reference = json!({"kind":"route","id":format!("{:032x}",1)});
+    let initial = call(
+        &mut b,
+        json!({"type":"begin_move","context":context,"reference":reference}),
+    )
+    .unwrap()["movement"]
+        .clone();
+    let preview = call(
+        &mut b,
+        json!({"type":"preview_move","session":initial["session"],"x":"35000","y":"12000",
+        "exact":true,"suppressed":false,"candidate":null,"tolerance_um":0}),
+    )
+    .unwrap()["movement"]
+        .clone();
+    let input = snap(&b)["next_input"].clone();
+    let committed = call(
+        &mut b,
+        json!({"type":"commit_move","token":preview["token"],"input":input}),
+    )
+    .unwrap();
+    for row in preview["scene"].as_array().unwrap() {
+        assert!(
+            committed["snapshot"]["scene"]
+                .as_array()
+                .unwrap()
+                .contains(row)
+        );
+    }
+    let route = committed["snapshot"]["scene"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["target"] == reference)
+        .unwrap();
+    assert_eq!(route["points"], json!([[35.0, 12.0], [85.0, 12.0]]));
+    action(&mut b, "document.undo", &[1, 2]).unwrap();
+    assert_eq!(snap(&b)["scene"], before["scene"]);
 }

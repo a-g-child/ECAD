@@ -1,3 +1,4 @@
+import { reportExportMenu } from './report-export-menu';
 /** Native disclosures own menu focus and scrolling; registered actions own operations. */
 import { element } from '../shared/controls/ui';
 import { workspaceMenus } from './menu-definitions';
@@ -15,12 +16,14 @@ export function workspaceMenuBar(bar: HTMLElement, action: (id: string) => void)
     const details = element('details', 'menu');
     const summary = element('summary', '', label);
     const popup = element('div', 'menu-popup');
+    const exports = label === 'Reports' ? reportExportMenu() : null;
     const closeOthers = () => {
       for (const menu of menus) if (menu.details !== details) menu.details.open = false;
     };
     summary.addEventListener('click', closeOthers);
     details.addEventListener('toggle', () => {
       if (details.open) closeOthers();
+      else exports?.reset();
     });
     for (const [text, id] of entries) {
       const button = menuEntry(text, id);
@@ -28,8 +31,10 @@ export function workspaceMenuBar(bar: HTMLElement, action: (id: string) => void)
         details.open = false;
         action(id);
       });
-      popup.append(button);
+      if (exports && id.includes('.export')) exports.add(button, text, id);
+      else popup.append(button);
     }
+    exports?.append(popup);
     if (label === 'View') {
       const note = element('p', 'settings-note');
       note.dataset.layoutNote = 'true';
@@ -42,7 +47,9 @@ export function workspaceMenuBar(bar: HTMLElement, action: (id: string) => void)
     return { details, summary, popup };
   });
   const buttons = (popup: HTMLElement) => [
-    ...popup.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+    ...Array.from(popup.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).filter(
+      (b) => !b.closest('[hidden]'),
+    ),
   ];
   bar.addEventListener('keydown', (event) => {
     if (

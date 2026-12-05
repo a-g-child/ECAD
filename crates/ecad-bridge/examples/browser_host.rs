@@ -31,6 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         DesktopBridge::demo()?
     };
+    let user_defaults = std::env::var_os("ECAD_UI_DEFAULTS")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("oecad-browser/object-defaults.json"));
+    bridge.configure_user_defaults(user_defaults);
     if let Some(path) = profile_path {
         bridge.configure_profile_store(path);
     }
@@ -58,6 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(path) = std::env::var_os("ECAD_UI_PROJECT")
         .and_then(|p| Path::new(&p).parent().map(|p| p.join("cables.json")))
     {
+        bridge.configure_manufacturer_store(path.with_file_name("manufacturer-parts.json"))?;
         bridge.configure_cable_store(path)?;
     }
     let listener = TcpListener::bind("127.0.0.1:3838")?;

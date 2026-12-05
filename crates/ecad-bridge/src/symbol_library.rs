@@ -79,9 +79,17 @@ pub(crate) struct LibraryBodyRow {
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct LibraryRow {
     pub pending: bool,
+    pub assignments: Vec<AssignmentRow>,
     pub path: String,
     pub categories: Vec<CategoryRow>,
     pub revisions: Vec<LibraryBodyRow>,
+}
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct AssignmentRow {
+    pub symbol: String,
+    pub part: String,
+    pub label: String,
+    pub default: bool,
 }
 pub(crate) fn reference(key: &str) -> Result<SymbolRef, BridgeError> {
     let (d, r) = key
@@ -105,8 +113,12 @@ pub(crate) fn builtin() -> SymbolRevision {
     )
     .expect("valid built-in")
 }
+pub(crate) fn presets() -> impl Iterator<Item = SymbolRevision> {
+    std::iter::once(builtin()).chain(crate::builtin_symbols::connectors())
+}
 pub(crate) fn body_row(body: &SymbolRevision) -> SymbolBodyRow {
     SymbolBodyRow {
+        connector_contacts: body.connector_contacts(),
         key: crate::symbol_workspace::key(body.reference()),
         name: body.name().into(),
         preset: false,
@@ -140,6 +152,36 @@ impl DesktopBridge {
     }
     pub(crate) fn symbol_library_projection(&mut self) -> Result<Response, BridgeError> {
         self.symbol_library.load()?;
+        let sources = self.manufacturer_review_sources();
+        let mut assignments = Vec::new();
+        if self.manufacturer_store_configured() && sources.warning.is_none() {
+            let parts = self.manufacturer_library_catalog();
+            for map in parts
+                .mappings
+                .maps()
+                .iter()
+                .filter(|m| parts.mappings.for_pair(m.symbol, m.part) == Some(*m))
+            {
+                if let Some(part) = parts
+                    .part(map.part)
+                    .filter(|_| !parts.is_removed(map.part.definition))
+                {
+                    assignments.push(AssignmentRow {
+                        symbol: crate::symbol_workspace::key(map.symbol),
+                        part: crate::manufacturer_part_values::key(map.part),
+                        label: format!(
+                            "{} {}",
+                            part.content().manufacturer,
+                            part.content().order_code
+                        ),
+                        default: parts
+                            .mappings
+                            .for_symbol(map.symbol)
+                            .is_some_and(|default| default.part == map.part),
+                    });
+                }
+            }
+        }
         let catalog = self.symbol_library.catalog();
         self.validate_library_project(catalog)?;
         let mut revisions = Vec::new();
@@ -169,9 +211,15 @@ impl DesktopBridge {
         for b in self.document.session().project().symbol_revisions() {
             push(b, "project", None);
         }
-        push(&builtin(), "builtin", None);
+        for preset in presets() {
+            let id = preset.reference().definition;
+            if catalog.metadata(id).is_none() && !catalog.excluded_presets().contains(&id) {
+                push(&preset, "builtin", None);
+            }
+        }
         Ok(Response {
             symbol_library: Some(LibraryRow {
+                assignments,
                 pending: self.symbol_library.pending,
                 path: self
                     .symbol_library
@@ -220,10 +268,19 @@ impl DesktopBridge {
     ) -> Result<Arc<SymbolRevision>, BridgeError> {
         let pin = reference(key)?;
         let body = match source {
-            "builtin" => {
-                let b = builtin();
-                (b.reference() == pin).then_some(b)
-            }
+            "builtin" => presets().find(|b| {
+                b.reference() == pin
+                    && self
+                        .symbol_library
+                        .catalog()
+                        .metadata(pin.definition)
+                        .is_none()
+                    && !self
+                        .symbol_library
+                        .catalog()
+                        .excluded_presets()
+                        .contains(&pin.definition)
+            }),
             "project" => self
                 .document
                 .session()

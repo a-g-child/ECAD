@@ -46,7 +46,7 @@ export function registerSymbolChooser({ page, until, project, replaceProject, ba
     await choosePlacementSymbol(p, body.published);
     let dialog = p.getByRole('dialog', { name: 'Place symbol', exact: true });
     assert.equal(
-      await dialog.getByRole('combobox', { name: 'Symbol body', exact: true }).inputValue(),
+      await dialog.locator('.symbol-body-preview').getAttribute('data-symbol'),
       body.published,
     );
     assert.equal(
@@ -61,11 +61,40 @@ export function registerSymbolChooser({ page, until, project, replaceProject, ba
     await p.getByRole('button', { name: 'Place symbol', exact: true }).click();
     await choosePlacementSymbol(p, body.published);
     dialog = p.getByRole('dialog', { name: 'Place symbol', exact: true });
-    const chooser = dialog.getByRole('combobox', { name: 'Symbol body', exact: true });
-    const generic = (await snapshot()).symbol_bodies.find((b) => b.preset);
-    await chooser.selectOption(generic.key);
-    assert.equal(await dialog.locator('svg [data-pin]').count(), 2);
-    await chooser.selectOption(body.published);
+    const change = dialog.getByRole('button', { name: 'Change symbol', exact: true });
+    const picker = p.getByRole('dialog', { name: 'Choose placement symbol' });
+    const designation = dialog.getByLabel('Designation', { exact: true });
+    const origin = dialog.getByLabel('Origin X', { exact: true });
+    const pin = dialog.getByRole('textbox', { name: /^Terminal for pin / }).first();
+    await designation.fill('-PICKED');
+    await origin.fill('12 mm');
+    await pin.fill('Edited pin');
+    await change.click();
+    const listBounds = await picker.getByLabel('Symbol revisions').boundingBox();
+    const searchBounds = await picker.getByLabel('Search symbol library').boundingBox();
+    assert.ok(listBounds.height > searchBounds.height * 2, 'Show several revisions at once');
+    await picker.getByLabel('Search symbol library').fill('no such symbol');
+    await picker.getByText('No matching symbols').waitFor();
+    await picker.press('Escape');
+    assert.equal(await designation.inputValue(), '-PICKED');
+    assert.equal(await origin.inputValue(), '12 mm');
+    assert.equal(await pin.inputValue(), 'Edited pin');
+    for (const name of ['Generic two-pin device', 'Chooser custom symbol']) {
+      await change.click();
+      await picker.getByLabel('Search symbol library').fill(name);
+      await picker
+        .getByRole('option', { name: new RegExp(name) })
+        .first()
+        .waitFor({ state: 'attached' });
+      await picker.getByRole('button', { name: 'Use symbol' }).click();
+      await picker.waitFor({ state: 'hidden' });
+      assert.equal(await designation.inputValue(), '-PICKED');
+      assert.equal(await origin.inputValue(), '12 mm');
+      assert.equal(
+        await dialog.locator('svg [data-pin]').count(),
+        name.startsWith('Generic') ? 2 : 3,
+      );
+    }
     assert.equal(await dialog.locator('svg [data-pin]').count(), 3);
     await dialog.getByRole('textbox', { name: 'Designation', exact: true }).fill('-PICKED');
     await dialog.screenshot({ path: resolve(root, 'target/ui/place-saved-symbol.png') });

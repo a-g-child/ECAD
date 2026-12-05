@@ -1,4 +1,4 @@
-# ECAD — Interactive Cable Construction Editor
+# ŒCAD — Interactive Cable Construction Editor
 
 ## 1. Objective
 
@@ -33,7 +33,7 @@ Existing cable revision management rules shall be respected.
 
 ## 3. Editor layout
 
-The editor shall use the established ECAD desktop application design system.
+The editor shall use the established ŒCAD desktop application design system.
 
 The interface shall contain:
 
@@ -156,7 +156,7 @@ Unspecified properties shall remain distinguishable from zero-valued properties.
 
 ## 7. Colour editing
 
-Use the shared ECAD colour selector component.
+Use the shared ŒCAD colour selector component.
 
 The selector shall support standard cable identification colours, custom colours and recently used colours.
 
@@ -461,7 +461,7 @@ Existing flat core-list definitions shall be migrated into the new construction 
 
 ## 20. Shared interface components
 
-Use the existing ECAD design system and shared controls.
+Use the existing ŒCAD design system and shared controls.
 
 The property inspector shall use:
 

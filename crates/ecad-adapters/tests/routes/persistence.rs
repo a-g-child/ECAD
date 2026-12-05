@@ -117,6 +117,7 @@ fn duplicate_same_view_representations_cross_view_anchors_and_anchor_device_dele
         .unwrap();
     project
         .insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: anchor(50),
             view: view(),
             terminal,
@@ -201,6 +202,7 @@ fn adopting_changed_internal_connections_requires_explicit_resolution_of_existin
         run(
             &mut session,
             RouteCommand::InsertAnchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: anchor(id),
                 view: view(),
                 terminal: ids.terminals[&TerminalId::new(local).unwrap()],

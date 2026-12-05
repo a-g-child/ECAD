@@ -31,12 +31,27 @@ pub struct SymbolMetadata {
 /// Complete library content with validated category relationships and immutable revision numbers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SymbolLibrary {
+    excluded_presets: BTreeSet<SymbolDefinitionId>,
     categories: BTreeMap<SymbolCategoryId, SymbolCategory>,
     revisions: BTreeMap<SymbolRef, (u32, Arc<SymbolRevision>)>,
     metadata: BTreeMap<SymbolDefinitionId, SymbolMetadata>,
     recommended: BTreeMap<SymbolDefinitionId, SymbolRef>,
 }
 impl SymbolLibrary {
+    /// Shipped definitions explicitly deleted from this catalogue.
+    pub fn excluded_presets(&self) -> &BTreeSet<SymbolDefinitionId> {
+        &self.excluded_presets
+    }
+    /// Suppress a shipped default when composing the catalogue with installed presets.
+    pub fn exclude_preset(&mut self, id: SymbolDefinitionId) {
+        self.excluded_presets.insert(id);
+    }
+    /// Delete all catalogue-owned revisions and metadata for one definition.
+    pub fn delete_definition(&mut self, id: SymbolDefinitionId) {
+        self.revisions.retain(|pin, _| pin.definition != id);
+        self.metadata.remove(&id);
+        self.recommended.remove(&id);
+    }
     /// Categories in stable identity order.
     pub fn categories(&self) -> impl Iterator<Item = &SymbolCategory> {
         self.categories.values()

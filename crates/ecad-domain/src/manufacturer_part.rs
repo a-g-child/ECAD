@@ -98,8 +98,12 @@ impl ManufacturerPart {
     /// Blank/oversized metadata, duplicate local identity/designation, empty functions,
     /// zero capacity or inconsistent connector metadata reject.
     pub fn new(mut c: ManufacturerPartContent) -> Result<Self, ModelError> {
-        for v in [&c.manufacturer, &c.order_code, &c.source] {
-            check_part_text(v)?;
+        for (label, value) in [
+            ("Manufacturer", &c.manufacturer),
+            ("Order code", &c.order_code),
+            ("Declaration source", &c.source),
+        ] {
+            named_part_text(label, value)?;
         }
         if c.description.chars().count() > 4000 || c.terminals.len() > 256 {
             return Err(PartError::Invalid(
@@ -114,13 +118,13 @@ impl ManufacturerPart {
             .into());
         }
         if let Some(i) = &c.interface {
-            check_part_text(&i.family)?;
-            check_part_text(&i.keying)?;
+            named_part_text("Part interface family", &i.family)?;
+            named_part_text("Part interface keying", &i.keying)?;
         }
         let mut ids = BTreeSet::new();
         let mut names = BTreeSet::new();
         for t in &c.terminals {
-            check_part_text(&t.designation)?;
+            named_part_text("Part contact identifier", &t.designation)?;
             if !ids.insert(t.id)
                 || !names.insert(t.designation.trim().to_owned())
                 || t.roles.is_empty()
@@ -149,4 +153,13 @@ pub(crate) fn check_part_text(v: &str) -> Result<(), ModelError> {
         );
     }
     Ok(())
+}
+
+fn named_part_text(label: &str, value: &str) -> Result<(), ModelError> {
+    check_part_text(value).map_err(|_| {
+        PartError::Invalid(format!(
+            "{label} is required and must contain 1–2000 printable characters"
+        ))
+        .into()
+    })
 }

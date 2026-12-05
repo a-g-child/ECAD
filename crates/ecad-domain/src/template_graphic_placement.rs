@@ -138,6 +138,7 @@ impl TemplateGraphic {
             TemplatePrimitive::Ellipse | TemplatePrimitive::Circle => TemplateGraphicShape::Ellipse,
         };
         let graphic = Self {
+            corner_radii: [0; 4],
             text_format: crate::TextFormat::default(),
             id,
             bounds,
@@ -145,6 +146,7 @@ impl TemplateGraphic {
             font: "sans-serif".into(),
             text_height: 3500,
             stroke_width: 250,
+            line_pattern: crate::LinePattern::Solid,
             colour: [40, 60, 70],
         };
         graphic.validate(paper)?;

@@ -158,7 +158,11 @@ impl TryFrom<ReusableProjectData> for Project {
         let core = ProjectData {
             manufacturer_parts: None,
             cable_parts: None,
-            schema_version: if data.cables.iter().any(|c| !c.class.is_empty()) {
+            schema_version: if data.devices.iter().any(|d| !d.connectors.is_empty())
+                || data.cables.iter().any(|c| c.connector_refs.is_some())
+            {
+                11
+            } else if data.cables.iter().any(|c| !c.class.is_empty()) {
                 10
             } else if data.cables.iter().any(|c| c.structure.is_some()) {
                 8

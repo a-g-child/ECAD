@@ -197,6 +197,10 @@ fn exact_i64_properties_and_u128_identities_never_cross_the_bridge_as_lossy_js_n
         .find(|p| p["key"] == "drawing_position")
         .unwrap();
     assert_eq!(position["value"], format!("{}, {}", i64::MAX, i64::MIN));
+    assert_eq!(
+        position["coordinates"],
+        json!([[i64::MAX.to_string(), i64::MIN.to_string()]])
+    );
 }
 
 #[test]

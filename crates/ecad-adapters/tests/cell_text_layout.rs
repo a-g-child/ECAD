@@ -71,6 +71,7 @@ fn block_layout_resolves_per_property_roundtrips_and_restores_exact_defaults_and
                 id: sheet,
                 kind: SheetKind::Cover,
                 template: Some(SheetTemplate::Saved(saved.reference())),
+                folder: String::new(),
                 inherited_variant: None,
                 number: "1".into(),
                 title: "Layout sheet".into(),

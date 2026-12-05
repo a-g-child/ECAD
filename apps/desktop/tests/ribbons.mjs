@@ -33,7 +33,7 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     assert.equal(await tab(p, 'Drawing').getAttribute('aria-selected'), 'true');
     assert.equal((await p.locator('.ribbon').boundingBox()).height, 96);
     assert.equal(await tab(p, 'File').count(), 0);
-    for (const name of ['Library', 'Electrical', 'Review', 'Drawing']) {
+    for (const name of ['Projects', 'Library', 'Electrical', 'Review', 'Drawing']) {
       await tab(p, name).click();
       assert.equal(await panel(p, name).isVisible(), true);
       const tiles = await panel(p, name)
@@ -57,8 +57,8 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     const library = panel(p, 'Library');
     assert.doesNotMatch(await library.innerText(), /planned/);
     assert.match(await library.innerText(), /Electrical → Parts/);
-    assert.equal(await library.locator('button:not([disabled])').count(), 3);
-    assert.equal(await library.locator('button[data-action]').count(), 3);
+    assert.equal(await library.locator('button:not([disabled])').count(), 4);
+    assert.equal(await library.locator('button[data-action]').count(), 4);
     assert.equal(
       await library.getByRole('button', { name: 'Cable library', exact: true }).isEnabled(),
       true,
@@ -89,8 +89,11 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     await tab(p, 'Review').press('Home');
     assert.equal(await tab(p, 'Drawing').getAttribute('aria-selected'), 'true');
     await tab(p, 'Drawing').press('ArrowRight');
+    assert.equal(await tab(p, 'Projects').getAttribute('aria-selected'), 'true');
+    await tab(p, 'Projects').press('ArrowRight');
     assert.equal(await tab(p, 'Library').getAttribute('aria-selected'), 'true');
     await tab(p, 'Library').press('ArrowLeft');
+    await tab(p, 'Projects').press('ArrowLeft');
     assert.equal(await tab(p, 'Drawing').evaluate((n) => n === document.activeElement), true);
     assert.equal(await p.locator('.ribbon [role="tab"][tabindex="0"]').count(), 1);
     await tab(p, 'Drawing').press('p');
@@ -100,7 +103,7 @@ export function registerRibbonTests({ page, tree, button, input, until, bounds, 
     );
     await p.setViewportSize({ width: 960, height: 680 });
     const narrow = await bounds(p);
-    for (const name of ['Library', 'Electrical', 'Review', 'Drawing']) {
+    for (const name of ['Projects', 'Library', 'Electrical', 'Review', 'Drawing']) {
       await tab(p, name).click();
       assert.deepEqual(await bounds(p), narrow);
       assert.equal(

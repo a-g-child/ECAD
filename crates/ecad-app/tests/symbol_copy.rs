@@ -28,6 +28,8 @@ fn copies_require_fresh_complete_maps_and_keep_source_shape_order_and_presentati
         .unwrap();
     draft
         .execute(SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: SymbolArtworkId::new(50).unwrap(),
             shape: SymbolArtworkShape::Ellipse {
                 a: DrawingPoint::default(),
@@ -37,6 +39,8 @@ fn copies_require_fresh_complete_maps_and_keep_source_shape_order_and_presentati
         .unwrap();
     draft
         .execute(SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: SymbolArtworkId::new(60).unwrap(),
             shape: SymbolArtworkShape::Text(SymbolText {
                 anchor: DrawingPoint { x: 1000, y: 2000 },

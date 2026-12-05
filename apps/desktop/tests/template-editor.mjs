@@ -44,6 +44,24 @@ export function registerTemplateEditorTests({ page, button, until, project, root
       );
     await ready(p);
   }
+  test('visible New and Save template controls publish the edited name directly to the library', async () => {
+    const p = await page({ electrical: false });
+    await open(p);
+    await editor(p).getByRole('button', { name: 'New template', exact: true }).click();
+    await until(
+      async () => (await field(p, 'Template name').inputValue()) === 'New drawing template',
+    );
+    await field(p, 'Template name').fill('Workshop drawing template');
+    await editor(p).getByRole('button', { name: 'Save template to library' }).click();
+    await editor(p)
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Workshop drawing template' })
+      .waitFor();
+    assert.doesNotMatch(await p.title(), /^●/);
+    await clickCommand(p, 'Close template editor', ribbon(p));
+    await editor(p).waitFor({ state: 'hidden' });
+    await p.close();
+  });
   test('library template view has contextual ribbon/properties, independent history and explicit saved project import', async () => {
     const p = await page({ electrical: false });
     await pressAction(p, 'Save project', 'Project saved');
@@ -58,6 +76,10 @@ export function registerTemplateEditorTests({ page, button, until, project, root
     await apply(p);
     const first = editor(p).locator('[data-template-cell]').first();
     await first.click({ button: 'right' });
+    await p
+      .getByRole('dialog', { name: 'Template object actions' })
+      .getByRole('button', { name: 'Properties', exact: true })
+      .click();
     await field(p, 'Cell caption').fill('Organization\nOffice');
     await apply(p);
     await field(p, 'Text and variables').fill('Literal company\nSecond line');
@@ -137,7 +159,7 @@ export function registerTemplateEditorTests({ page, button, until, project, root
       await sheets.waitFor();
       await until(
         async () =>
-          !(await sheets.getByRole('button', { name: 'Preview sheet', exact: true }).isDisabled()),
+          !(await sheets.getByRole('button', { name: 'Close', exact: true }).isDisabled()),
       );
       const picker = sheets.getByRole('combobox', { name: 'Sheet template', exact: true });
       const choice = await picker
@@ -155,7 +177,6 @@ export function registerTemplateEditorTests({ page, button, until, project, root
     assert.doesNotMatch(await p.title(), /^●/);
     assert.deepEqual(JSON.parse(await readFile(project(), 'utf8')), before);
     const choice = await add();
-    await sheets.getByRole('button', { name: 'Preview sheet', exact: true }).click();
     await until(
       async () =>
         !(await sheets.getByRole('button', { name: 'Apply sheet', exact: true }).isDisabled()),
@@ -185,7 +206,12 @@ export function registerTemplateEditorTests({ page, button, until, project, root
     await pressAction(p, 'Save project', 'Project saved');
     const original = await readFile(project(), 'utf8');
     await open(p);
-    await command(p, 'Duplicate template', 'Template duplicated; rename the copy before saving');
+    await editor(p).locator('[data-template-key]').first().click({ button: 'right' });
+    await editor(p)
+      .getByRole('dialog', { name: 'Template actions' })
+      .getByRole('button', { name: 'Duplicate selected template' })
+      .click();
+    await until(async () => /^●/.test(await p.title()));
     assert.match(await p.title(), /^●/);
     await field(p, 'Template name').fill('Independent browser template');
     await apply(p);
@@ -225,10 +251,7 @@ export function registerTemplateEditorTests({ page, button, until, project, root
       'Save as new template',
       'Saved as a new template; existing sheets retain their revision',
     );
-    const names = await editor(p)
-      .getByRole('combobox', { name: 'Saved template variants', exact: true })
-      .locator('option')
-      .allTextContents();
+    const names = await editor(p).locator('[data-template-key]').allTextContents();
     const matches = names.filter((name) => name.startsWith('Saved as another definition'));
     assert.equal(matches.length, 2);
     assert.equal(new Set(matches).size, 2);
@@ -237,6 +260,27 @@ export function registerTemplateEditorTests({ page, button, until, project, root
       await editor(p).locator('.saved-template-details').innerText(),
       /Published: [0-9a-f]+ \/ [0-9a-f]+/,
     );
+    const search = editor(p).getByRole('searchbox', { name: 'Search templates' });
+    await search.fill('Independent browser template');
+    const row = editor(p).locator('[data-template-key]');
+    assert.equal(await row.count(), 1);
+    await row.click({ button: 'right' });
+    await editor(p)
+      .getByRole('dialog', { name: 'Template actions' })
+      .getByRole('button', { name: 'Delete library template' })
+      .click();
+    const confirm = editor(p).getByRole('dialog', { name: 'Delete template', exact: true });
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    const beforeDelete = JSON.parse(await readFile(path, 'utf8'));
+    await editor(p).getByRole('button', { name: 'Delete library template' }).click();
+    await confirm.getByRole('button', { name: 'Delete template' }).click();
+    await editor(p).getByText('No matching templates').waitFor();
+    const afterDelete = JSON.parse(await readFile(path, 'utf8'));
+    assert.deepEqual(
+      afterDelete.revisions,
+      beforeDelete.revisions.filter((r) => r.definition !== old.definition),
+    );
+    assert.equal(await readFile(project(), 'utf8'), original);
     await p.setViewportSize({ width: 960, height: 640 });
     assert.equal(
       await p.locator('.workspace').evaluate((n) => n.scrollWidth > n.clientWidth),

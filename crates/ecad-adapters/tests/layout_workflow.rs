@@ -48,6 +48,8 @@ fn setup() -> Project {
     }
     project
         .insert_drawing_polyline(DrawingPolyline {
+            arc: false,
+            corner_radii: [0; 4],
             ellipse: false,
             id: line(),
             view: view(),

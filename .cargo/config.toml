@@ -1,2 +1,7 @@
 [alias]
 xtask = "run --offline --locked -p xtask --"
+
+# Routine builds avoid macOS's per-build loose debug objects; opt into symbols
+# with CARGO_PROFILE_DEV_DEBUG=2 (or CARGO_PROFILE_TEST_DEBUG=2 for tests).
+[profile.dev]
+debug = "none"

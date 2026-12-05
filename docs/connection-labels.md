@@ -119,9 +119,8 @@ Copying or linking SVG/PNG artwork remains useful for reference material, but do
 - Large-table layout rules, blank-template outputs, and the policy for deleted or unmapped objects.
 - How much existing implementation to reuse after confirming the CAD architecture.
 
-New labels offer **Place another** after Preview. This commits one label and opens
+New labels offer **Place another** when the current draft has a valid preview. This commits one label and opens
 a fresh review/identity, retaining its explicit device, pinned profile, terminal
-mapping, composition, geometry and appearance. Another Preview is required before
-placing the next label. Editing/removing labels and creating/importing profiles or
+mapping, composition, geometry and appearance. The next preview refreshes automatically as the placement changes. Editing/removing labels and creating/importing profiles or
 connector devices keep their one-shot behavior. See
 [ADR 0144](decisions/0144-explicit-repeated-sheet-placement.md).

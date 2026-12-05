@@ -370,14 +370,22 @@ export function registerSymbolConnectors({
           'down',
       );
       await ready();
-      await p.getByRole('textbox', { name: /^Identifier offset X/ }).fill('3 mm');
-      await p.getByRole('textbox', { name: /^Identifier offset Y/ }).fill('-2 mm');
+      // Place the first identifier directly over the second pin's contact.
+      const overlapOffset = second.position.map((v, axis) =>
+        String(BigInt(v) - BigInt(first.position[axis]) + (axis === 1 ? 700n : 0n)),
+      );
+      await p
+        .getByRole('textbox', { name: /^Identifier offset X/ })
+        .fill(Number(overlapOffset[0]) / 1000 + ' mm');
+      await p
+        .getByRole('textbox', { name: /^Identifier offset Y/ })
+        .fill(Number(overlapOffset[1]) / 1000 + ' mm');
       await apply();
       await until(
         async () =>
           JSON.stringify(
             (await snapshot(p)).symbol_editor.pins.find((pin) => pin.id === first.id).label_offset,
-          ) === '["3000","-2000"]',
+          ) === JSON.stringify(overlapOffset),
       );
       assert.deepEqual(
         (await snapshot(p)).symbol_editor.pins.find((pin) => pin.id === first.id).position,
@@ -395,10 +403,18 @@ export function registerSymbolConnectors({
       });
       const box = await label.boundingBox();
       const anchor = await world(
-          Number(first.position[0]) / 1000 + 3,
-          Number(first.position[1]) / 1000 - 2,
+          Number(second.position[0]) / 1000,
+          Number(second.position[1]) / 1000 + 0.7,
         ),
         target = await world(2.2, 4.2);
+      const hit = await label.evaluate((node) => {
+        const b = node.getBoundingClientRect();
+        return document
+          .elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+          .map((e) => e.closest('[data-pin-label],[data-pin]')?.dataset);
+      });
+      assert.equal(hit[0]?.pinLabel, first.id);
+      assert.ok(hit.some((item) => item?.pin === second.id));
       await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await p.mouse.down();
       await p.mouse.move(
@@ -424,7 +440,7 @@ export function registerSymbolConnectors({
         async () =>
           JSON.stringify(
             (await snapshot(p)).symbol_editor.pins.find((pin) => pin.id === first.id).label_offset,
-          ) === '["3000","-2000"]',
+          ) === JSON.stringify(overlapOffset),
       );
       await p.locator('.quick-access [data-action="document.redo"]').click();
       await until(
@@ -459,7 +475,6 @@ export function registerSymbolConnectors({
       await p.getByRole('button', { name: 'Place symbol', exact: true }).click();
       await choosePlacementSymbol(p, published);
       const d = p.getByRole('dialog', { name: 'Place symbol', exact: true });
-      await d.getByRole('combobox', { name: 'Symbol body', exact: true }).selectOption(published);
       assert.equal(await d.locator('[data-pin-marker="triangle"]').count(), 1);
       await d.getByRole('textbox', { name: 'Designation', exact: true }).fill('-STYLED');
       await d.getByRole('textbox', { name: 'Origin X', exact: true }).fill('40 mm');

@@ -25,6 +25,7 @@ fn setup() -> DrawingDocument {
 fn placed(drawing: &mut DrawingDocument, id: u128, position: DrawingPoint) {
     drawing
         .insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: anchor(id),
             view: view(),
             terminal: TerminalId::new(id).unwrap(),
@@ -35,6 +36,8 @@ fn placed(drawing: &mut DrawingDocument, id: u128, position: DrawingPoint) {
 fn line(drawing: &mut DrawingDocument, id: u128, points: Vec<DrawingPoint>) {
     drawing
         .insert_polyline(DrawingPolyline {
+            arc: false,
+            corner_radii: [0; 4],
             ellipse: false,
             id: PolylineId::new(id).unwrap(),
             view: view(),
@@ -157,6 +160,7 @@ fn exclusions_are_representation_scoped_and_excluded_anchors_cannot_reappear_as_
         .unwrap();
     drawing
         .insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: anchor(3),
             view: other,
             terminal: TerminalId::new(1).unwrap(),
@@ -294,6 +298,8 @@ fn ellipse_references_follow_reversed_bounds_and_respect_source_settings_and_exc
     let id = PolylineId::new(1).unwrap();
     drawing
         .insert_polyline(DrawingPolyline {
+            arc: false,
+            corner_radii: [0; 4],
             ellipse: true,
             id,
             view: view(),
@@ -526,4 +532,26 @@ fn construction_relations_use_the_accepted_start_finite_edges_and_cursor_toleran
         target(Nearest, point(0, 0), point(3003, 2008), 10, oval),
         Some(point(3000, 2000))
     );
+}
+
+#[test]
+fn rounded_rectangle_snaps_to_the_fillet_and_trims_the_original_corner() {
+    let outline = DrawingRectangle::from_corners(point(0, 0), point(10000, 8000))
+        .unwrap()
+        .outline();
+    let sides = DrawingRectangle::rounded_sides(&outline, [2000, 0, 0, 2000]).unwrap();
+    let arc = sides[0].1.unwrap();
+    let hits = arc.intersections(SnapPrimitive::Segment(point(0, 0), point(4000, 4000)));
+    assert_eq!(hits, vec![point(586, 586)]);
+    let mut nearest = LineCapture::new(LineRelation::Nearest, point(10000, 10000), point(0, 0), 1);
+    nearest.artwork_path(&outline, [2000, 0, 0, 2000]);
+    assert_eq!(nearest.position(), None);
+    let mut on_arc = LineCapture::new(
+        LineRelation::Nearest,
+        point(10000, 10000),
+        point(586, 586),
+        2,
+    );
+    on_arc.artwork_path(&outline, [2000, 0, 0, 2000]);
+    assert_eq!(on_arc.position(), Some(point(586, 586)));
 }

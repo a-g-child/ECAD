@@ -200,9 +200,6 @@ export function registerRepeatedPlacement({
       await dialog.waitFor();
     };
     const preview = async () => {
-      await dialog
-        .getByRole('button', { name: 'Preview connection label edit', exact: true })
-        .click();
       await until(
         async () =>
           !(await dialog
@@ -257,7 +254,7 @@ export function registerRepeatedPlacement({
         async () =>
           (await dialog.isVisible()) &&
           !(await dialog
-            .getByRole('button', { name: 'Preview connection label edit', exact: true })
+            .getByRole('button', { name: 'Apply connection label edit', exact: true })
             .isDisabled()),
       );
       assert.equal(
@@ -270,7 +267,7 @@ export function registerRepeatedPlacement({
       );
       assert.equal(
         await dialog.getByRole('button', { name: 'Place another', exact: true }).isDisabled(),
-        true,
+        false,
       );
       const once = await snapshot(p);
       await dialog.getByRole('textbox', { name: 'Label X (µm)', exact: true }).fill('71000');

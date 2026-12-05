@@ -68,13 +68,22 @@ impl TemplateRevision {
     }
 }
 /// Append-only template revisions and explicit advisory recommendations.
-/// No deletion or replacement mutator is provided. Publication never adopts project pins.
+/// Explicit family deletion affects catalogue membership only. Publication never adopts project pins.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TemplateLibrary {
     revisions: BTreeMap<TemplateRevisionRef, Arc<TemplateRevision>>,
+    publication_order: Vec<TemplateRevisionRef>,
     recommended: BTreeMap<TemplateDefinitionId, TemplateRevisionRef>,
 }
 impl TemplateLibrary {
+    /// Remove every library revision, publication record and recommendation of one family.
+    /// Project-owned revision bundles are independent of this catalogue.
+    pub fn remove_definition(&mut self, definition: TemplateDefinitionId) {
+        self.revisions.retain(|pin, _| pin.definition != definition);
+        self.publication_order
+            .retain(|pin| pin.definition != definition);
+        self.recommended.remove(&definition);
+    }
     /// Published revisions in definition/revision identity order.
     pub fn revisions(&self) -> impl ExactSizeIterator<Item = &TemplateRevision> {
         self.revisions.values().map(Arc::as_ref)
@@ -97,6 +106,26 @@ impl TemplateLibrary {
         &self,
     ) -> impl ExactSizeIterator<Item = (TemplateDefinitionId, TemplateRevisionRef)> + '_ {
         self.recommended.iter().map(|(id, pin)| (*id, *pin))
+    }
+    /// Recorded publication sequence. Legacy revisions have no recorded order.
+    pub fn publication_order(&self) -> &[TemplateRevisionRef] {
+        &self.publication_order
+    }
+    /// Append an observed publication of an existing exact body.
+    /// # Errors
+    /// Rejects unknown or already recorded revisions.
+    pub fn record_publication(
+        &mut self,
+        pin: TemplateRevisionRef,
+    ) -> Result<(), TemplateLibraryError> {
+        if !self.revisions.contains_key(&pin) {
+            return Err(TemplateLibraryError::MissingRevision(pin));
+        }
+        if self.publication_order.contains(&pin) {
+            return Err(TemplateLibraryError::DuplicateRevision(pin));
+        }
+        self.publication_order.push(pin);
+        Ok(())
     }
     /// Append an entire immutable revision; identical re-publication is a no-op.
     /// # Errors

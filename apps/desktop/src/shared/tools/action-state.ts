@@ -16,9 +16,9 @@ export class CapturedActionState {
   reason(id: string, fallback: string | null) {
     return this.ids.includes(id) && Object.hasOwn(this.reasons, id) ? this.reasons[id] : fallback;
   }
-  refresh(context: Context, pending: boolean) {
+  refresh(context: Context, pending: boolean, clipboardReady = false) {
     const query = { ...context, focus: 'canvas' };
-    const key = JSON.stringify([query, pending]);
+    const key = JSON.stringify([query, pending, clipboardReady]);
     if (this.key === key) return;
     this.key = key;
     this.states = {};

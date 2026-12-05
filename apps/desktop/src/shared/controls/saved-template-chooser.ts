@@ -1,7 +1,12 @@
+import { distinctChoiceLabels } from './choice-labels';
 /** Saved-body selection shared by sheet creation, reassignment and creation defaults. */
 import type { SavedTemplateRow } from '../../bridge/types';
 import { renderTemplatePaper } from '../../template-preview';
 import { element } from './ui';
+import { unitPresentation, formatLength, unitLabel } from './dimensions';
+export function templateCaption(row: SavedTemplateRow) {
+  return `${row.preview?.name ?? row.label} · ${row.source} · ${formatLength(row.width)} × ${formatLength(row.height)} ${unitLabel()}${row.publication_number ? ` · Revision ${row.publication_number}` : ''}`;
+}
 export class SavedTemplateChooser {
   readonly element = element('div', 'saved-template-choice');
   private details = element('details', 'saved-template-details');
@@ -26,17 +31,24 @@ export class SavedTemplateChooser {
       option.value = '';
       this.select.append(option);
     }
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.label, (counts.get(row.label) ?? 0) + 1);
-    for (const row of rows.filter((r) => r.new_assignments || r.key === current)) {
-      const name =
-        (counts.get(row.label) ?? 0) > 1
-          ? `${row.label} · definition ${row.definition} · revision ${row.revision} · variant ${row.variant}`
-          : row.label;
+    const choices = rows.filter((r) => r.new_assignments || r.key === current);
+    const families = new Map(choices.map((row) => [row.definition, row.family]));
+    const labels = distinctChoiceLabels([...families.values()]);
+    const groups = new Map(
+      [...families.keys()].map((key, index) => {
+        const group = document.createElement('optgroup');
+        group.label = labels[index];
+        this.select.append(group);
+        return [key, group] as const;
+      }),
+    );
+    const names = distinctChoiceLabels(choices.map(templateCaption));
+    for (const [index, row] of choices.entries()) {
+      const name = names[index];
       const option = element('option', '', name);
       option.value = row.key;
       option.disabled = !row.new_assignments;
-      this.select.append(option);
+      groups.get(row.definition)!.append(option);
     }
     this.select.value = current;
     this.render();
@@ -53,7 +65,9 @@ export class SavedTemplateChooser {
     const width = Number(row.width) / 1000,
       height = Number(row.height) / 1000;
     const orientation = width === height ? 'Square' : width > height ? 'Landscape' : 'Portrait';
-    this.summary.textContent = `Saved · ${row.source} · ${width} × ${height} mm · ${orientation}${row.new_assignments ? '' : ' · retained legacy layout'}`;
+    unitPresentation(this.summary, (node) => {
+      node.textContent = `Saved · ${row.source} · ${formatLength(row.width)} × ${formatLength(row.height)} ${unitLabel()} · ${orientation}${row.new_assignments ? '' : ' · retained legacy layout'}`;
+    });
     this.identity.textContent = `Definition ${row.definition} · Revision ${row.revision} · Variant ${row.variant}. All sheet roles. Preview shows field placeholders.`;
     if (row.preview) {
       renderTemplatePaper(this.preview, row.preview);

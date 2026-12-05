@@ -20,17 +20,24 @@ export class ProjectExplorer {
     private shell: Shell,
     private choose: (t: Target, add: boolean) => void,
     private showSheet: (id: string) => void,
-    private sheetSettings: (id: string) => void,
+    private sheetMenu: (event: MouseEvent, id: string) => void,
     private action: (id: string) => void,
-    private projectMenu: (event: MouseEvent) => void,
+    private projectMenu: (event: MouseEvent, document?: string, folder?: string) => void,
     private electricalMenu: (event: MouseEvent, target: Target) => void,
     reorder: {
       enabled: () => boolean;
       context: () => Context;
+      file: (id: string, folder: string, context: Context) => Promise<void>;
       move: (id: string, index: number, context: Context) => Promise<void>;
     },
   ) {
     this.reorder = new SheetTreeDrag(shell.tree, reorder);
+    shell.tree.addEventListener('contextmenu', (event) => {
+      // Sheet and branch rows handle their own menus and stop propagation.
+      if (this.mode !== 'pages') return;
+      event.preventDefault();
+      if (this.snapshot && !this.locked) this.projectMenu(event);
+    });
     for (const [mode, label, name] of [
       ['pages', 'Pages', 'Project pages'],
       ['electrical', 'Electrical', 'Electrical explorer'],
@@ -93,7 +100,7 @@ export class ProjectExplorer {
     this.locked = locked;
     if (locked || !this.reorder.enabled()) this.reorder.clear();
     for (const button of this.shell.tree.querySelectorAll<HTMLButtonElement>(
-      'button[data-sheet],button[data-object]',
+      'button[data-sheet],button[data-object],button[data-action="project.nets.edit"]',
     )) {
       button.disabled = locked;
       if (button.dataset.sheet) button.draggable = !locked && this.reorder.enabled();
@@ -142,9 +149,9 @@ export class ProjectExplorer {
         this.expansion.pages,
         this.locked,
         this.showSheet,
-        this.sheetSettings,
-        (event) => {
-          if (!this.locked) this.projectMenu(event);
+        this.sheetMenu,
+        (event, document, folder) => {
+          if (!this.locked) this.projectMenu(event, document, folder);
         },
       );
     else
@@ -156,6 +163,9 @@ export class ProjectExplorer {
         this.expansion.electrical,
         (event, target) => {
           if (!this.locked) this.electricalMenu(event, target);
+        },
+        () => {
+          if (!this.locked) this.action('project.nets.edit');
         },
       );
     this.rendered();

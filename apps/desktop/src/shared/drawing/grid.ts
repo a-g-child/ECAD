@@ -4,6 +4,8 @@ export interface DrawingGridPreferences {
   snap: boolean;
   spacing: string;
   style: 'dots' | 'lines';
+  majorIntensity: number;
+  minorIntensity: number;
 }
 export interface EditorGridContext {
   id: string;
@@ -30,10 +32,23 @@ const storageKey = (context: EditorGridContext) =>
 export function validGridSpacing(value: string) {
   return /^\d+$/.test(value) && BigInt(value) > 0n && BigInt(value) <= 4294967295n;
 }
+// The midpoint reproduces the paper style's original grid colour.
+function intensity(value: unknown) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100
+    ? value
+    : 50;
+}
 export function drawingGrid(context: EditorGridContext = active): DrawingGridPreferences {
   let preference = preferences.get(context.id);
   if (!preference) {
-    preference = { visible: true, snap: context.snap, spacing: context.spacing, style: 'dots' };
+    preference = {
+      visible: true,
+      snap: context.snap,
+      spacing: context.spacing,
+      style: 'dots',
+      majorIntensity: 50,
+      minorIntensity: 50,
+    };
     try {
       const p = JSON.parse(localStorage.getItem(storageKey(context)) ?? 'null');
       if (
@@ -44,7 +59,11 @@ export function drawingGrid(context: EditorGridContext = active): DrawingGridPre
         validGridSpacing(p.spacing) &&
         ['dots', 'lines'].includes(p.style)
       )
-        preference = p;
+        preference = {
+          ...p,
+          majorIntensity: intensity(p.majorIntensity),
+          minorIntensity: intensity(p.minorIntensity),
+        };
     } catch {
       /* Invalid or unavailable storage uses this editor's defaults. */
     }
@@ -108,7 +127,16 @@ export function paintDrawingGrid(
     y: 0,
     overflow: 'visible',
   });
-  if (preference.style === 'dots') {
+  const dots = preference.style === 'dots';
+  const gridColour = (level: 'major' | 'minor', fallback: string, strength: number) => {
+    const base = `var(--paper-grid-${level}, ${fallback})`;
+    if (strength === 50) return base;
+    const toward = strength < 50 ? 'transparent' : 'var(--grid-strong-ink, black)';
+    return `color-mix(in srgb, ${base}, ${toward} ${Math.abs(strength - 50) * 2}%)`;
+  };
+  const major = gridColour('major', dots ? '#8d9ea8' : '#a9bac4', preference.majorIntensity);
+  const minor = gridColour('minor', dots ? '#bdc9d0' : '#d6dfe4', preference.minorIntensity);
+  if (dots) {
     for (let x = 0; x < 5; x++)
       for (let y = 0; y < 5; y++)
         pattern.append(
@@ -116,7 +144,7 @@ export function paintDrawingGrid(
             cx: x * step,
             cy: y * step,
             r: (x === 0 && y === 0 ? 1.1 : 0.65) / scale,
-            fill: x === 0 && y === 0 ? '#8d9ea8' : '#bdc9d0',
+            fill: x === 0 && y === 0 ? major : minor,
           }),
         );
   } else {
@@ -125,7 +153,7 @@ export function paintDrawingGrid(
         make('path', {
           d: `M ${i * step} 0 V ${step * 5} M 0 ${i * step} H ${step * 5}`,
           fill: 'none',
-          stroke: i === 0 ? '#a9bac4' : '#d6dfe4',
+          stroke: i === 0 ? major : minor,
           'stroke-width': (i === 0 ? 0.8 : 0.5) / scale,
         }),
       );

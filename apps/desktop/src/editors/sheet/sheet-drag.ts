@@ -8,27 +8,31 @@ export async function beginSheetDrag(
     targets: () => Target[];
     context: () => Context;
     tools: () => SheetTools;
-    status: (message: string, error?: boolean) => void;
   },
   target: Target,
   point: PointerPosition,
 ): Promise<DragPlacement | null> {
   if (owner.blocked()) return null;
+  if (Object.keys(owner.context().cable_segments ?? {}).length) {
+    return owner.tools().routeSegment.beginDrag(owner.context(), {
+      ...point,
+      routeReference: `${target.kind}:${target.id}`,
+      routeVertex: undefined,
+    });
+  }
+  if (target.kind === 'route' && Object.keys(owner.context().route_segments ?? {}).length) {
+    return owner.tools().routeSegment.beginDrag(owner.context(), {
+      ...point,
+      routeReference: target.id,
+      routeVertex: undefined,
+    });
+  }
+  if (target.kind === 'cable' && owner.targets().length === 1)
+    return owner.tools().routeSegment.beginDrag(owner.context(), point);
   if (target.kind === 'route' && owner.targets().length === 1) {
     if (point.routeEnd)
       return owner.tools().wire.beginContinuation(owner.context(), target, point.routeEnd, point);
     return owner.tools().routeSegment.beginDrag(owner.context(), point);
-  }
-  if (
-    owner
-      .targets()
-      .some((t) => !['anchor', 'label', 'polyline', 'picture', 'symbol'].includes(t.kind))
-  ) {
-    owner.status(
-      'Drag terminal anchors to move connected routes. Labels and graphical paths can be dragged directly.',
-      true,
-    );
-    return null;
   }
   return owner.tools().movement.beginDrag(owner.context(), target, point);
 }

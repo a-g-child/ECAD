@@ -15,7 +15,7 @@ export function pickRouteSection(
   tolerance: number,
 ): RouteSection | null {
   if (
-    row.target.kind !== 'route' ||
+    (row.target.kind !== 'route' && !(row.target.kind === 'cable' && row.cable_symbols)) ||
     !point.every(Number.isFinite) ||
     !Number.isFinite(tolerance) ||
     tolerance < 0

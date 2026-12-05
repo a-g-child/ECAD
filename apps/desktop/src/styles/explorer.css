@@ -114,6 +114,9 @@
   border-radius: 8px;
   background: var(--raised);
 }
+.project-menu.sheet-context-menu {
+  width: 210px;
+}
 .project-menu::backdrop {
   background: transparent;
 }
@@ -135,6 +138,10 @@
 }
 .page-item.sheet-dragging {
   opacity: 0.5;
+}
+summary[data-sheet-drop='folder'] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .page-item[data-sheet-drop] {
   position: relative;

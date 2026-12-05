@@ -5,6 +5,8 @@ use crate::{CableId, ConductorId, DeviceId, InterfacePortId, SubsystemId, Termin
 /// An addressable existing electrical object; IDs of different kinds remain distinct.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ObjectRef {
+    /// Independently positioned live caption of one drawing representation.
+    ObjectLabel(crate::ObjectLabelOwner),
     /// View-local representation of a real device.
     Symbol(crate::SymbolRepresentationId),
     /// Graphical picture without electrical connectivity.
@@ -31,6 +33,13 @@ pub enum ObjectRef {
     Conductor(ConductorId),
     /// Cable assembly.
     Cable(CableId),
+    /// One cable's drawing appearance and path in an exact view; never physical core data.
+    CablePath {
+        /// Exact drawing view owning this depiction.
+        view: crate::ViewId,
+        /// Physical cable depicted in that view.
+        cable: CableId,
+    },
 }
 
 /// Stable property identities; sharing a label alone never combines two properties.
@@ -63,6 +72,8 @@ pub enum PropertyId {
     TextHeight,
     /// Graphical stroke width in micrometres, never conductor area.
     StrokeWidth,
+    /// Inherited graphical stroke pattern.
+    LinePattern,
     /// Output drawing colour across text and strokes.
     DrawingColour,
     /// Literal free-standing annotation content.

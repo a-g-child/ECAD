@@ -20,6 +20,8 @@ pub enum TemplateOperation {
     New,
     /// Copy the current clean family into a new unsaved definition.
     Duplicate,
+    /// Delete a selected family from the personal library.
+    DeleteFamily,
     /// Publish the current family under a new definition identity.
     SaveAsNew,
     /// Edit a selected saved revision/variant.
@@ -61,6 +63,8 @@ pub enum TemplateActionOutcome {
     CameraViews,
     /// Restart the last successfully placed graphical shape in the active workspace.
     RepeatShape,
+    /// Open the selected rectangle’s corner controls in the active editor.
+    RectangleCorners(crate::RectangleCornerTool),
     /// Apply a host layout without changing template fields or history.
     WorkspaceLayout(WorkspaceLayout),
     /// Navigate shared host editor tabs without changing template history.
@@ -71,6 +75,10 @@ pub enum TemplateActionOutcome {
     Request(TemplateOperation),
     /// Open this exact saved variant.
     Open(TemplateVariantRef),
+    /// Duplicate the family at this exact catalogue revision.
+    Duplicate(TemplateVariantRef),
+    /// Delete all personal-library revisions of this captured family.
+    DeleteFamily(TemplateVariantRef),
     /// Fit the template paper surface.
     Fit,
     /// Focus the current template properties.
@@ -109,6 +117,18 @@ impl ActionRegistry {
             {
                 Some(ActionDisabled::TemplateSelection)
             }
+            ActionHandler::DeleteDrawing if context.tool_active => Some(ActionDisabled::ActiveTool),
+            ActionHandler::DeleteDrawing
+                if !context.template_selection.as_ref().is_some_and(|s| {
+                    matches!(
+                        s,
+                        TemplateSelection::Artwork { .. }
+                            | TemplateSelection::Cells { whole: true, .. }
+                    ) && s.exists(document)
+                }) =>
+            {
+                Some(ActionDisabled::TemplateSelection)
+            }
             ActionHandler::CancelPlacement if !context.tool_active => {
                 Some(ActionDisabled::NoActiveTool)
             }
@@ -124,6 +144,7 @@ impl ActionRegistry {
             }
             ActionHandler::Template(
                 TemplateOperation::New
+                | TemplateOperation::DeleteFamily
                 | TemplateOperation::Duplicate
                 | TemplateOperation::Open
                 | TemplateOperation::Close
@@ -171,6 +192,33 @@ impl ActionDispatcher {
         use TemplateActionOutcome as O;
         match (definition.handler, invocation.parameters) {
             (H::Editor(operation), ActionParameters::None) => Ok(O::Editor(operation)),
+            (H::DeleteDrawing, ActionParameters::None) => {
+                let selection = invocation.context.template_selection.as_ref();
+                let variant = match selection {
+                    Some(
+                        TemplateSelection::Artwork { variant, .. }
+                        | TemplateSelection::Cells {
+                            variant,
+                            whole: true,
+                            ..
+                        },
+                    ) => *variant,
+                    _ => return Err(TemplateDispatchError::Parameters),
+                };
+                let draft = document
+                    .variant(variant)
+                    .ok_or(TemplateDispatchError::Parameters)?;
+                let mut layout = draft.layout().clone();
+                match selection {
+                    Some(TemplateSelection::Artwork { id, .. }) => layout.remove_graphic(*id),
+                    Some(TemplateSelection::Cells { table, .. }) => layout.remove_table(*table),
+                    _ => return Err(TemplateDispatchError::Parameters),
+                }
+                document
+                    .replace_variant(revision, variant, draft.name().to_owned(), layout)
+                    .map_err(TemplateDispatchError::Edit)?;
+                Ok(O::Changed)
+            }
             (H::Undo, ActionParameters::None) => {
                 document
                     .undo(revision)
@@ -207,6 +255,13 @@ impl ActionDispatcher {
                     .map_err(TemplateDispatchError::Edit)?;
                 Ok(O::Changed)
             }
+            (H::Template(TemplateOperation::Duplicate), ActionParameters::TemplateSource(pin)) => {
+                Ok(O::Duplicate(pin))
+            }
+            (
+                H::Template(TemplateOperation::DeleteFamily),
+                ActionParameters::TemplateSource(pin),
+            ) => Ok(O::DeleteFamily(pin)),
             (H::Template(TemplateOperation::Open), ActionParameters::TemplateSource(pin)) => {
                 Ok(O::Open(pin))
             }
@@ -227,6 +282,7 @@ impl ActionDispatcher {
             (H::FitDrawing, ActionParameters::None) => Ok(O::Fit),
             (H::Properties, ActionParameters::None) => Ok(O::Properties),
             (H::AppearanceSettings, ActionParameters::None) => Ok(O::AppearanceSettings),
+            (H::RectangleCorners(tool), ActionParameters::None) => Ok(O::RectangleCorners(tool)),
             (H::RepeatShape, ActionParameters::None) => Ok(O::RepeatShape),
             (H::CameraViews, ActionParameters::None) => Ok(O::CameraViews),
             (H::ToggleExplorer, ActionParameters::None) => Ok(O::ToggleExplorer),

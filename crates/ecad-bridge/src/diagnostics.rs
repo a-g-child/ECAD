@@ -86,6 +86,9 @@ pub(crate) fn project_diagnostics(
                             .filter(|r| r.view == view)
                             .map(|r| ObjectRef::Route(r.id))
                             .collect(),
+                        ObjectRef::Cable(id) if project.symbol_cable_link(view, id).is_some() => {
+                            vec![ObjectRef::Cable(id)]
+                        }
                         _ => vec![],
                     };
                     for target in targets {
@@ -103,6 +106,7 @@ pub(crate) fn project_diagnostics(
                         DraftDiagnosticKind::UnconnectedTerminal => "unconnected_terminal",
                         DraftDiagnosticKind::FreeConductorEnd => "free_conductor_end",
                         DraftDiagnosticKind::UnterminatedConductor => "unterminated_conductor",
+                        DraftDiagnosticKind::OverviewMismatch => "overview_mismatch",
                         DraftDiagnosticKind::EmptyCable => "empty_cable",
                     },
                     free_ends: d

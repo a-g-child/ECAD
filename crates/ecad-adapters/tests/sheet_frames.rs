@@ -9,6 +9,7 @@ fn setup() -> (Project, SheetId) {
     p.insert_sheet(
         DrawingSheet {
             entries: Default::default(),
+            folder: String::new(),
             inherited_variant: None,
             kind: ecad_domain::SheetKind::Schematic,
             template: None,

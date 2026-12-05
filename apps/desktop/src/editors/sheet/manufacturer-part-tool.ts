@@ -1,33 +1,21 @@
+import { PartPicker, reviewCatalogue } from '../../workspace/manufacturer-part-picker';
+/** Captured symbol/MFP choice; preview and draft queues retain the exact closed proposal. */
+import { ReferenceMapping } from '../../shared/controls/reference-mapping';
 import { AutomaticPreview } from '../../shared/tools/automatic-preview';
-/** One captured manufacturer review, retaining unfinished values and committing only closed proposals. */
 import { element } from '../../shared/controls/ui';
 import { dialogFrame } from '../../shared/controls/dialog-frame';
 import { field, options } from '../../shared/controls/form-fields';
 import { PreviewQueue } from '../../shared/tools/preview-queue';
 import { send, inputId, errorText } from '../../bridge/transport';
 import type { Reply } from '../../bridge/types';
-import type {
-  PartReview,
-  PartEdit,
-  DevicePartState,
-  ManufacturerPart,
-} from '../../bridge/manufacturer-part-types';
-import { ManufacturerSource } from './manufacturer-part-source';
-import { ManufacturerRequirements } from './manufacturer-part-requirements';
+import type { PartReview, PartEdit, ReferencePartEdit } from '../../bridge/manufacturer-part-types';
 export class ManufacturerPartTool {
   private dialog = element('dialog', 'settings-dialog');
   private device = element('select', 'property-input');
-  private part = element('select', 'property-input');
-  private source = new ManufacturerSource(
-    () => this.edited(),
-    () => this.renderMapping(),
-  );
-  private requirements = new ManufacturerRequirements(() => this.edited());
-  private mapping = element('fieldset', 'settings-form');
-  private acknowledgement = element('input');
-  private summary = element('div', 'settings-form');
-  private inventory = element('details', 'settings-form');
-  private note = element('p', 'settings-note');
+  private fixed = element('p', 'mapping-fixed-target');
+  private picker = new PartPicker();
+  private part = this.picker.select;
+  private mapping = new ReferenceMapping(() => this.edited());
   private error = element('p', 'settings-error');
   private applyButton = element('button', 'plain', 'Apply part mapping');
   private cancelButton = element('button', 'plain', 'Cancel');
@@ -35,14 +23,10 @@ export class ManufacturerPartTool {
   private token: string | null = null;
   private pending = false;
   private composing = false;
-  private dirty = false;
-  private mappings = new Map<string, HTMLSelectElement>();
+  private retainedError = false;
   private drafts = new PreviewQueue<{ review: string; edit: PartEdit }, Reply>(
     ({ review, edit }) =>
-      send({
-        type: 'manufacturer_parts',
-        request: { operation: 'draft', review, edit },
-      }),
+      send({ type: 'manufacturer_parts', request: { operation: 'draft', review, edit } }),
     () => {},
     (e) => {
       this.token = null;
@@ -67,20 +51,22 @@ export class ManufacturerPartTool {
   ) {
     this.dialog.setAttribute('aria-label', 'Manufacturer part mapping');
     this.error.setAttribute('role', 'alert');
-    const form = element('div', 'settings-form');
-    field(form, 'Real device', this.device);
-    field(form, 'Manufacturer part selection', this.part);
+    const form = element('div', 'part-mapping-sources');
+    const target = element('div');
+    target.append(this.device, this.fixed);
+    field(form, 'Symbol', target);
+    field(form, 'Manufacturer part', this.picker.root);
+    this.picker.root.removeAttribute('aria-label');
+    this.device.setAttribute('aria-label', 'Target symbol');
+    this.part.setAttribute('aria-label', 'Manufacturer part');
     this.device.onchange = () => {
       this.chooseDevice();
-      this.edited(false);
+      this.edited();
     };
     this.part.onchange = () => {
       this.choosePart();
-      this.edited(false);
+      this.edited();
     };
-    this.acknowledgement.type = 'checkbox';
-    field(form, 'Accept unverified declarations', this.acknowledgement);
-    this.acknowledgement.onchange = () => this.edited();
     this.applyButton.onclick = () => void this.work(() => this.commit());
     this.cancelButton.onclick = () => void this.work(() => this.cancel());
     this.dialog.addEventListener('compositionstart', () => {
@@ -99,26 +85,16 @@ export class ManufacturerPartTool {
       if (!this.pending && !this.composing) void this.work(() => this.cancel());
     });
     const actions = element('div', 'settings-actions');
-    actions.append(this.applyButton, this.cancelButton);
+    actions.append(this.cancelButton, this.applyButton);
     this.dialog.append(
       element('h2', '', 'Manufacturer part mapping'),
-      element(
-        'p',
-        'settings-note',
-        'Declare the part and device requirements independently. Map each physical part contact explicitly to a real terminal or Spare. Unknown declarations remain unverified; checked declarations cover only the modeled requirements.',
-      ),
       form,
-      this.note,
-      this.requirements.root,
-      this.source.root,
-      this.mapping,
-      this.inventory,
-      this.summary,
+      this.mapping.root,
       this.error,
       actions,
     );
     dialogFrame(this.dialog, 'devicePart', this.applyButton, this.cancelButton);
-    this.dialog.classList.add('review-dialog-wide');
+    this.dialog.classList.add('part-mapping-dialog', 'device-part-mapping-dialog');
     document.body.append(this.dialog);
   }
   get active() {
@@ -129,53 +105,45 @@ export class ManufacturerPartTool {
     this.drafts.reset();
     this.row = row;
     this.token = null;
-    this.pending = false;
-    this.composing = false;
-    this.dirty = false;
+    this.pending = this.composing = this.retainedError = false;
     this.error.textContent = '';
-    this.summary.replaceChildren();
     options(
       this.device,
-      row.devices.map((d) => ({ id: d.id, label: d.label })),
-      row.selected_device ?? row.devices[0]?.id ?? '',
+      row.devices.filter((d) => d.symbol).map((d) => ({ id: d.id, label: d.label })),
+      row.selected_device ?? row.devices.find((d) => d.symbol)?.id ?? '',
     );
-    options(this.part, [
-      { id: '', label: 'Unassigned' },
-      { id: row.new_part, label: 'New local part declaration' },
-      ...row.parts.map((p, i) => ({
-        id: p.key,
-        label: `${p.manufacturer} · ${p.order_code} · saved revision ${i + 1}`,
-      })),
-    ]);
+    this.picker.bind(
+      [
+        { id: '', label: 'Unassigned' },
+        ...row.parts.map((p) => ({ id: p.key, label: `${p.manufacturer} · ${p.order_code}` })),
+      ],
+      '',
+      reviewCatalogue(row),
+    );
+    this.device.hidden = !!row.selected_device;
+    this.fixed.hidden = !row.selected_device;
     this.chooseDevice();
-    try {
-      if (row.draft) {
+    if (row.draft) {
+      if ('kind' in row.draft && row.draft.kind === 'reference_mapping') {
         const draft = row.draft;
-        const device = row.devices.find((d) => d.id === draft.device);
-        if (device) {
-          this.device.value = device.id;
-          this.requirements.bind(device, draft.state);
-          this.part.value = draft.state.assignment?.part ?? '';
-          this.choosePart(draft.source ?? undefined, draft.state);
-          this.dirty = true;
-        } else
-          this.error.textContent = 'Retained device is unavailable. Cancel to release this review.';
-      }
-    } catch (e) {
-      this.error.textContent = `Retained draft could not be displayed: ${errorText(e)}. Cancel to release this review.`;
+        const d = row.devices.find(
+          (d) => d.id === draft.device && d.symbol?.body.key === draft.symbol,
+        );
+        if (
+          d &&
+          (!row.selected_device || d.id === row.selected_device) &&
+          (!draft.part || row.parts.some((p) => p.key === draft.part))
+        ) {
+          this.device.value = d.id;
+          this.part.value = draft.part;
+          this.choosePart(draft);
+        } else this.retainedError = true;
+      } else this.retainedError = true;
+      if (this.retainedError)
+        this.error.textContent =
+          'This retained draft uses an older or unavailable target. Cancel to release it before starting a new assignment.';
     }
-    this.inventory.replaceChildren(element('summary', '', 'Current device BOM'));
-    for (const d of row.devices) {
-      const selected = row.parts.find((p) => p.key === d.state.assignment?.part);
-      this.inventory.append(
-        element(
-          'p',
-          'settings-note',
-          `${d.label}: ${selected ? `${selected.manufacturer} ${selected.order_code}` : 'Unassigned'} · ${d.status}`,
-        ),
-      );
-    }
-    if (!this.error.textContent) this.automatic.refresh();
+    if (!this.retainedError) this.automatic.refresh();
     this.dialog.showModal();
     this.controls();
     this.owner.controls();
@@ -185,98 +153,49 @@ export class ManufacturerPartTool {
   }
   private chooseDevice() {
     const d = this.selected();
-    this.mappings.clear();
-    if (!d) {
-      this.note.textContent = 'Create a real device before assigning a manufacturer part.';
-      this.requirements.root.hidden = true;
-      this.source.root.hidden = true;
-      this.mapping.hidden = true;
-      return;
-    }
-    this.requirements.root.hidden = false;
-    this.requirements.bind(d, d.state);
-    this.part.value = d.state.assignment?.part ?? '';
-    this.note.textContent = d.editable
-      ? 'Requirements and mappings apply to this exact real device. Unassigning keeps its requirements.'
-      : 'Source-owned device: use Make local before changing requirements or selecting a part.';
-    this.choosePart(undefined, d.state);
+    this.fixed.textContent = d
+      ? `${d.label} · ${d.symbol?.body.name ?? ''}`
+      : 'No placed symbol available';
+    this.part.value = d?.state.assignment?.part ?? '';
+    this.choosePart();
   }
-  private choosePart(source?: ManufacturerPart, state?: DevicePartState) {
-    const row = this.row!;
-    this.mappings.clear();
+  private choosePart(draft?: ReferencePartEdit) {
     const d = this.selected();
-    const old = state ?? d?.state;
-    this.acknowledgement.checked =
-      old?.assignment?.part === this.part.value && old.assignment.allow_unverified;
-    this.source.root.hidden = !this.part.value;
-    this.mapping.hidden = !this.part.value;
-    if (!this.part.value) return;
-    const body = source ??
-      row.parts.find((p) => p.key === this.part.value) ?? {
-        key: row.new_part,
-        manufacturer: '',
-        order_code: '',
-        description: '',
-        source: '',
-        kind: 'device',
-        interface: null,
-        terminals: [],
-      };
-    this.source.bind(row, body, this.part.value === row.new_part);
-    this.renderMapping(
-      old?.assignment?.part === this.part.value ? new Map(old.assignment.terminals) : undefined,
+    let saved:
+      Partial<import('../../shared/controls/reference-mapping').ReferenceMappingValue> | undefined =
+      draft ?? (d?.mapping?.part === this.part.value ? d.mapping : undefined);
+    if (!saved && d?.state.assignment?.part === this.part.value) {
+      const physical = new Map(d.state.assignment.terminals);
+      const links = (d.symbol?.terminals ?? []).flatMap(([pin, terminal]) => {
+        const contact = [...physical].find(([, target]) => target === terminal)?.[0];
+        return contact ? [{ pin, connection: `terminal:${contact}` }] : [];
+      });
+      saved = { mode: 'custom', links };
+    }
+    saved ??= this.row?.mappings?.find(
+      (m) => m.symbol === d?.symbol?.body.key && m.part === this.part.value,
+    );
+    this.mapping.root.hidden = !!d?.symbol?.selection_only || !this.part.value;
+    this.mapping.bind(
+      d?.symbol?.body ?? null,
+      (this.row?.connections[this.part.value] ?? []).map((e) => ({ id: e.id, label: e.reference })),
+      saved,
     );
   }
-  private renderMapping(previous?: Map<string, string | null>) {
-    if (!this.row || !this.part.value) return;
-    const values =
-      previous ??
-      new Map([...this.mappings].map(([id, s]) => [id, s.value === 'spare' ? null : s.value]));
-    this.mapping.replaceChildren(element('legend', '', 'Explicit physical contact mapping'));
-    this.mappings.clear();
-    for (const [i, c] of this.source.value().terminals.entries()) {
-      const select = element('select', 'property-input');
-      options(
-        select,
-        [
-          { id: '', label: 'Choose explicitly' },
-          { id: 'spare', label: 'Spare physical contact' },
-          ...(this.selected()?.terminals ?? []).map(([id, label]) => ({
-            id,
-            label: `Real terminal ${label}`,
-          })),
-        ],
-        values.has(c.id) ? (values.get(c.id) ?? 'spare') : '',
-      );
-      field(this.mapping, `Map part contact ${c.designation || i + 1}`, select);
-      select.onchange = () => this.edited();
-      this.mappings.set(c.id, select);
-    }
-  }
-  private value(): PartEdit {
-    const row = this.row!;
+  private value(): ReferencePartEdit {
     return {
+      kind: 'reference_mapping',
       device: this.device.value,
-      source: this.part.value === row.new_part ? this.source.value() : null,
-      state: {
-        requirements: this.requirements.value(),
-        assignment: this.part.value
-          ? {
-              part: this.part.value,
-              terminals: [...this.mappings].map(([p, s]) => [
-                p,
-                s.value === 'spare' ? null : s.value,
-              ]),
-              allow_unverified: this.acknowledgement.checked,
-            }
-          : null,
-      },
+      symbol: this.selected()?.symbol?.body.key ?? '',
+      part: this.part.value,
+      ...(this.selected()?.symbol?.selection_only
+        ? { mode: 'selection' as const, links: [] }
+        : this.mapping.value()),
     };
   }
-  private edited(mark = true) {
-    if (mark) this.dirty = true;
+  private edited() {
     this.token = null;
-    this.summary.replaceChildren();
+    if (this.retainedError) return;
     this.error.textContent = '';
     if (this.row && this.selected() && !this.composing)
       this.drafts.propose({ review: this.row.review, edit: this.value() });
@@ -285,50 +204,31 @@ export class ManufacturerPartTool {
   }
   private controls() {
     this.dialog.setAttribute('aria-busy', String(this.automatic.busy));
-    for (const c of this.dialog.querySelectorAll<
-      HTMLInputElement | HTMLSelectElement | HTMLButtonElement
-    >('input,select,textarea,button'))
-      c.disabled = this.pending || (c instanceof HTMLButtonElement && this.composing);
-    this.device.disabled ||= this.dirty;
-    this.part.disabled ||=
-      (this.dirty && this.part.value === this.row?.new_part) || !this.selected()?.editable;
-    this.applyButton.disabled ||=
-      (!this.token && !this.automatic.busy) || !this.selected()?.editable;
-    this.source.setDisabled(this.pending || this.part.value !== this.row?.new_part);
-    this.acknowledgement.disabled = this.pending || !this.selected()?.editable;
-    this.requirements.root.disabled = this.pending || !this.selected()?.editable;
-    this.mapping.disabled = this.pending || !this.selected()?.editable;
+    const disabled = this.pending || this.retainedError || !this.selected()?.editable;
+    this.device.disabled = this.pending || this.retainedError;
+    this.picker.controls(disabled);
+    this.mapping.controls(disabled || this.composing);
+    this.applyButton.disabled =
+      disabled ||
+      this.composing ||
+      (!this.token && !this.automatic.busy) ||
+      (!!this.part.value && !this.selected()?.symbol?.selection_only && !this.mapping.complete);
+    this.cancelButton.disabled = this.pending || this.composing;
   }
   private async preview(current: () => boolean) {
     await this.drafts.drain();
-    if (!this.row || !current()) return;
+    if (!this.row || !current() || this.retainedError) return;
     this.token = null;
     const review = this.row.review;
     const reply = await send({
       type: 'manufacturer_parts',
       request: { operation: 'preview', review, edit: this.value() },
     });
-    if (!current()) return;
-    if (this.row?.review !== review) return;
+    if (!current() || this.row?.review !== review) return;
     const row = reply.manufacturer_parts;
     if (!row || row.review !== review) throw new Error('No matching part review returned');
     this.row = row;
     this.token = row.token;
-    this.summary.replaceChildren();
-    if (row.summary) this.summary.append(element('p', 'settings-note', row.summary));
-    for (const f of row.findings) {
-      const real = this.selected()?.terminals.find(([id]) => id === f.terminal)?.[1],
-        physical = this.part.value
-          ? this.source.value().terminals.find((t) => t.id === f.part_terminal)?.designation
-          : undefined;
-      this.summary.append(
-        element(
-          'p',
-          f.incompatible ? 'settings-error' : 'settings-note',
-          `${f.incompatible ? 'Incompatible' : 'Unverified'}${real ? ` · terminal ${real}` : ''}${physical ? ` · part ${physical}` : ''}: ${f.message}`,
-        ),
-      );
-    }
     this.error.textContent = row.error ?? '';
   }
   private async commit() {

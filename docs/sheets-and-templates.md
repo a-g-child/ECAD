@@ -130,7 +130,9 @@ Desktop loading opts into an in-memory preservation migration before establishin
 
 ## Inline variable authoring
 
-Template cells and free text now use a single multiline text field with inline `{{field}}` placeholders and a grouped variable picker, opened by button or right-click. Persistence remains typed literal/field runs; existing template revisions and project pins are unchanged. Literal delimiter escaping, captured caret insertion, local text undo and field/tool transaction boundaries are described in [decision 0053](decisions/0053-inline-template-variable-editing.md). This supersedes stacked run-entry controls as the authoring UI.
+Template **Sheet fields** offers custom text and presets for drawing, check and approval dates, sign-off names, drawing status and scale. Apply a field and insert it in cell or free text via **Insert variable → Sheet entries**. In **Sheets and paper**, type a separate value for each sheet. Clear its override to restore the template default. For a date shared across the project, set **Project issue date** in Project properties and insert **Project → Issue date**. Dates retain their entered spelling.
+
+Template cells and free text now use a single multiline text field with inline `{{field}}` placeholders displayed as pills for recognised fields, and a grouped variable picker, opened by button or right-click. Persistence remains typed literal/field runs; existing template revisions and project pins are unchanged. Literal delimiter escaping, captured caret insertion, local text undo and field/tool transaction boundaries are described in [decision 0053](decisions/0053-inline-template-variable-editing.md). This supersedes stacked run-entry controls as the authoring UI.
 
 ### Content-sized free text
 
@@ -169,3 +171,9 @@ and real sheets share the renderer and overflow diagnostics. See [decision 0060]
 Complete-family Duplicate and Save as new retain variant/layout-local identities, typed field bindings and portable assets under a fresh definition. Publication does not update project/default/sheet pins. See [ADR 0089](decisions/0089-template-definition-copies.md); selected-sheet adoption is described below; document-default adoption and typed custom value mapping are described in [ADR 0091](decisions/0091-document-defaults-and-sheet-entry-values.md).
 
 Reviewed selected-sheet template adoption now captures exact same-definition bodies, explicit variant mappings, live frames and list capacity before one atomic project edit. Changed inherited sheets become explicit pins; document/default and sibling pins remain unchanged. Undo restores exact prior intent and imported bodies. Reviewed document defaults and custom semantic value mapping are now implemented; see [ADR 0091](decisions/0091-document-defaults-and-sheet-entry-values.md). See [ADR 0090](decisions/0090-reviewed-template-revision-adoption.md).
+
+### Family and revision labels in saved-template choices
+
+Saved-template choosers group variants by definition identity. Their family headings use the alphabetically first authored variant name in the available family. Separate definitions with the same heading receive local ordinals. The sheet and default still retain the exact selected variant pin.
+
+Template library v2 records an append-only publication sequence when a publisher adds a new body. The chooser counts recorded publications per definition. Reopening or recommending a revision preserves its number. V1 files still open and round-trip, and a first new publication upgrades the library. Older bodies have no recorded number. A project can still open its bundled variant offline. The publication sequence belongs to the external catalogue. See [ADR 0174](decisions/0174-template-publication-labels.md). Revisit the derived family heading if separately editable family names are introduced.

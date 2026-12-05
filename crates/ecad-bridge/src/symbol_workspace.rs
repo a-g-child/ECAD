@@ -18,6 +18,8 @@ pub(crate) struct SymbolSession {
     pub base: Option<SymbolRef>,
     pub library_origin: bool,
     pub library_saved: Option<SymbolRef>,
+    /// Saving this draft requires its previously published catalogue body to still exist.
+    pub requires_library_base: bool,
     pub draft: Option<SymbolDraft>,
     pub pending: bool,
     pub gesture: bool,
@@ -37,6 +39,7 @@ impl SymbolSession {
 }
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct SymbolEditorRow {
+    pub connector_contacts: Option<u16>,
     pub definition: String,
     pub revision: Token,
     pub name: String,
@@ -70,6 +73,27 @@ fn snap_points(body: &SymbolContent) -> Vec<SymbolSnapPoint> {
             })
         };
         let bounds = match &item.shape {
+            SymbolArtworkShape::Path(points) if item.corner_radii != [0; 4] => {
+                for (i, (side, arc)) in DrawingRectangle::rounded_sides(points, item.corner_radii)
+                    .expect("validated rectangle")
+                    .into_iter()
+                    .enumerate()
+                {
+                    let SnapPrimitive::Segment(a, b) = side else {
+                        unreachable!()
+                    };
+                    add("Endpoint", a);
+                    add("Endpoint", b);
+                    if a != b {
+                        add("Midpoint", a.midpoint(b));
+                        primitives.push(((item.id, i), side));
+                    }
+                    if let Some(arc) = arc {
+                        primitives.push(((item.id, 4 + i), arc));
+                    }
+                }
+                DrawingRectangle::from_outline(points)
+            }
             SymbolArtworkShape::Path(points) => {
                 for (i, pair) in points.windows(2).enumerate() {
                     add("Endpoint", pair[0]);
@@ -206,6 +230,7 @@ impl DesktopBridge {
                 .collect(),
             revision: draft.revision().into(),
             name: draft.body().name().into(),
+            connector_contacts: draft.body().connector_contacts(),
             dirty: self.symbols.current.dirty(),
             pins: crate::symbol_artwork::pins(draft.body()),
             artwork: crate::symbol_artwork::rows(draft.body()),
@@ -308,6 +333,7 @@ impl DesktopBridge {
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct SymbolBodyRow {
+    pub connector_contacts: Option<u16>,
     pub key: String,
     pub name: String,
     pub pins: Vec<SymbolPinRow>,
@@ -337,6 +363,7 @@ impl DesktopBridge {
         bodies
             .into_iter()
             .map(|body| SymbolBodyRow {
+                connector_contacts: body.connector_contacts(),
                 key: key(body.reference()),
                 strokes: body
                     .strokes()
@@ -348,9 +375,11 @@ impl DesktopBridge {
                     })
                     .collect(),
                 name: format!(
-                    "{} · {} pins · {}",
+                    "{} · {} · {}",
                     body.name(),
-                    body.pins().len(),
+                    body.connector_contacts()
+                        .map(|n| format!("{n} contacts, cable attachment"))
+                        .unwrap_or_else(|| format!("{} pins", body.pins().len())),
                     &body.reference().revision.to_string()[26..]
                 ),
                 library: self

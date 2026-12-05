@@ -22,6 +22,8 @@ export class GridControl {
   private spacing = element('input');
   private visible = element('input');
   private snap = element('input');
+  private majorIntensity = element('input');
+  private minorIntensity = element('input');
   private style = segmentedChoice('Grid appearance', [
     { value: 'dots', label: 'Dots' },
     { value: 'lines', label: 'Lines' },
@@ -44,6 +46,11 @@ export class GridControl {
     this.dialog.dataset.focus = 'workspace';
     this.error.setAttribute('role', 'alert');
     this.visible.type = this.snap.type = 'checkbox';
+    for (const slider of [this.majorIntensity, this.minorIntensity]) {
+      slider.type = 'range';
+      slider.min = '0';
+      slider.max = '100';
+    }
     dimension(this.spacing, 'Grid spacing (µm)');
     const field = (label: string, input: HTMLElement) => {
       const row = element(input instanceof HTMLInputElement ? 'label' : 'div', 'grid-setting');
@@ -55,7 +62,7 @@ export class GridControl {
     apply.addEventListener('click', () => {
       const spacing = readDimension(this.spacing);
       if (!validGridSpacing(spacing)) {
-        this.error.textContent = 'Enter spacing between 0.001 mm and 4294967.295 mm.';
+        this.error.textContent = `Enter spacing between ${formatLength('1')} and ${formatLength('4294967295')} ${unitLabel()}.`;
         this.spacing.focus();
         return;
       }
@@ -64,6 +71,8 @@ export class GridControl {
           visible: this.visible.checked,
           snap: this.snap.checked,
           spacing,
+          majorIntensity: this.majorIntensity.valueAsNumber,
+          minorIntensity: this.minorIntensity.valueAsNumber,
           style: this.style.value as 'dots' | 'lines',
         },
         this.context!,
@@ -83,6 +92,8 @@ export class GridControl {
       field('Snap to grid', this.snap),
       field('Spacing', this.spacing),
       field('Appearance', this.style.root),
+      field('Major intensity', this.majorIntensity),
+      field('Minor intensity', this.minorIntensity),
       element(
         'p',
         'hint',
@@ -169,6 +180,8 @@ export class GridControl {
     this.visible.checked = p.visible;
     this.snap.checked = p.snap;
     this.style.value = p.style;
+    this.majorIntensity.valueAsNumber = p.majorIntensity;
+    this.minorIntensity.valueAsNumber = p.minorIntensity;
     writeDimension(this.spacing, p.spacing);
     this.error.textContent = '';
     this.dialog.showModal();

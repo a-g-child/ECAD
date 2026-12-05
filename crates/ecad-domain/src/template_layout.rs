@@ -120,6 +120,14 @@ impl TemplateLayout {
         }
         Ok(self)
     }
+    /// Remove one artwork object by its variant-local identity.
+    pub fn remove_graphic(&mut self, id: crate::TemplateGraphicId) {
+        self.graphics.retain(|graphic| graphic.id != id);
+    }
+    /// Remove one complete table, including its owned cells.
+    pub fn remove_table(&mut self, id: crate::TemplateTableId) {
+        self.tables.retain(|table| table.id() != id);
+    }
     /// Retained artwork in paint order, behind title-block tables.
     pub fn graphics(&self) -> &[crate::TemplateGraphic] {
         &self.graphics

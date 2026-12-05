@@ -89,6 +89,7 @@ fn independent_channels_inherit_per_property_and_survive_structure_storage_and_h
                 id: sheet,
                 kind: SheetKind::Cover,
                 template: Some(SheetTemplate::Saved(pin)),
+                folder: String::new(),
                 inherited_variant: None,
                 number: "1".into(),
                 title: "Styled cover".into(),

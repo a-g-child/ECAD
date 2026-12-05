@@ -4,7 +4,39 @@ use crate::path::SheetPrimitive;
 impl DesktopBridge {
     pub(super) fn tool(&mut self, request: Request) -> Result<Response, BridgeError> {
         match request {
+            Request::PreviewLineModification {
+                session,
+                first,
+                second,
+                distance,
+            } => self
+                .line_tool
+                .as_mut()
+                .ok_or_else(|| BridgeError::new("line", "Start a line tool first."))?
+                .preview(self.document.session(), &session, first, second, &distance),
+            Request::CommitLineModification { token, input } => {
+                let tool = self
+                    .line_tool
+                    .as_mut()
+                    .ok_or_else(|| BridgeError::new("line", "Start a line tool first."))?;
+                let invocation = tool.commit(&token, input_id(&input)?)?;
+                let mut response = self.invoke(invocation)?;
+                if let Some(tool) = &mut self.line_tool {
+                    tool.context.revision = Some(self.document.session().revision());
+                    tool.context.selection.clear();
+                    let session = format!(
+                        "line:{}:{}",
+                        self.move_serial,
+                        self.document.session().revision().get()
+                    );
+                    response.request = Some(tool.op.action().into());
+                    response.line_session = Some(session.clone());
+                    *tool = crate::line_tool::LineTool::new(session, tool.context.clone(), tool.op);
+                }
+                Ok(response)
+            }
             Request::BeginSymbol {
+                connector,
                 mapping,
                 symbol,
                 context,
@@ -18,10 +50,11 @@ impl DesktopBridge {
                     .checked_add(1)
                     .ok_or_else(|| BridgeError::new("symbol", "Tool identity exhausted"))?;
                 let body = self.placement_body(symbol.as_deref())?;
-                let tool = crate::symbol_pointer::SymbolPointer::begin(
-                    self.document.session(),
-                    context,
+                let text = designation.clone();
+                let proposal = self.prepare_symbol_proposal(
+                    &context,
                     crate::symbol_placement::PlacementValues {
+                        connector,
                         device,
                         designation,
                         position,
@@ -29,6 +62,12 @@ impl DesktopBridge {
                         mapping,
                     },
                     body,
+                )?;
+                let tool = crate::symbol_pointer::SymbolPointer::begin(
+                    self.document.session(),
+                    context,
+                    proposal,
+                    text,
                     self.move_serial,
                 )?;
                 let response = tool.response();

@@ -13,10 +13,9 @@ export function registerSheetEditingTests({ page, button, until, bounds, project
     await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
     await clickCommand(p, 'Sheets and paper');
     await dialog(p).waitFor();
-    await until(async () => !(await control(p, 'Preview sheet').isDisabled()));
+    await until(async () => !(await control(p, 'Close').isDisabled()));
   }
   async function apply(p) {
-    await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
     await control(p, 'Apply sheet').click();
     await dialog(p).waitFor({ state: 'hidden' });
@@ -134,7 +133,6 @@ export function registerSheetEditingTests({ page, button, until, bounds, project
     await dialog(p)
       .getByRole('combobox', { name: 'Placed drawing view' })
       .selectOption(original.drawing.views[0].id);
-    await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
     assert.equal((await projectSheetIds(p)).length, 0);
     assert.deepEqual((await stored()).sheets, []);

@@ -1,5 +1,7 @@
 /** Shared SVG paths; unknown names must never silently become a different command. */
 export const iconPaths = {
+  settings:
+    'M9.5 3h5l.5 2.5 2 .9 2.2-1.1 2.4 4.2-1.9 1.7v2.1l1.9 1.7-2.4 4.2-2.2-1.1-2 .9-.5 2.5h-5L9 19l-2-.9-2.2 1.1L2.4 15l1.9-1.7v-2.1L2.4 9.5l2.4-4.2L7 6.4l2-.9z M15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 0 0 7 0',
   lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
   unlock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0 M12 14v3',
   ruler: 'M3 5h18v14H3z M7 5v6 M12 5v9 M17 5v6',
@@ -13,6 +15,8 @@ export const iconPaths = {
   cell: 'M3 4h18v16H3z M3 9h18 M10 9v11 M10 14h11',
   pinPoint: 'M2 12h10 M12 9h6v6h-6z M18 6v12',
   line: 'M4 20 20 4 M2 18h4v4H2z M18 2h4v4h-4z',
+  fillet: 'M4 21v-9a8 8 0 0 1 8-8h9',
+  chamfer: 'M4 21v-9l8-8h9',
   rectangle: 'M3 5h18v14H3z',
   polygon: 'M7 3h10l5 9-5 9H7l-5-9z',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',

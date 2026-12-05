@@ -63,6 +63,7 @@ fn default_group_hint_depends_on_exact_metadata_and_identity_not_just_its_title_
     project
         .insert_drawing_document(
             ProjectDrawingDocument {
+                folders: Default::default(),
                 id: DrawingDocumentId::new(2).unwrap(),
                 number: "2".into(),
                 ..initial.clone()

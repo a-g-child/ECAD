@@ -1,12 +1,12 @@
 # Interface themes
 
-ECAD's interface palette, light/dark mode and density are independent workspace
+ŒCAD's interface palette, light/dark mode and density are independent workspace
 preferences. This contract covers application chrome; authored drawing colours,
 paper, images and electrical meaning keep their existing document/render owners.
-New workspaces default to Charcoal, a neutral light/dark palette with a subdued blue selection. Legacy version 1 preferences retain Verdant. Other palette choices are Verdant (green), Harbour (cool blue) and Kiln
+New workspaces default to Charcoal, a neutral light/dark palette with a subdued blue selection. Prism shares the Charcoal surfaces and uses violet for primary actions and templates, blue for selections and sheets, and pink for symbols. Its focus rings blend pink into violet along the control border. Legacy version 1 preferences retain Verdant. Other palette choices are Verdant (green), Harbour (cool blue) and Kiln
 (warm copper), plus Cobalt (blue), Tangerine (orange), Teal and Tomato
 on neutral grey structural surfaces, each with light and dark variants. System
-follows the OS mode without changing the chosen palette. These are ECAD-owned palettes.
+follows the OS mode without changing the chosen palette. These are ŒCAD-owned palettes.
 
 Sheet, template and symbol canvases layer the shared `--canvas-surround-gradient`
 over their theme's `--canvas-surround` colour. The static radial gradient adds a
@@ -25,7 +25,7 @@ Source reviewed on 2026-11-21:
 
 SolidCraft separates theme tokens from its UI kit and built-in looks. The token
 contract provides surface/control roles and tab accent ramps, while the host
-resolves theme inputs. Its implementation uses Rust/egui; ECAD uses DOM/CSS
+resolves theme inputs. Its implementation uses Rust/egui; ŒCAD uses DOM/CSS
 inside Tauri, so it is not a drop-in CSS framework.
 
 The current licence explicitly includes the theme tokens, palettes, UI kit and
@@ -81,8 +81,8 @@ session choice and report the failure. Palette changes do not enter project undo
 
 The offline token check requires at least 4.5:1 for normal/muted chrome text,
 selected labels and primary button labels, plus 3:1 for editor identity glyphs.
-It covers all sixteen variants and verifies the selected fill/ink pairs.
-Charcoal uses light ink on subdued dark selections. The other dark-mode palettes use saturated fills with dark text and icons.
+It covers all eighteen variants and verifies the selected fill/ink pairs.
+Charcoal and Prism use light ink on subdued dark selections. The other dark-mode palettes use saturated fills with dark text and icons.
 Selection foregrounds override semantic icon and muted metadata colours, and
 hover preserves the selected fill. Light mode uses an explicit white or dark
 foreground paired with each fill. Focus/outline ink can be darker than the

@@ -15,7 +15,7 @@ pub enum SymbolLibraryOperation {
     Metadata,
     /// Recommend a selected exact revision.
     Recommend,
-    /// Soft-remove a definition.
+    /// Permanently delete a catalogue definition after confirmation.
     Remove,
     /// Restore a soft-removed definition.
     Restore,
@@ -62,7 +62,7 @@ pub(crate) fn register(registry: &mut ActionRegistry) {
         (RemoveCategory, "Remove empty symbol category"),
         (Metadata, "Save symbol details"),
         (Recommend, "Recommend symbol revision"),
-        (Remove, "Remove symbol from library"),
+        (Remove, "Delete symbol from library"),
         (Restore, "Restore symbol"),
         (Publish, "Save symbol revision to library"),
         (Import, "Add project symbol to library"),

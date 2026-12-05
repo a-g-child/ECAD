@@ -77,7 +77,6 @@ export function registerTerminationReview({
       await open();
       await dialog.getByText('No sheet currently places this view', { exact: true }).waitFor();
       await dialog.getByRole('combobox', { name: 'Target terminal', exact: true }).selectOption('');
-      await dialog.getByRole('button', { name: 'Preview endpoint change', exact: true }).click();
       await until(async () => (await dialog.getByRole('alert').innerText()).length > 0);
       assert.equal(
         await dialog
@@ -87,7 +86,6 @@ export function registerTerminationReview({
       );
       await chooseRoute(source.id).selectOption('free');
       await chooseRoute(routeId).selectOption('free');
-      await dialog.getByRole('button', { name: 'Preview endpoint change', exact: true }).click();
       await until(
         async () =>
           !(await dialog
@@ -122,7 +120,6 @@ export function registerTerminationReview({
       assert.equal(await chooseRoute(routeId).locator('option').count(), 2);
       await chooseRoute(source.id).selectOption(`anchor:${target.id}`);
       await chooseRoute(routeId).selectOption('remove');
-      await dialog.getByRole('button', { name: 'Preview endpoint change', exact: true }).click();
       await until(
         async () =>
           !(await dialog
@@ -141,7 +138,6 @@ export function registerTerminationReview({
         .selectOption(other);
       await chooseRoute(source.id).selectOption(`anchor:${target.id}`);
       await chooseRoute(routeId).selectOption('remove');
-      await dialog.getByRole('button', { name: 'Preview endpoint change', exact: true }).click();
       await until(
         async () =>
           !(await dialog

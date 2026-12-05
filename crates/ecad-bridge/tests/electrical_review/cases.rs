@@ -109,7 +109,7 @@ fn conductor_first_selects_existing_route_and_reroutes_without_new_connectivity(
     let c = ctx(&b, json!([selected]));
     call(
         &mut b,
-        json!({"type":"action","context":c,"action":"drawing.selection.delete"}),
+        json!({"type":"action","context":c,"action":"drawing.selection.remove_from_drawing"}),
     )
     .unwrap();
     let unrouted = snap(&b);
@@ -153,7 +153,7 @@ fn routing_requires_selected_conductor_and_rejects_wrong_endpoints_or_new_choice
     let c = ctx(&b, json!([selected]));
     call(
         &mut b,
-        json!({"type":"action","context":c,"action":"drawing.selection.delete"}),
+        json!({"type":"action","context":c,"action":"drawing.selection.remove_from_drawing"}),
     )
     .unwrap();
     let first = begin_route(&mut b);

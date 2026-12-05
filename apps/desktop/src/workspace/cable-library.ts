@@ -1,3 +1,4 @@
+import { catalogueItemMenu } from '../shared/controls/catalogue-item-menu';
 import { catalogueInspector } from '../shared/controls/catalogue-inspector';
 import { catalogueCategories } from '../shared/controls/catalogue-categories';
 import { resizeCataloguePanes } from '../shared/controls/catalogue-panes';
@@ -21,7 +22,12 @@ export class CableLibrary {
   private heading = element('strong');
   private modified = element('span', 'pane-tag');
   private search = element('input', 'library-search');
-  private results = new CableResults(this.search, (row) => this.select(row));
+  private itemMenu = catalogueItemMenu<LibraryCable>(
+    'Cable type actions',
+    (row) => !this.busy && !this.composing && this.select(row),
+    () => ['use', 'duplicate', 'revise', 'remove', 'restore'].map((id) => this.buttons.get(id)!),
+  );
+  private results = new CableResults(this.search, (row) => this.select(row), this.itemMenu.bind);
   private revisions = element('select', 'property-input');
   private note = element('p', 'settings-note');
   private error = element('p', 'settings-error');
@@ -60,6 +66,7 @@ export class CableLibrary {
         this.renderResults();
       },
       (row) => this.select(row),
+      this.itemMenu.bind,
     );
     this.fields = new CableFields(
       () => this.pending('cable'),
@@ -81,25 +88,21 @@ export class CableLibrary {
     toolbar.append(
       this.button(
         'new',
-        commandButton('New cable type', 'add', ''),
+        commandButton('New cable type', 'add'),
         () => void this.mutate('new', { kind: 'empty' }),
-      ),
-      this.button(
-        'duplicate',
-        commandButton('Duplicate cable type', 'duplicate', 'Duplicate'),
-        () => void this.mutate('duplicate', { kind: 'selected', key: this.selected?.key }),
-      ),
-      this.button(
-        'use',
-        commandButton('Create cable from type…', 'cable'),
-        () => void this.mutate('use', { kind: 'selected', key: this.selected?.key }),
       ),
       this.button(
         'reload',
         commandButton('Reload cable library', 'reload', ''),
         () => void this.mutate('reload', { kind: 'empty' }),
       ),
+      this.button(
+        'use',
+        commandButton('Create cable from type…', 'cable'),
+        () => void this.mutate('use', { kind: 'selected', key: this.selected?.key }),
+      ),
     );
+    this.buttons.get('use')!.classList.add('primary', 'cable-create');
     this.search.setAttribute('aria-label', 'Search cable library');
     this.search.placeholder = 'Search cables, tags, categories and properties';
     this.search.addEventListener('input', () => this.renderResults());
@@ -128,14 +131,22 @@ export class CableLibrary {
         () => void this.mutate('save', this.fields.value(this.selected?.key ?? null)),
       ),
       this.button(
-        'revise',
-        commandButton('New cable revision', 'add', 'New revision'),
-        () => void this.mutate('revise', this.fields.value(this.selected?.key ?? null)),
-      ),
-      this.button(
         'revert',
         commandButton('Revert library fields', 'undo', 'Revert'),
         () => void this.revert(),
+      ),
+    );
+    const itemActions = element('div', 'symbol-action-row');
+    itemActions.append(
+      this.button(
+        'duplicate',
+        commandButton('Duplicate cable type', 'duplicate', 'Duplicate'),
+        () => void this.mutate('duplicate', { kind: 'selected', key: this.selected?.key }),
+      ),
+      this.button(
+        'revise',
+        commandButton('New cable revision', 'add', 'New revision'),
+        () => void this.mutate('revise', this.fields.value(this.selected?.key ?? null)),
       ),
       this.button(
         'remove',
@@ -152,13 +163,13 @@ export class CableLibrary {
     detailHeader.append(this.heading, this.modified);
     const details = catalogueInspector(
       'cable-library-inspector',
-      [detailHeader, this.revisions, this.fields.root],
+      [detailHeader, this.revisions, itemActions, this.fields.root],
       actions,
     );
     const content = element('div', 'cable-library-content');
     content.append(sidebar, this.results.root, details);
     resizeCataloguePanes(content, 'cable');
-    this.workspace.append(header, toolbar, content, this.note, this.error);
+    this.workspace.append(header, toolbar, content, this.note, this.error, this.itemMenu.menu);
     this.workspace.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || this.composing)
         return;
@@ -335,14 +346,19 @@ export class CableLibrary {
       );
     }
     this.revisions.value = row?.key ?? '';
+    this.renderResults();
     this.fields.root.parentElement?.scrollTo({ top: 0 });
     this.controls();
     return true;
   }
   private renderResults() {
     if (!this.data) return;
-    const current = currentCableTypes(this.data.revisions).filter((r) =>
+    const matching = this.data.revisions.filter((r) =>
       matchesCable(r, this.data!.categories, this.search.value),
+    );
+    const selected = matching.find((r) => r.key === this.selected?.key);
+    const current = currentCableTypes(matching).map((row) =>
+      selected?.definition === row.definition ? selected : row,
     );
     this.tree.render(this.data, this.scope, current, this.search.value);
     const rows = current.filter((r) =>
@@ -464,6 +480,8 @@ export class CableLibrary {
     }
   }
   private controls() {
+    if (this.itemMenu.menu.open) this.itemMenu.menu.close();
+    this.results.controls(this.composing);
     const context = this.owner.context();
     const locked = this.busy || this.composing || this.fields.loading;
     const interrupted = this.dirty === 'interrupted';
@@ -501,6 +519,8 @@ export class CableLibrary {
     this.buttons.get('category')!.disabled ||= cable;
     this.buttons.get('category_remove')!.disabled ||= !this.categoryId.value;
     this.buttons.get('revert')!.disabled ||= !this.dirty;
+    this.buttons.get('remove')!.hidden = !this.selected || this.selected.removed;
+    this.buttons.get('restore')!.hidden = !this.selected?.removed;
     this.buttons.get('remove')!.disabled ||= !this.selected || this.selected.removed;
     this.buttons.get('restore')!.disabled ||= !this.selected?.removed;
     this.buttons.get('use')!.disabled ||=

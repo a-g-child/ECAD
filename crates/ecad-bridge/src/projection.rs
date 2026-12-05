@@ -166,6 +166,9 @@ pub(crate) fn snapshot(
         ));
         scene.push(crate::symbol_rows::symbol(project, value));
     }
+    for link in project.symbol_cable_links() {
+        scene.push(crate::connector_edits::cable_row(project, link));
+    }
     for a in drawing.terminal_anchors() {
         let device = project
             .device(
@@ -192,6 +195,8 @@ pub(crate) fn snapshot(
         }
         scene.push(row);
     }
+    let captions = crate::object_label_rows::rows(project, &scene);
+    scene.extend(captions);
     let mut context = ActionContext::for_session(session);
     context.view = drawing.views().next().map(|v| v.id);
     let actions = registry
@@ -201,8 +206,19 @@ pub(crate) fn snapshot(
                 d.handler,
                 ActionHandler::SymbolLibrary(_)
                     | ActionHandler::CableLibrary(_)
+                    | ActionHandler::ManufacturerLibrary(_)
                     | ActionHandler::Symbol(SymbolOperation::Open | SymbolOperation::New)
                     | ActionHandler::Editor(_)
+                    | ActionHandler::CopySheet
+                    | ActionHandler::MoveSheetFolder
+                    | ActionHandler::RenameSheet
+                    | ActionHandler::DeleteSheet
+                    | ActionHandler::DuplicateSheet
+                    | ActionHandler::PlaceGlobalLabel
+                    | ActionHandler::NamedNets
+                    | ActionHandler::NewSheetFolder
+                    | ActionHandler::RemoveSheetFolder
+                    | ActionHandler::PasteSheet
                     | ActionHandler::Sheets
                     | ActionHandler::TemplateLibrary
                     | ActionHandler::NewSheet(_)
@@ -211,6 +227,8 @@ pub(crate) fn snapshot(
                     | ActionHandler::AppearanceSettings
                     | ActionHandler::Bom(_)
                     | ActionHandler::ExportBom(_)
+                    | ActionHandler::ModifyLine(_)
+                    | ActionHandler::RectangleCorners(_)
                     | ActionHandler::RepeatShape
                     | ActionHandler::CameraViews
                     | ActionHandler::ToggleExplorer
@@ -235,10 +253,16 @@ pub(crate) fn snapshot(
                     | ActionHandler::DrawingSettings
                     | ActionHandler::Picture
                     | ActionHandler::PlaceSymbol
+                    | ActionHandler::CopySelection
+                    | ActionHandler::PasteSelection
+                    | ActionHandler::ConvertConnection
+                    | ActionHandler::DrawCable
+                    | ActionHandler::Connectors
                     | ActionHandler::ConnectTerminals
                     | ActionHandler::DrawingGrid { .. }
                     | ActionHandler::EditRouteSegment
                     | ActionHandler::DeleteDrawing
+                    | ActionHandler::RemoveDrawing
                     | ActionHandler::CreateLabel
                     | ActionHandler::CreatePolyline
                     | ActionHandler::FitDrawing
@@ -269,11 +293,25 @@ pub(crate) fn snapshot(
                     | ActionHandler::ExportWireList
             );
             let mut target = context.clone();
-            if d.handler == ActionHandler::FitDrawing
-                && let Some(sheet) = project.sheets().first()
+            if matches!(
+                d.handler,
+                ActionHandler::FitDrawing
+                    | ActionHandler::CopySheet
+                    | ActionHandler::MoveSheetFolder
+                    | ActionHandler::RenameSheet
+                    | ActionHandler::DeleteSheet
+                    | ActionHandler::DuplicateSheet
+            ) && let Some(sheet) = project.sheets().first()
             {
                 target.sheet = Some(sheet.id);
                 target.view = sheet.placement.as_ref().map(|p| p.view);
+            }
+            match d.handler {
+                ActionHandler::CopySheet | ActionHandler::PasteSheet => {
+                    target.focus = ActionFocus::ProjectTree
+                }
+                ActionHandler::PasteSelection => target.focus = ActionFocus::Canvas,
+                _ => {}
             }
             let state = registry.state(&d.id, &target, Some(session));
             ActionRow {
@@ -288,6 +326,7 @@ pub(crate) fn snapshot(
                             d.handler,
                             ActionHandler::EditRouteSegment
                                 | ActionHandler::DeleteDrawing
+                                | ActionHandler::RemoveDrawing
                                 | ActionHandler::FindInExplorer
                                 | ActionHandler::LocateOnDrawing
                                 | ActionHandler::Properties
@@ -313,7 +352,25 @@ pub(crate) fn snapshot(
         })
         .collect();
     Snapshot {
+        global_labels: crate::net_labels::rows(project),
+        cable_cores: project
+            .cables()
+            .map(|c| {
+                (
+                    c.id().to_string(),
+                    c.conductors()
+                        .map(|w| (w.to_string(), crate::object_caption::conductor(project, w)))
+                        .collect(),
+                )
+            })
+            .collect(),
+        named_nets: project
+            .named_nets()
+            .iter()
+            .map(|(id, name)| (id.to_string(), name.clone()))
+            .collect(),
         project_id: project.id().to_string(),
+        connectors: crate::connector_edits::rows(project),
         hierarchy_trail: vec![],
         design_search: crate::design_search::rows(project),
         object_links: crate::object_links::rows(project),
@@ -360,6 +417,7 @@ pub(crate) fn snapshot(
         ),
         path: path.map(|p| p.to_string_lossy().into_owned()),
         dirty: session.is_dirty(),
+        can_undo_sheet_deletion: session.can_undo_sheet_deletion(),
         views: drawing
             .views()
             .map(|v| ViewRow {
@@ -386,6 +444,7 @@ pub(crate) fn demo() -> Result<Project, BridgeError> {
         })?;
         for (id, terminal, x) in [(1, 101, 0), (2, 201, 50000), (3, 301, 100000)] {
             project.insert_terminal_anchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: AnchorId::new(id).expect("constant"),
                 view,
                 terminal: TerminalId::new(terminal).expect("constant"),
@@ -457,6 +516,7 @@ pub(crate) fn demo() -> Result<Project, BridgeError> {
         project.insert_sheet(
             DrawingSheet {
                 entries: Default::default(),
+                folder: String::new(),
                 inherited_variant: None,
                 kind: ecad_domain::SheetKind::Schematic,
                 template: None,
@@ -501,11 +561,14 @@ pub(crate) fn label(project: &Project, l: &DrawingLabel) -> SceneRow {
         _ => "sans-serif".into(),
     };
     SceneRow {
+        corner_radii: None,
         rectangle_vertices: None,
         route_mode: None,
         route_free_ends: None,
         route_terminals: None,
         route_cable: None,
+        cable_symbols: None,
+        terminal_unused: false,
         route_wire_number: None,
         route_core_mark: None,
         junction_attached_ends: None,
@@ -551,6 +614,7 @@ pub(crate) fn label(project: &Project, l: &DrawingLabel) -> SceneRow {
         shape: "text".into(),
         points: vec![mm(l.position)],
         colour,
+        line_pattern: "solid",
         width,
         text_height: height,
         font,
@@ -561,6 +625,7 @@ pub(crate) fn polyline(project: &Project, p: &DrawingPolyline) -> SceneRow {
     let target = ObjectRef::Polyline(p.id);
     let (colour, width) = properties::stroke(project, target);
     SceneRow {
+        corner_radii: crate::rectangle::radii_row(p.corner_radii),
         rectangle_vertices: (p.ellipse
             || ecad_domain::DrawingRectangle::from_outline(&p.points).is_some())
         .then(|| {
@@ -573,6 +638,8 @@ pub(crate) fn polyline(project: &Project, p: &DrawingPolyline) -> SceneRow {
         route_free_ends: None,
         route_terminals: None,
         route_cable: None,
+        cable_symbols: None,
+        terminal_unused: false,
         route_wire_number: None,
         route_core_mark: None,
         junction_attached_ends: None,
@@ -585,14 +652,23 @@ pub(crate) fn polyline(project: &Project, p: &DrawingPolyline) -> SceneRow {
         target: target.into(),
         view: p.view.to_string(),
         label: match p.points.as_slice() {
+            _ if p.arc => "Circular arc",
             [a, b] if p.ellipse && a.x.abs_diff(b.x) == a.y.abs_diff(b.y) => "Circle",
             _ if p.ellipse => "Ellipse",
             _ => "Graphical path",
         }
         .into(),
-        shape: if p.ellipse { "ellipse" } else { "path" }.into(),
+        shape: if p.arc {
+            "arc"
+        } else if p.ellipse {
+            "ellipse"
+        } else {
+            "path"
+        }
+        .into(),
         points: p.points.iter().copied().map(mm).collect(),
         colour,
+        line_pattern: properties::line_pattern(project, target),
         width,
         text_height: 0.0,
         font: String::new(),
@@ -601,11 +677,14 @@ pub(crate) fn polyline(project: &Project, p: &DrawingPolyline) -> SceneRow {
 
 pub(crate) fn picture(p: &DrawingPicture) -> SceneRow {
     SceneRow {
+        corner_radii: None,
         rectangle_vertices: None,
         route_mode: None,
         route_free_ends: None,
         route_terminals: None,
         route_cable: None,
+        cable_symbols: None,
+        terminal_unused: false,
         route_wire_number: None,
         route_core_mark: None,
         junction_attached_ends: None,
@@ -627,6 +706,7 @@ pub(crate) fn picture(p: &DrawingPicture) -> SceneRow {
             }),
         ],
         colour: "#000000".into(),
+        line_pattern: "solid",
         width: 0.0,
         text_height: 0.0,
         font: String::new(),
@@ -640,6 +720,7 @@ pub(crate) fn route(project: &Project, r: &DrawingRoute) -> SceneRow {
     let wire = project.conductor(r.conductor).expect("route conductor");
     let endpoints = [ecad_domain::End::A, ecad_domain::End::B].map(|end| wire.endpoint(end));
     SceneRow {
+        corner_radii: None,
         rectangle_vertices: None,
         route_mode: Some(if r.mode == RouteMode::Orthogonal {
             "orthogonal"
@@ -656,6 +737,8 @@ pub(crate) fn route(project: &Project, r: &DrawingRoute) -> SceneRow {
         junction_attached_ends: None,
         route_junctions: None,
         route_conductor: Some(r.conductor.to_string()),
+        cable_symbols: None,
+        terminal_unused: false,
         route_cable: project
             .conductor_cable(r.conductor)
             .and_then(|id| project.cable(id))
@@ -676,6 +759,7 @@ pub(crate) fn route(project: &Project, r: &DrawingRoute) -> SceneRow {
         shape: "path".into(),
         points: r.points.iter().copied().map(mm).collect(),
         colour,
+        line_pattern: properties::line_pattern(project, target),
         width,
         text_height: 0.0,
         font: String::new(),

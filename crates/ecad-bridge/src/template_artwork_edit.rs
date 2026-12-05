@@ -99,10 +99,12 @@ impl ArtworkEditRow {
                 .into_iter()
                 .map(|p| {
                     Ok([
-                        p[0].parse::<i64>()
-                            .map_err(|_| error("Use signed integer micrometres".into()))?,
-                        p[1].parse::<i64>()
-                            .map_err(|_| error("Use signed integer micrometres".into()))?,
+                        p[0].parse::<i64>().map_err(|_| {
+                            error("Enter a valid coordinate within the supported range".into())
+                        })?,
+                        p[1].parse::<i64>().map_err(|_| {
+                            error("Enter a valid coordinate within the supported range".into())
+                        })?,
                     ])
                 })
                 .collect::<Result<Vec<_>, BridgeError>>()?;
@@ -126,10 +128,12 @@ impl ArtworkEditRow {
             };
             let parse = |p: [String; 2]| -> Result<[i64; 2], BridgeError> {
                 Ok([
-                    p[0].parse()
-                        .map_err(|_| error("Use signed integer micrometres".into()))?,
-                    p[1].parse()
-                        .map_err(|_| error("Use signed integer micrometres".into()))?,
+                    p[0].parse().map_err(|_| {
+                        error("Enter a valid coordinate within the supported range".into())
+                    })?,
+                    p[1].parse().map_err(|_| {
+                        error("Enter a valid coordinate within the supported range".into())
+                    })?,
                 ])
             };
             let start = parse(start)?;

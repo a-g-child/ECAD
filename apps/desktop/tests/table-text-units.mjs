@@ -50,6 +50,66 @@ export function registerTableTextUnits({ page, button, until }) {
     );
     await p.close();
   });
+  test('shared coordinate paths and field captions retain exact values across measurement units', async () => {
+    const p = await page({ electrical: false, units: 'mm' });
+    try {
+      const result = await p.evaluate(async () => {
+        const d = await import('/src/shared/controls/dimensions.ts');
+        const { field } = await import('/src/shared/controls/form-fields.ts');
+        const root = document.createElement('div');
+        document.body.append(root);
+        const scalar = document.createElement('input');
+        scalar.value = '3175';
+        d.dimension(scalar, 'Placement X µm');
+        field(root, 'Placement X µm', scalar);
+        const path = document.createElement('textarea');
+        const label = document.createElement('span');
+        path.value = '1,-2500; 3175,10000\n0,0; 5000,5000';
+        root.append(label, path);
+        d.dimensionPaths(path, 'Outlines (µm; x,y; x,y per line)', label);
+        const initial = [
+          scalar.value,
+          scalar.getAttribute('aria-label'),
+          root.querySelector('label span').textContent,
+          path.value,
+          label.textContent,
+        ];
+        d.setLengthUnit('in');
+        const retained = d.readDimension(path);
+        const inch = [
+          scalar.value,
+          scalar.getAttribute('aria-label'),
+          root.querySelector('label span').textContent,
+          label.textContent,
+        ];
+        path.value = '0.125,0; 1,2';
+        const edited = d.readDimension(path);
+        d.setLengthUnit('mm');
+        const converted = path.value;
+        root.remove();
+        return { initial, inch, retained, edited, converted };
+      });
+      assert.deepEqual(result.initial, [
+        '3.175',
+        'Placement X mm',
+        'Placement X mm',
+        '0.001,-2.5; 3.175,10\n0,0; 5,5',
+        'Outlines (mm; x,y; x,y per line)',
+      ]);
+      assert.deepEqual(result.inch, [
+        '0.125',
+        'Placement X in',
+        'Placement X in',
+        'Outlines (in; x,y; x,y per line)',
+      ]);
+      assert.equal(result.retained, '1,-2500; 3175,10000\n0,0; 5000,5000');
+      assert.equal(result.edited, '3175,0; 25400,50800');
+      assert.equal(result.converted, '3.175,0; 25.4,50.8');
+      assert.deepEqual(p.errors, []);
+    } finally {
+      await p.close();
+    }
+  });
   test('template cell caption and content formats inherit, bulk edit, reset, undo and reopen independently in mm', async () => {
     const p = await page({ electrical: false, units: 'mm' });
     const editor = p.getByRole('region', { name: 'Drawing template editor', exact: true });
@@ -218,8 +278,10 @@ export function registerTableTextUnits({ page, button, until }) {
     await p.getByRole('tab', { name: 'Library', exact: true }).click();
     await button(p, 'Drawing templates').click();
     await editor
-      .getByRole('combobox', { name: 'Saved template variants', exact: true })
-      .selectOption({ label: 'Cell fonts and mm' });
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Cell fonts and mm' })
+      .first()
+      .click();
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     assert.equal(await cells.first().locator('text').first().getAttribute('font-family'), 'serif');

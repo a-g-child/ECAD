@@ -1,3 +1,4 @@
+import type { BindCatalogueMenu } from '../../shared/controls/catalogue-item-menu';
 /** One sorted exact-revision result projection shared by list and lazy thumbnail presentations. */
 import type { LibraryRevision, SymbolLibraryData } from '../../bridge/types';
 import { commandButton, element } from '../../shared/controls/ui';
@@ -59,6 +60,7 @@ export class LibraryResults {
     private owner: {
       select: (row: LibraryRevision) => boolean;
       edit: (row: LibraryRevision) => void;
+      bindMenu: BindCatalogueMenu<LibraryRevision>;
       count: (visible: number) => void;
     },
   ) {
@@ -91,7 +93,7 @@ export class LibraryResults {
     }
     bar.append(search, this.grid.tools);
     this.table.append(this.body);
-    this.root.append(bar, this.viewport);
+    this.root.append(bar, this.grid.filterBar, this.viewport);
   }
   render(
     data: SymbolLibraryData,
@@ -173,10 +175,7 @@ export class LibraryResults {
     this.grid.markSort();
     const content = this.mode === 'list' ? this.table : element('div', 'symbol-thumbnail-grid');
     content.setAttribute('aria-label', 'Symbol library results');
-    const visible =
-      this.mode === 'list'
-        ? this.rows.filter((r) => this.grid.matches((k) => this.value(r, k)))
-        : this.rows;
+    const visible = this.rows.filter((r) => this.grid.matches((k) => this.value(r, k)));
     this.owner.count(visible.length);
     for (const row of visible) {
       const key = `${row.source}:${row.definition}`;
@@ -225,6 +224,7 @@ export class LibraryResults {
         : 'Saved revision';
       if (this.mode === 'list') {
         const tr = element('tr');
+        this.owner.bindMenu(tr, row);
         this.grid.bindResult(tr, key, () => this.owner.select(row));
         tr.addEventListener('dblclick', (event) => {
           if (!(event.target as Element).closest('[data-result-key]')) this.owner.edit(row);
@@ -237,6 +237,7 @@ export class LibraryResults {
         this.grid.markResult(tr, key, chosen);
         this.body.append(tr);
       } else {
+        this.owner.bindMenu(button, row);
         button.classList.toggle('selected', chosen);
         button.setAttribute(
           'aria-label',

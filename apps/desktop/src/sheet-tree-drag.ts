@@ -6,6 +6,7 @@ export class SheetTreeDrag {
   private drag: {
     id: string;
     document: string;
+    folder: string;
     order: string[];
     offset: number;
     context: Context;
@@ -15,6 +16,7 @@ export class SheetTreeDrag {
     private owner: {
       enabled: () => boolean;
       context: () => Context;
+      file: (id: string, folder: string, context: Context) => Promise<void>;
       move: (id: string, index: number, context: Context) => Promise<void>;
     },
   ) {
@@ -23,14 +25,7 @@ export class SheetTreeDrag {
       const document = this.snapshot?.drawing_documents.find(
         (d) => d.id === row?.dataset.sheetDocument,
       );
-      if (
-        !row ||
-        row.disabled ||
-        !document ||
-        !event.dataTransfer ||
-        !this.enabled() ||
-        document.sheets.length < 2
-      ) {
+      if (!row || row.disabled || !document || !event.dataTransfer || !this.enabled()) {
         event.preventDefault();
         return;
       }
@@ -38,6 +33,7 @@ export class SheetTreeDrag {
       this.drag = {
         id: row.dataset.sheet!,
         document: document.id,
+        folder: row.closest<HTMLElement>('details[data-folder]')?.dataset.folder ?? '',
         order: [...document.sheets],
         offset: this.snapshot!.sheets.findIndex((s) => s.id === document.sheets[0]),
         context: structuredClone(this.owner.context()),
@@ -53,7 +49,8 @@ export class SheetTreeDrag {
       if (!target) return;
       event.preventDefault();
       event.dataTransfer!.dropEffect = 'move';
-      this.mark(target.row, target.after);
+      if ('folder' in target) target.row.dataset.sheetDrop = 'folder';
+      else this.mark(target.row, target.after);
     });
     tree.addEventListener('dragleave', (event) => {
       if (!tree.contains(event.relatedTarget as Node | null)) this.mark(null);
@@ -63,6 +60,20 @@ export class SheetTreeDrag {
         drag = this.drag;
       if (target && drag && event.dataTransfer?.getData(sheetType) === drag.id) {
         event.preventDefault();
+        if (target.folder !== undefined) {
+          this.clear();
+          void owner.file(drag.id, target.folder, {
+            ...drag.context,
+            sheet: drag.id,
+            view: this.snapshot!.sheets.find((s) => s.id === drag.id)!.view,
+            selection: [],
+            route_segment: null,
+            route_segments: {},
+            cable_segments: {},
+            focus: 'tree',
+          });
+          return;
+        }
         const slot = drag.order.indexOf(target.row.dataset.sheet!) + Number(target.after);
         const from = drag.order.indexOf(drag.id);
         const index = slot - Number(from < slot);
@@ -91,15 +102,31 @@ export class SheetTreeDrag {
     return (event.target as Element).closest<HTMLButtonElement>('button[data-sheet]');
   }
   private target(event: DragEvent) {
+    if (!this.drag || !this.enabled() || !event.dataTransfer?.types.includes(sheetType))
+      return null;
+    const hit = event.target as Element;
+    if (
+      hit === this.tree ||
+      hit.matches('.project-root, .project-root > summary, .project-root > summary *')
+    ) {
+      // The background and project heading unfile within the sheet's own document.
+      const heading = this.tree.querySelector<HTMLElement>(
+        `summary[data-folder-document="${this.drag.document}"]`,
+      );
+      return heading && this.drag.folder ? { row: heading, folder: '' } : null;
+    }
+    const summary = hit.closest<HTMLElement>('summary[data-folder-document]');
+    if (summary?.dataset.folderDocument === this.drag.document) {
+      const folder = summary.parentElement?.dataset.folder ?? '';
+      return folder === this.drag.folder ? null : { row: summary, folder };
+    }
     const row = this.row(event);
     if (
-      !this.drag ||
-      !this.enabled() ||
       !row ||
       row.disabled ||
       row.dataset.sheetDocument !== this.drag.document ||
       !this.drag.order.includes(row.dataset.sheet!) ||
-      !event.dataTransfer?.types.includes(sheetType)
+      (row.closest<HTMLElement>('details[data-folder]')?.dataset.folder ?? '') !== this.drag.folder
     )
       return null;
     const bounds = row.getBoundingClientRect();

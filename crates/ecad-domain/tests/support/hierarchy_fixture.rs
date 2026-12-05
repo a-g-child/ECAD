@@ -38,6 +38,7 @@ pub fn pages(p: &mut Project) {
                 id: sheet(n),
                 kind: SheetKind::Schematic,
                 template: Some(SheetTemplate::StandardV1),
+                folder: String::new(),
                 inherited_variant: None,
                 entries: Default::default(),
                 number: n.to_string(),
@@ -152,6 +153,7 @@ pub fn fixture() -> Project {
     pages(&mut p);
     for (n, t, x) in [(1, 1, 10000), (2, 2, 50000)] {
         p.insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: AnchorId::new(n).unwrap(),
             view: ViewId::new(2).unwrap(),
             terminal: terminal(t),

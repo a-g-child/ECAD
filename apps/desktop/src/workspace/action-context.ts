@@ -8,6 +8,8 @@ export function makeActionContext(owner: {
   sheet: { id: string; view: string | null };
   selected: Target[];
   routeSegment?: number | null;
+  routeSegments?: Record<string, number[]>;
+  cableSegments?: Record<string, number[]>;
   symbol: Pick<SymbolEditor, 'selectionContext' | 'selectionsContext'>;
   template: Pick<TemplateEditor, 'selectionContext'>;
 }): Context {
@@ -36,6 +38,8 @@ export function makeActionContext(owner: {
     revision: owner.snapshot.revision,
     selection: [...owner.selected],
     route_segment: owner.routeSegment ?? null,
+    route_segments: owner.routeSegments ?? {},
+    cable_segments: owner.cableSegments ?? {},
     view: owner.sheet.view,
     sheet: owner.sheet.id || null,
     focus: !owner.sheet.id && owner.focus === 'canvas' ? 'workspace' : owner.focus,

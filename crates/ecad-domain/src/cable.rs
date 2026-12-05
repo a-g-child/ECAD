@@ -22,6 +22,7 @@ pub struct Cable {
     designation: String,
     class: String,
     endpoints: [CableEndpoint; 2],
+    connectors: [Option<crate::ConnectorRef>; 2],
     conductors: BTreeSet<ConductorId>,
     structure: crate::CableStructure,
 }
@@ -52,6 +53,7 @@ impl Cable {
             designation,
             class: String::new(),
             endpoints: [a, b],
+            connectors: [None; 2],
             conductors: members,
             structure: Default::default(),
         })
@@ -97,8 +99,31 @@ impl Cable {
             End::B => 1,
         }]
     }
+    /// Update an ordered whole-device overview endpoint on a detached cable value.
+    /// Installing the value validates all retained construction and core wiring.
+    pub fn with_endpoint(mut self, end: End, endpoint: CableEndpoint) -> Self {
+        self.endpoints[usize::from(end == End::B)] = endpoint;
+        self
+    }
     /// Iterate core identities deterministically.
     pub fn conductors(&self) -> impl ExactSizeIterator<Item = ConductorId> + '_ {
         self.conductors.iter().copied()
+    }
+}
+
+impl Cable {
+    /// Real connector at an ordered cable end; None retains the legacy whole-device/interface endpoint.
+    pub fn connector(&self, end: End) -> Option<crate::ConnectorRef> {
+        self.connectors[match end {
+            End::A => 0,
+            End::B => 1,
+        }]
+    }
+    /// Capture connector attachments without changing any core terminations.
+    /// # Errors
+    /// Existence, exclusivity and endpoint/contact ownership are validated on project insertion.
+    pub fn with_connectors(mut self, connectors: [Option<crate::ConnectorRef>; 2]) -> Self {
+        self.connectors = connectors;
+        self
     }
 }

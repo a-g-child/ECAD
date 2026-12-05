@@ -2,9 +2,28 @@
 use crate::*;
 pub(crate) fn register(registry: &mut ActionRegistry) {
     crate::symbol_library_actions::register(registry);
+    crate::manufacturer_library_actions::register(registry);
     crate::cable_library_actions::register(registry);
     crate::symbol_editor_actions::register(registry);
     for (id, label, description, handler) in [
+        (
+            "drawing.selection.copy",
+            "Copy",
+            "Copy selected drawing objects",
+            ActionHandler::CopySelection,
+        ),
+        (
+            "drawing.selection.paste",
+            "Paste",
+            "Place independent copies with new designations",
+            ActionHandler::PasteSelection,
+        ),
+        (
+            "drawing.connectors.edit",
+            "Connectors and cable attachments",
+            "Declare equipment ports, connect cables and manage unused contacts",
+            ActionHandler::Connectors,
+        ),
         (
             "drawing.conductor.termination",
             "Review wire endpoints",
@@ -38,7 +57,7 @@ pub(crate) fn register(registry: &mut ActionRegistry) {
         (
             "drawing.route.edit_segment",
             "Edit wire path",
-            "Drag a wire segment perpendicular to its direction, adding local elbows while keeping pin connections fixed",
+            "Move selected wire segments together or edit a segment or vertex while keeping pin connections fixed",
             ActionHandler::EditRouteSegment,
         ),
         (
@@ -54,16 +73,34 @@ pub(crate) fn register(registry: &mut ActionRegistry) {
             ActionHandler::PlaceSymbol,
         ),
         (
+            "drawing.cable.create",
+            "Draw cable",
+            "Draw an overview cable between single-contact symbols",
+            ActionHandler::DrawCable,
+        ),
+        (
+            "drawing.connection.convert",
+            "Convert wire or cable",
+            "Convert the selected single-contact wire or overview cable",
+            ActionHandler::ConvertConnection,
+        ),
+        (
             "drawing.conductor.create",
             "Draw wire",
-            "Draw wires freely, connect terminal pins, join floating ends or branch with junctions",
+            "Draw wires between terminal pins or cables between connector symbols; join floating wires or branch with junctions",
             ActionHandler::ConnectTerminals,
         ),
         (
             "drawing.selection.delete",
-            "Delete drawing selection",
-            "Remove selected drawing items; selected path sections require a reviewed electrical cut",
+            "Delete selection",
+            "Delete selected equipment and wires from the project and every drawing; Undo restores them",
             ActionHandler::DeleteDrawing,
+        ),
+        (
+            "drawing.selection.remove_from_drawing",
+            "Remove from drawing",
+            "Remove selected representations and touching paths from this view, keeping the electrical objects",
+            ActionHandler::RemoveDrawing,
         ),
     ] {
         let defaults = if handler == ActionHandler::DeleteDrawing {
@@ -80,6 +117,26 @@ pub(crate) fn register(registry: &mut ActionRegistry) {
                     })
                     .collect(),
             )
+        } else if matches!(
+            handler,
+            ActionHandler::CopySelection | ActionHandler::PasteSelection
+        ) {
+            let key = if handler == ActionHandler::CopySelection {
+                'c'
+            } else {
+                'v'
+            };
+            DefaultBindings::Suggested(vec![ScopedShortcut {
+                scope: BindingScope::Canvas,
+                sequence: KeySequence::new(vec![ShortcutChord {
+                    key: ShortcutKey::character(key).expect("letter"),
+                    modifiers: ShortcutModifiers {
+                        primary: true,
+                        ..Default::default()
+                    },
+                }])
+                .expect("binding"),
+            }])
         } else {
             DefaultBindings::Unbound
         };

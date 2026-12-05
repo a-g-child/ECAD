@@ -1,3 +1,4 @@
+import { AutomaticPreview } from './shared/tools/automatic-preview';
 import { dialogFrame } from './shared/controls/dialog-frame';
 /** Profile saves are personal settings; reviewed copies alone enter project history. */
 import type { Context, ProfileCatalog, ProfileImport, Reply } from './bridge/types';
@@ -17,7 +18,26 @@ export class ProfilesDialog {
   private message = element('div', 'settings-error');
   private reload = element('button', 'plain', 'Reload profiles');
   private save = element('button', 'plain', 'Save profile');
-  private preview = element('button', 'plain', 'Preview import');
+  private automatic = new AutomaticPreview(
+    async (current) => {
+      const reply = await send({
+        type: 'preview_profile_import',
+        context: this.context,
+        token: this.catalog!.token,
+        id: this.select.value,
+        fields: [...this.choices].filter(([, field]) => field.checked).map(([key]) => key),
+      });
+      if (!current()) return;
+      this.proposal = reply.profile_import;
+      this.renderReview();
+    },
+    (error) => {
+      this.invalidate();
+      this.message.classList.add('error');
+      this.message.textContent = errorText(error);
+    },
+    () => this.controls(),
+  );
   private applyButton = element('button', 'plain', 'Apply import');
   private closeButton = closeButton();
   private catalog: ProfileCatalog | null = null;
@@ -42,7 +62,7 @@ export class ProfilesDialog {
     this.name.title = 'Enter adds a line; Save profile stores these personal defaults.';
     this.message.setAttribute('role', 'status');
     const actions = element('div', 'settings-actions');
-    for (const node of [this.reload, this.save, this.preview, this.applyButton, this.closeButton]) {
+    for (const node of [this.reload, this.save, this.applyButton, this.closeButton]) {
       node.type = 'button';
       actions.append(node);
     }
@@ -56,7 +76,7 @@ export class ProfilesDialog {
       element(
         'p',
         'settings-note',
-        'Saving a profile changes personal defaults only. Select fields and preview their old/new project values before applying. Empty profile values clear project fields only when selected.',
+        'Saving a profile changes personal defaults only. Select fields to see their current and proposed project values. Empty profile values clear project fields only when selected.',
       ),
       library,
       this.body,
@@ -89,21 +109,6 @@ export class ProfilesDialog {
           const id = this.select.value;
           this.accept(reply.profiles!, id || undefined, this.name.value);
           this.message.textContent = reply.message;
-        }),
-    );
-    this.preview.addEventListener(
-      'click',
-      () =>
-        void this.work(async () => {
-          const reply = await send({
-            type: 'preview_profile_import',
-            context: this.context,
-            token: this.catalog!.token,
-            id: this.select.value,
-            fields: [...this.choices].filter(([, field]) => field.checked).map(([key]) => key),
-          });
-          this.proposal = reply.profile_import;
-          this.renderReview();
         }),
     );
     this.applyButton.addEventListener(
@@ -164,8 +169,7 @@ export class ProfilesDialog {
       check.setAttribute('aria-label', `Import ${row.label}`);
       check.checked = !!selected?.values[row.key];
       check.addEventListener('change', () => {
-        this.invalidate();
-        this.controls();
+        this.refresh();
       });
       caption.prepend(check);
       const field = textEditor('property-input property-text', 2);
@@ -181,10 +185,17 @@ export class ProfilesDialog {
     this.body.append(this.review);
     this.dirty = false;
     this.message.textContent = '';
+    this.refresh();
+  }
+  private refresh() {
     this.invalidate();
+    this.message.classList.remove('error');
+    this.message.textContent = '';
+    if (!this.dirty && this.select.value) this.automatic.refresh();
     this.controls();
   }
   private invalidate() {
+    this.automatic.reset();
     this.proposal = null;
     this.review.replaceChildren();
   }
@@ -193,7 +204,7 @@ export class ProfilesDialog {
     this.message.classList.remove('error');
     this.invalidate();
     this.message.textContent =
-      'Save before previewing an import, or Reload profiles to discard edits.';
+      'Save the profile to review its project changes, or reload to discard edits.';
     this.controls();
   }
   private controls() {
@@ -208,7 +219,7 @@ export class ProfilesDialog {
     ])
       field.disabled = this.pending;
     this.select.disabled = this.pending || this.dirty;
-    this.preview.disabled = this.pending || this.dirty || !this.select.value;
+    this.dialog.setAttribute('aria-busy', String(this.automatic.busy));
     this.applyButton.disabled = this.pending || !this.proposal;
   }
   private renderReview() {
@@ -230,15 +241,16 @@ export class ProfilesDialog {
       );
       this.review.append(row);
     }
-    this.review.scrollIntoView({ block: 'nearest' });
   }
   private async work(operation: () => Promise<void>) {
     if (this.pending) return;
     this.pending = true;
+    this.automatic.reset();
     this.message.classList.remove('error');
     this.message.textContent = '';
     this.controls();
     try {
+      await this.automatic.drain();
       await operation();
     } catch (error) {
       this.invalidate();

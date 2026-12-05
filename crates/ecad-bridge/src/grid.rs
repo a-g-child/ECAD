@@ -46,7 +46,7 @@ impl GridInput {
             .ok()
             .and_then(|n| DrawingLength::new(n).ok())
             .ok_or_else(|| {
-                BridgeError::new("grid", "Grid spacing must be between 1 and 4294967295 µm")
+                BridgeError::new("grid", "Grid spacing is outside the supported range")
             })?;
         Ok(self.enabled.then_some(DrawingGrid {
             origin: DrawingPoint { x: 0, y: 0 },

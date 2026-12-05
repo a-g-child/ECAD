@@ -47,3 +47,52 @@ pub fn plan_symbol_placement(
         candidate,
     })
 }
+
+/// Complete captured manufacturer selection for an automatically assigned new device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SymbolPlacementPart {
+    /// Exact offline reference evidence for the newly created occurrence.
+    pub mapping: Option<OccurrencePartMapping>,
+    /// Exact body to bundle for offline use.
+    pub body: Arc<ManufacturerPart>,
+    /// Validated occurrence assignment; unspecified electrical data remains Unverified.
+    pub state: DevicePartState,
+}
+/// Plan symbol placement and its captured default part in one undoable batch.
+/// # Errors
+/// Existing-device reassignment, missing/incompatible assignments and invalid placements reject.
+pub fn plan_mapped_symbol_placement(
+    project: &Project,
+    body: Arc<SymbolRevision>,
+    device: Option<Device>,
+    representation: SymbolRepresentation,
+    part: Option<SymbolPlacementPart>,
+) -> Result<SymbolPlacementPlan, ModelError> {
+    let device_id = device.as_ref().map(Device::id);
+    let mut plan = plan_symbol_placement(project, body, device, representation)?;
+    if let Some(part) = part {
+        let device = device_id.ok_or_else(|| {
+            ModelError::from(PartError::Invalid(
+                "Default parts apply only to newly placed equipment".into(),
+            ))
+        })?;
+        if part.state.assignment.as_ref().map(|a| a.part) != Some(part.body.reference()) {
+            return Err(
+                PartError::Invalid("Placement part and assignment must match".into()).into(),
+            );
+        }
+        for command in [
+            Command::InsertManufacturerPart(part.body),
+            Command::DevicePartChoice {
+                device,
+                mapping: part.mapping,
+                state: part.state,
+            },
+        ] {
+            command.apply(&mut plan.candidate)?;
+            plan.commands.push(command);
+        }
+        plan.candidate.validate()?;
+    }
+    Ok(plan)
+}

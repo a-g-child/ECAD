@@ -47,6 +47,8 @@ pub(crate) struct RequirementsRow {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AssignmentRow {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub selection_only: bool,
     pub part: String,
     pub terminals: Vec<(String, Option<String>)>,
     pub allow_unverified: bool,
@@ -65,7 +67,16 @@ pub(crate) struct Edit {
     pub state: StateRow,
 }
 #[derive(Clone, Debug, Serialize)]
+pub(crate) struct DeviceSymbolRow {
+    pub selection_only: bool,
+    pub connector: Option<String>,
+    pub body: crate::symbol_workspace::SymbolBodyRow,
+    pub terminals: Vec<(String, String)>,
+}
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct DeviceRow {
+    pub mapping: Option<crate::symbol_part_mapping::MappingRow>,
+    pub symbol: Option<DeviceSymbolRow>,
     pub id: String,
     pub label: String,
     pub terminals: Vec<(String, String)>,
@@ -83,6 +94,11 @@ pub(crate) struct FindingRow {
 }
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct ReviewRow {
+    pub catalogue_series: std::collections::BTreeMap<String, String>,
+    pub catalogue_numbers: std::collections::BTreeMap<String, String>,
+    pub mappings: Vec<crate::symbol_part_mapping::MappingRow>,
+    pub connections:
+        std::collections::BTreeMap<String, Vec<crate::part_reference_review::EndpointRow>>,
     pub review: String,
     pub token: Option<String>,
     pub new_part: String,
@@ -90,6 +106,14 @@ pub(crate) struct ReviewRow {
     pub selected_device: Option<String>,
     pub devices: Vec<DeviceRow>,
     pub parts: Vec<PartRow>,
+    pub catalogue_parts: Vec<String>,
+    pub catalogue_records:
+        std::collections::BTreeMap<String, crate::manufacturer_catalogue_rows::RecordRow>,
+    pub catalogue_pictures: std::collections::BTreeMap<
+        String,
+        crate::manufacturer_library_details::ReferencePictureRow,
+    >,
+    pub catalogue_warning: Option<String>,
     pub draft: Option<serde_json::Value>,
     pub findings: Vec<FindingRow>,
     pub summary: Option<String>,
@@ -100,9 +124,24 @@ pub(crate) struct Review {
     pub serial: u64,
     pub row: ReviewRow,
     pub proposal: Option<DevicePartPreview>,
+    pub catalogue_sources: Vec<std::sync::Arc<ecad_domain::ManufacturerPart>>,
 }
 impl Review {
     pub fn key(&self) -> String {
         format!("{}:{}", self.row.review, self.serial)
     }
+}
+
+#[derive(Default)]
+pub(crate) struct CatalogueSources {
+    pub catalogue_series: std::collections::BTreeMap<String, String>,
+    pub catalogue_numbers: std::collections::BTreeMap<String, String>,
+    pub mappings: Vec<crate::symbol_part_mapping::MappingRow>,
+    pub bodies: Vec<std::sync::Arc<ecad_domain::ManufacturerPart>>,
+    pub records: std::collections::BTreeMap<String, crate::manufacturer_catalogue_rows::RecordRow>,
+    pub pictures: std::collections::BTreeMap<
+        String,
+        crate::manufacturer_library_details::ReferencePictureRow,
+    >,
+    pub warning: Option<String>,
 }

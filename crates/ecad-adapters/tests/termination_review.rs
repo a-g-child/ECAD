@@ -40,6 +40,7 @@ fn fixture() -> Project {
         .unwrap();
         for n in 1..=3 {
             p.insert_terminal_anchor(TerminalAnchor {
+                label_offset: Default::default(),
                 id: a((v - 1) * 3 + n),
                 view,
                 terminal: t(n),

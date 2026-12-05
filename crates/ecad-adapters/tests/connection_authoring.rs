@@ -165,7 +165,7 @@ fn existing_connections_keep_ab_identity_select_existing_routes_and_never_infer_
     assert_eq!(d.session().project(), &before);
     invoke(
         &mut d,
-        "drawing.selection.delete",
+        "drawing.selection.remove_from_drawing",
         [ObjectRef::Route(RouteId::new(1).unwrap())].into(),
         ActionParameters::None,
         2,
@@ -239,7 +239,7 @@ fn mixed_graphical_deletion_removes_touching_routes_once_preserves_equipment_and
     );
     invoke(
         &mut d,
-        "drawing.selection.delete",
+        "drawing.selection.remove_from_drawing",
         [
             ObjectRef::Symbol(SymbolRepresentationId::new(1).unwrap()),
             ObjectRef::Anchor(AnchorId::new(12).unwrap()),

@@ -56,7 +56,7 @@ impl SymbolContent {
         if self.artwork().is_empty() {
             add(SymbolIssueKind::MissingArtwork, None);
         }
-        if self.pins().len() == 0 {
+        if self.pins().len() == 0 && self.connector_contacts().is_none() {
             add(SymbolIssueKind::MissingPins, None);
         }
         let mut counts = BTreeMap::<&str, usize>::new();

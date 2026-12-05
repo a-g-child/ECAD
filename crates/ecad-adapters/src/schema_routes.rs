@@ -15,6 +15,8 @@ struct AnchorData {
     view: String,
     terminal: String,
     position_um: [i64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    caption_offset_um: Option<[i64; 2]>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +64,8 @@ impl From<&DrawingDocument> for RoutedDrawingData {
                     view: anchor.view.to_string(),
                     terminal: anchor.terminal.to_string(),
                     position_um: [anchor.position.x, anchor.position.y],
+                    caption_offset_um: (anchor.label_offset != DrawingPoint::default())
+                        .then_some([anchor.label_offset.x, anchor.label_offset.y]),
                 })
                 .collect(),
             routes: drawing
@@ -101,6 +105,10 @@ impl TryFrom<RoutedDrawingData> for DrawingDocument {
         drawing.set_settings(settings)?;
         for anchor in data.anchors {
             drawing.insert_terminal_anchor(TerminalAnchor {
+                label_offset: anchor
+                    .caption_offset_um
+                    .map(|[x, y]| DrawingPoint { x, y })
+                    .unwrap_or_default(),
                 id: anchor.id.parse()?,
                 view: anchor.view.parse()?,
                 terminal: anchor.terminal.parse()?,

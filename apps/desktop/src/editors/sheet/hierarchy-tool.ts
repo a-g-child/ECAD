@@ -1,9 +1,18 @@
+import { AutomaticPreview } from '../../shared/tools/automatic-preview';
+import { hierarchyChoicePaths } from './hierarchy-choice-paths';
+import { distinctChoiceLabels } from '../../shared/controls/choice-labels';
 /** Captured hierarchy authoring and real-cable inspection, using the shared Rust action stream. */
 import type { Context, Reply } from '../../bridge/types';
 import type { HierarchyReview, HierarchyScene } from '../../bridge/hierarchy-types';
 import { closeButton, element } from '../../shared/controls/ui';
 import { dialogFrame } from '../../shared/controls/dialog-frame';
 import { send, inputId, errorText } from '../../bridge/transport';
+import {
+  unitPresentation,
+  formatLength,
+  unitLabel,
+  formatCoordinates,
+} from '../../shared/controls/dimensions';
 import { HierarchyLayoutControls } from './hierarchy-layout-controls';
 export class HierarchyTool {
   private dialog = element('dialog', 'settings-dialog');
@@ -18,7 +27,14 @@ export class HierarchyTool {
   private layout = new HierarchyLayoutControls(() => this.edited());
   private note = element('div', 'settings-form');
   private error = element('p', 'settings-error');
-  private previewButton = element('button', 'plain', 'Preview hierarchy edit');
+  private automatic = new AutomaticPreview(
+    (current) => this.preview(current),
+    (error) => {
+      this.token = null;
+      this.error.textContent = errorText(error);
+    },
+    () => this.controls(),
+  );
   private applyButton = element('button', 'plain', 'Apply hierarchy edit');
   private cancelButton = element('button', 'plain', 'Cancel');
   private row: HierarchyReview | null = null;
@@ -68,23 +84,24 @@ export class HierarchyTool {
         if (input === this.sheet && this.row) this.layout.bind(this.row, this.sheet.value);
       });
     }
-    this.previewButton.onclick = () => void this.work(() => this.preview());
     this.applyButton.onclick = () => void this.work(() => this.commit());
     this.cancelButton.onclick = () => void this.work(() => this.cancel());
     this.dialog.addEventListener('compositionstart', () => {
       this.composing = true;
+      this.token = null;
+      this.automatic.reset();
       this.controls();
     });
     this.dialog.addEventListener('compositionend', () => {
       this.composing = false;
-      this.controls();
+      this.edited(false);
     });
     this.dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
       if (!this.pending && !this.composing) void this.work(() => this.cancel());
     });
     const actions = element('div', 'settings-actions');
-    actions.append(this.previewButton, this.applyButton, this.cancelButton);
+    actions.append(this.applyButton, this.cancelButton);
     this.dialog.append(
       element('h2', '', 'Hierarchy overview and detail'),
       element(
@@ -107,14 +124,17 @@ export class HierarchyTool {
   }
   private options(input: HTMLSelectElement, choices: { id: string; label: string }[], value = '') {
     input.replaceChildren();
-    for (const item of [{ id: '', label: 'Project root / None' }, ...choices]) {
-      const o = element('option', '', item.id ? `${item.label} · ${item.id}` : item.label);
+    const labels = distinctChoiceLabels(choices.map((c) => c.label));
+    input.append(new Option(input === this.scope ? 'Project root' : 'Choose…', ''));
+    for (const [index, item] of choices.entries()) {
+      const o = element('option', '', labels[index]);
       o.value = item.id;
       input.append(o);
     }
     input.value = value;
   }
-  begin(row: HierarchyReview) {
+  begin(review: HierarchyReview) {
+    const row = hierarchyChoicePaths(review);
     this.row = row;
     this.token = null;
     this.dirty = false;
@@ -129,13 +149,26 @@ export class HierarchyTool {
     this.options(this.terminal, row.terminals);
     this.options(this.port, row.ports);
     this.options(this.device, row.devices);
+    const target = row.selected_object;
+    if (target?.kind === 'device' && row.devices.some((d) => d.id === target.id)) {
+      this.operation.value = 'move_device';
+      this.device.value = target.id;
+      this.scope.value = row.devices.find((d) => d.id === target.id)?.scope ?? '';
+    } else if (target?.kind === 'terminal' && row.terminals.some((t) => t.id === target.id)) {
+      this.operation.value = 'port';
+      this.terminal.value = target.id;
+      this.scope.value = row.terminals.find((t) => t.id === target.id)?.scope ?? '';
+    } else if (target?.kind === 'port' && row.ports.some((p) => p.id === target.id)) {
+      this.operation.value = 'remove_port';
+      this.port.value = target.id;
+    }
     this.name.value = '';
     this.layout.bind(row, this.sheet.value);
     this.note.replaceChildren();
     this.error.textContent = '';
     this.showFields();
     this.dialog.showModal();
-    this.controls();
+    this.edited(false);
     this.owner.controls();
   }
   private showFields() {
@@ -153,9 +186,11 @@ export class HierarchyTool {
     this.token = null;
     this.note.replaceChildren();
     this.error.textContent = '';
+    if (this.row && !this.composing) this.automatic.refresh();
     this.controls();
   }
   private controls() {
+    this.dialog.setAttribute('aria-busy', String(this.automatic.busy));
     for (const input of [
       this.operation,
       this.sheet,
@@ -165,15 +200,14 @@ export class HierarchyTool {
       this.port,
       this.device,
     ])
-      input.disabled = this.pending || this.composing;
+      input.disabled = this.pending;
     this.operation.disabled ||= this.dirty;
     this.sheet.disabled ||= this.dirty;
-    this.layout.controls(this.pending || this.composing);
-    this.previewButton.disabled = this.pending || this.composing;
+    this.layout.controls(this.pending);
     this.applyButton.disabled = this.pending || this.composing || !this.token;
     this.cancelButton.disabled = this.pending || this.composing;
   }
-  private async preview() {
+  private async preview(current: () => boolean) {
     if (!this.row) return;
     this.token = null;
     const review = this.row.review;
@@ -196,7 +230,7 @@ export class HierarchyTool {
                 ? { kind: op, device: this.device.value, subsystem: this.scope.value || null }
                 : { kind: 'remove_port', port: this.port.value };
     const r = await send({ type: 'hierarchy', request: { operation: 'preview', review, edit } });
-    if (this.row?.review !== review || r.hierarchy?.review !== review) return;
+    if (!current() || this.row?.review !== review || r.hierarchy?.review !== review) return;
     this.token = r.hierarchy.token;
     this.note.replaceChildren(element('p', 'settings-note', r.hierarchy.summary ?? ''));
     for (const [label, layouts] of [
@@ -214,19 +248,15 @@ export class HierarchyTool {
         );
         for (const n of l.nodes)
           this.note.append(
-            element(
-              'p',
-              'settings-note',
-              `${n.target}: X ${n.position[0]} µm, Y ${n.position[1]} µm`,
-            ),
+            unitPresentation(element('p', 'settings-note'), (node) => {
+              node.textContent = `${n.target}: X ${formatLength(n.position[0])} ${unitLabel()}, Y ${formatLength(n.position[1])} ${unitLabel()}`;
+            }),
           );
         for (const cable of l.cables)
           this.note.append(
-            element(
-              'p',
-              'settings-note',
-              `Cable ${cable.cable} · bends ${cable.bends.map((p) => p.join(', ')).join('; ') || 'straight'}`,
-            ),
+            unitPresentation(element('p', 'settings-note'), (node) => {
+              node.textContent = `Cable ${cable.cable} · bends ${cable.bends.length ? formatCoordinates(cable.bends) + ' ' + unitLabel() : 'straight'}`;
+            }),
           );
         for (const link of l.details)
           this.note.append(
@@ -234,11 +264,9 @@ export class HierarchyTool {
           );
         for (const link of l.continuations)
           this.note.append(
-            element(
-              'p',
-              'settings-note',
-              `Interface ${link.port} → sheet ${link.sheet}, interface ${link.target_port} · X ${link.position[0]} µm, Y ${link.position[1]} µm`,
-            ),
+            unitPresentation(element('p', 'settings-note'), (node) => {
+              node.textContent = `Interface ${link.port} → sheet ${link.sheet}, interface ${link.target_port} · X ${formatLength(link.position[0])} ${unitLabel()}, Y ${formatLength(link.position[1])} ${unitLabel()}`;
+            }),
           );
       }
     }
@@ -253,6 +281,8 @@ export class HierarchyTool {
     await this.owner.apply(r);
   }
   private async cancel() {
+    this.automatic.reset();
+    await this.automatic.drain();
     if (!this.row) return;
     const r = await send({
       type: 'hierarchy',
@@ -357,6 +387,7 @@ export class HierarchyTool {
     this.info.showModal();
   }
   clear() {
+    this.automatic.reset();
     this.row = null;
     this.token = null;
     if (this.dialog.open) this.dialog.close();

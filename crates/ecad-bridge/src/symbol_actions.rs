@@ -237,6 +237,9 @@ impl DesktopBridge {
             SymbolActionOutcome::Editor(operation) => {
                 request = Some(operation.request_name().into())
             }
+            SymbolActionOutcome::RectangleCorners(tool) => {
+                request = Some(tool.request_name().into())
+            }
             SymbolActionOutcome::RepeatShape => request = Some("repeat_shape".into()),
             SymbolActionOutcome::CameraViews => request = Some("camera_views".into()),
             SymbolActionOutcome::AppearanceSettings => request = Some("appearance_settings".into()),

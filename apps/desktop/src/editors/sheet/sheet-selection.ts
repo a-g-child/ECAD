@@ -36,6 +36,9 @@ export class SheetSelection {
       this.inspectionSequence++;
     }
     this.views = new Map(snapshot.objects.map((row) => [keyOf(row.target), row.view]));
+    for (const row of snapshot.scene) {
+      if (row.target.kind === 'object_label') this.views.set(keyOf(row.target), row.view);
+    }
     this.selected = this.selected.filter((target) => this.views.has(keyOf(target)));
   }
   scope(sheetChanged: boolean, pending: boolean, recovery?: Target[]) {

@@ -16,6 +16,8 @@ struct Data {
     categories: Vec<Category>,
     revisions: Vec<Revision>,
     definitions: Vec<Definition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    excluded_presets: Vec<String>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,7 +48,29 @@ struct Definition {
 pub fn encode_symbol_library(catalog: &SymbolLibrary) -> Result<String, SymbolLibraryFileError> {
     let data = Data {
         kind: Kind::Symbols,
-        schema_version: if catalog
+        excluded_presets: catalog
+            .excluded_presets()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        schema_version: if !catalog.excluded_presets().is_empty() {
+            7
+        } else if catalog
+            .revisions()
+            .any(|r| r.artwork().iter().any(|a| a.corner_radii != [0; 4]))
+        {
+            6
+        } else if catalog
+            .revisions()
+            .any(|b| b.connector_contacts().is_some())
+        {
+            5
+        } else if catalog
+            .revisions()
+            .any(crate::line_pattern_data::symbol_has_patterns)
+        {
+            4
+        } else if catalog
             .revisions()
             .any(crate::symbol_data::has_pin_graphics)
         {
@@ -93,10 +117,19 @@ pub fn encode_symbol_library(catalog: &SymbolLibrary) -> Result<String, SymbolLi
 /// Rejects wrong/future/unknown schemas, malformed bodies, revision order and dangling metadata.
 pub fn decode_symbol_library(text: &str) -> Result<SymbolLibrary, SymbolLibraryFileError> {
     let envelope: crate::schema::VersionEnvelope = serde_json::from_str(text)?;
-    if ![1, 2, 3].contains(&envelope.schema_version) {
+    if ![1, 2, 3, 4, 5, 6, 7].contains(&envelope.schema_version) {
         return Err(SymbolLibraryFileError::Version(envelope.schema_version));
     }
     let data: Data = serde_json::from_str(text)?;
+    if data.schema_version < 6 && data.revisions.iter().any(|r| r.body.has_rounding()) {
+        return Err(SymbolLibraryFileError::Version(data.schema_version));
+    }
+    if data.schema_version < 5 && data.revisions.iter().any(|r| r.body.has_connector()) {
+        return Err(SymbolLibraryFileError::Version(data.schema_version));
+    }
+    if data.schema_version < 4 && data.revisions.iter().any(|r| r.body.has_patterns()) {
+        return Err(SymbolLibraryFileError::Version(data.schema_version));
+    }
     if data.schema_version < 3 && data.revisions.iter().any(|r| r.body.has_graphics()) {
         return Err(SymbolLibraryFileError::Version(data.schema_version));
     }
@@ -110,6 +143,12 @@ pub fn decode_symbol_library(text: &str) -> Result<SymbolLibrary, SymbolLibraryF
         return Err(SymbolLibraryFileError::Version(2));
     }
     let mut catalog = SymbolLibrary::default();
+    if data.schema_version < 7 && !data.excluded_presets.is_empty() {
+        return Err(SymbolLibraryFileError::Version(data.schema_version));
+    }
+    for preset in data.excluded_presets {
+        catalog.exclude_preset(preset.parse()?);
+    }
     let mut pending = data.categories;
     let mut seen = BTreeSet::new();
     while !pending.is_empty() {

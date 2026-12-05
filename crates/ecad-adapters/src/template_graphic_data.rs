@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub(crate) struct GraphicData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    corner_radii_um: Option<[u32; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     text_format: Option<crate::text_format_data::TextFormatData>,
     id: String,
     bounds_um: [u32; 4],
@@ -14,6 +16,8 @@ pub(crate) struct GraphicData {
     font: String,
     text_height_um: u32,
     stroke_width_um: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line_pattern: Option<String>,
     colour: [u8; 3],
 }
 #[derive(Serialize, Deserialize)]
@@ -39,6 +43,9 @@ impl From<&TemplateGraphic> for GraphicData {
             font: g.font.clone(),
             text_height_um: g.text_height,
             stroke_width_um: g.stroke_width,
+            corner_radii_um: (g.corner_radii != [0; 4]).then_some(g.corner_radii),
+            line_pattern: (g.line_pattern != LinePattern::Solid)
+                .then(|| g.line_pattern.key().into()),
             colour: g.colour,
             shape: match &g.shape {
                 TemplateGraphicShape::Picture(p) => ShapeData::Picture(p.into()),
@@ -53,12 +60,26 @@ impl From<&TemplateGraphic> for GraphicData {
     }
 }
 impl GraphicData {
+    pub(crate) fn has_rounding(&self) -> bool {
+        self.corner_radii_um.is_some()
+    }
+    pub(crate) fn has_pattern(&self) -> bool {
+        self.line_pattern.is_some()
+    }
     pub(crate) fn resolve(
         self,
         assets: &std::collections::BTreeMap<String, PictureAsset>,
     ) -> Result<TemplateGraphic, TemplateFileError> {
         let g = self;
         Ok(TemplateGraphic {
+            corner_radii: g.corner_radii_um.unwrap_or_default(),
+            line_pattern: g
+                .line_pattern
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(|_| TemplateFileError::Layout(TemplateError::Graphic))?
+                .unwrap_or_default(),
             text_format: g
                 .text_format
                 .map(TryInto::try_into)

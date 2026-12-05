@@ -25,9 +25,6 @@ export function registerConnectionLabels({ page, until, project, replaceProject,
     await dialog(p).waitFor();
   };
   const preview = async (p) => {
-    await dialog(p)
-      .getByRole('button', { name: 'Preview connection label edit', exact: true })
-      .click();
     await until(
       async () =>
         !(await dialog(p)
@@ -213,6 +210,9 @@ export function registerConnectionLabels({ page, until, project, replaceProject,
       await preview(p);
       const x = dialog(p).getByRole('textbox', { name: /^Label X/ });
       await x.fill('300000');
+      await x.evaluate((n) =>
+        n.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })),
+      );
       assert.equal(
         await dialog(p)
           .getByRole('button', { name: 'Apply connection label edit', exact: true })
@@ -220,19 +220,10 @@ export function registerConnectionLabels({ page, until, project, replaceProject,
         true,
       );
       await x.evaluate((n) =>
-        n.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })),
-      );
-      assert.equal(
-        await dialog(p)
-          .getByRole('button', { name: 'Preview connection label edit', exact: true })
-          .isDisabled(),
-        true,
-      );
-      await x.evaluate((n) =>
         n.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })),
       );
       await apply(p);
-      assert.equal(await drawing.getAttribute('data-overflow'), 'true');
+      await until(async () => (await drawing.getAttribute('data-overflow')) === 'true');
       await p.locator('.quick-access [data-action="document.undo"]').click();
       await until(async () => (await drawing.getAttribute('data-overflow')) === originalOverflow);
       await open(p);
@@ -303,12 +294,6 @@ export function registerConnectionLabels({ page, until, project, replaceProject,
           .inputValue(),
         JSON.stringify(source),
       );
-      assert.equal(
-        await dialog(p)
-          .getByRole('button', { name: 'Apply connection label edit', exact: true })
-          .isDisabled(),
-        true,
-      );
       await apply(p);
       const stored = await save(p);
       assert.equal(stored.connection_labels.profiles.length, 2);
@@ -320,9 +305,6 @@ export function registerConnectionLabels({ page, until, project, replaceProject,
       await dialog(p)
         .getByRole('textbox', { name: 'Legacy document JSON', exact: true })
         .fill(JSON.stringify(source));
-      await dialog(p)
-        .getByRole('button', { name: 'Preview connection label edit', exact: true })
-        .click();
       await until(
         async () => (await dialog(p).locator('.settings-error').last().innerText()).length > 0,
       );

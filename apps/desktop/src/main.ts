@@ -1,3 +1,6 @@
+import { showProjectBrowser } from './workspace/project-browser';
+import { GlobalLabelSelection } from './global-label-selection';
+import { ManufacturerLibrary } from './workspace/manufacturer-library';
 import { lastShapeAction } from './shared/controls/shape-repeat';
 import { CableLibrary } from './workspace/cable-library';
 import { beginSheetDrag } from './editors/sheet/sheet-drag';
@@ -50,7 +53,11 @@ import { errorText, inputId, native, send } from './bridge/transport';
 import { artworkDrag } from './editors/sheet/rectangle-drag';
 import { keyOf, type Context, type Reply, type Target } from './bridge/types';
 const shell = createShell((id, captured) => void action(id, captured), context, buttons);
-const preferencesDialog = new PreferencesDialog(shell.panes, buttons, status);
+const preferencesDialog = new PreferencesDialog(shell.panes, buttons, status, async () => {
+  const reply = await send({ type: 'load_user_defaults' });
+  if (!reply.defaults) throw new Error('New-project defaults are unavailable');
+  if (preferencesDialog.active) defaults.open(null, reply.defaults);
+});
 const propertyDraft: SheetPropertyDraft = new SheetPropertyDraft({
   apply,
   refresh: () => sheetSelection.inspect(),
@@ -166,6 +173,7 @@ const input: DesktopInput = new DesktopInput({
     symbolEditor?.working ||
     shell.palette.open ||
     preferencesDialog.active ||
+    manufacturerLibrary.active ||
     cableLibrary.active ||
     newProject.active ||
     pictures.active ||
@@ -201,6 +209,12 @@ tools = new SheetTools({
   choose: (target) => choose(target, false),
   cancel: () => void action('placement.cancel'),
 });
+const manufacturerLibrary = new ManufacturerLibrary({
+  app: shell.app,
+  apply,
+  context,
+  changed: buttons,
+});
 const cableLibrary = new CableLibrary({
   app: shell.app,
   apply,
@@ -229,6 +243,18 @@ const paper = new SheetWorkspace(
   () => sheetSelection.targets,
   () => void action('drawing.sheets.edit'),
 );
+drawing.netLabelEnabled = () => !libraryBlocked() && !drawing.gestureActive;
+const globalLabelSelection = new GlobalLabelSelection(shell, drawing, {
+  snapshot: () => snapshots.current,
+  context,
+  sheet: () => paper.id,
+  view: () => paper.view,
+  clearObjectSelection: () => {
+    if (sheetSelection.targets.length) void choose(null, false);
+  },
+  apply,
+});
+drawing.inspectNetLabel = (label, drop, rename) => globalLabelSelection.select(label, drop, rename);
 drawing.connectionLabelEdit = (id) => {
   if (!libraryBlocked() && !drawing.gestureActive && !tools?.active)
     void tools!.connectionLabels.edit(context(), id);
@@ -244,7 +270,61 @@ drawing.hierarchyInspect = (scene, cable) => {
 drawing.navigateSheet = (id) => {
   void editors.openSheet(id);
 };
-const projectMenu = new ProjectMenu(shell, (id, captured) => void action(id, captured));
+const projectMenu = new ProjectMenu(
+  shell,
+  () => !!snapshots.current?.actions.find((a) => a.id === 'drawing.sheet.paste')?.enabled,
+  refreshActionControls,
+  async (id, captured, sheetId) => {
+    if (!sheetId) return action(id, captured);
+    const snapshot = snapshots.current;
+    if (!snapshot || JSON.stringify(captured.revision) !== JSON.stringify(snapshot.revision))
+      return;
+    if (
+      [
+        'drawing.sheet.folder',
+        'drawing.sheet.delete',
+        'drawing.sheet.rename',
+        'drawing.sheet.copy',
+        'drawing.sheet.paste',
+      ].includes(id) &&
+      !symbolEditor.active &&
+      !templateEditor.active
+    ) {
+      const sheet = snapshot.sheets.find((row) => row.id === sheetId);
+      if (sheet)
+        await action(id, {
+          ...captured,
+          sheet: sheet.id,
+          view: sheet.view,
+          selection: [],
+          route_segment: null,
+          route_segments: {},
+          cable_segments: {},
+          focus: 'tree',
+        });
+      return;
+    }
+    if (paper.id !== sheetId || symbolEditor.active || templateEditor.active) {
+      if (
+        !(await editors.openSheet(sheetId, { project: snapshot.project_handle, context: captured }))
+      )
+        return;
+    }
+    if (paper.id !== sheetId) return;
+    await action(id, {
+      ...context(),
+      revision: captured.revision,
+      selection: [],
+      route_segment: null,
+      route_segments: {},
+      cable_segments: {},
+    });
+  },
+);
+function openSheetMenu(event: MouseEvent, id: string) {
+  if (!id || libraryBlocked() || drawing.gestureActive) return;
+  projectMenu.openSheet(event, context(), id);
+}
 const electricalMenu: ElectricalContextMenu = new ElectricalContextMenu({
   shell,
   context,
@@ -271,18 +351,30 @@ const explorer = new ProjectExplorer(
   (id) => {
     void editors.openSheet(id);
   },
-  (id) => {
-    void editors.openSheet(id).then((ok) => {
-      if (ok) void action('drawing.sheets.edit');
-    });
-  },
+  openSheetMenu,
   (id) => void action(id),
-  (event) => projectMenu.open(event, context()),
+  (event, document, folder) => projectMenu.open(event, context(), document, folder),
   (event, target) => void electricalMenu.open(event, target),
   {
     enabled: () =>
       !propertyDraft.pending && !input.composing && availableAction('drawing.sheets.edit', true),
     context,
+    file: (id, folder, captured) =>
+      run(async () => {
+        if (propertyDraft.pending || input.composing) return;
+        await apply(
+          await send({
+            type: 'change_sheet',
+            operation: 'folder',
+            id,
+            folder,
+            index: 0,
+            context: captured,
+            input: inputId(),
+          }),
+        );
+        status('Sheet folder updated');
+      }),
     move: (id, index, captured) =>
       run(async () => {
         if (propertyDraft.pending || input.composing) return;
@@ -305,7 +397,7 @@ templateEditor = new TemplateEditor(
   context,
   apply,
   status,
-  (id) => void action(id),
+  (id, captured) => void action(id, captured),
   buttons,
 );
 symbolEditor = new SymbolEditor(shell, context, apply, (id) => void action(id), buttons, status);
@@ -323,6 +415,7 @@ editors = new EditorWorkspace(
     !drawing.gestureActive &&
     !templateEditor.working &&
     !input.composing &&
+    !manufacturerLibrary.active &&
     !cableLibrary.active &&
     !document.querySelector('dialog[open]'),
   () => sheetProperties.prepareSwitch(),
@@ -398,7 +491,12 @@ navigation = new WorkspaceNavigation({
   action: (id, captured) => void action(id, captured),
   cameras: new EditorCameras({ drawing, paper, template: templateEditor, symbol: symbolEditor }),
 });
+function openProjectBrowser() {
+  if (snapshots.current)
+    showProjectBrowser(shell.app, snapshots.current, apply, () => void action('document.new'));
+}
 const effects = new ReplyEffects({
+  openProjectBrowser,
   shell,
   selection: sheetSelection,
   snapshot: () => snapshots.current,
@@ -437,6 +535,7 @@ const effects = new ReplyEffects({
     symbols,
     symbolLibrary,
     cableLibrary,
+    manufacturerLibrary,
     sheets,
     templateRevision,
     profiles,
@@ -515,7 +614,6 @@ drawing.startMove = async (target, point) => {
       targets: () => sheetSelection.targets,
       context,
       tools: () => tools,
-      status,
     },
     target,
     point,
@@ -535,6 +633,8 @@ function context(): Context {
     sheet: { id: paper.id, view: paper.view },
     selected: sheetSelection.targets,
     routeSegment: drawing.routeSegment,
+    routeSegments: drawing.routeSegments,
+    cableSegments: drawing.cableSegments,
     symbol: symbolEditor,
     template: templateEditor,
   });
@@ -548,7 +648,36 @@ function repeatShapeAction() {
         : 'sheet',
   );
 }
-function availableAction(id: string, enabled: boolean) {
+function availableAction(id: string, enabled: boolean, focus?: string, sheet?: string) {
+  if (
+    (id === 'drawing.sheet.copy' || id === 'drawing.sheet.paste') &&
+    (focus ?? input.focus) !== 'tree' &&
+    !projectMenu.active
+  )
+    return false;
+  if (id === 'drawing.sheet.copy')
+    return enabled && !!(projectMenu.targetSheet || (sheet ?? paper.id)) && !drawing.gestureActive;
+  if (id === 'drawing.rectangle.fillet' || id === 'drawing.rectangle.chamfer') {
+    const control = shell.surfaces.rectangleControl(
+      id === 'drawing.rectangle.fillet' ? 'fillet' : 'chamfer',
+    );
+    const selected = templateEditor?.active
+      ? templateEditor.selectionContext?.kind === 'artwork'
+      : symbolEditor?.active
+        ? symbolEditor.selectionsContext.length === 1
+        : sheetSelection.targets.length === 1;
+    return (
+      enabled &&
+      selected &&
+      !!control &&
+      !toolActive() &&
+      !drawing.gestureActive &&
+      !templateEditor?.working &&
+      !templateEditor?.pending &&
+      !symbolEditor?.pendingFields &&
+      !propertyDraft.pending
+    );
+  }
   if (id === 'drawing.shape.repeat') {
     const target = repeatShapeAction();
     return (
@@ -620,6 +749,7 @@ function libraryBlocked(): boolean {
     input.composing ||
     shell.palette.open ||
     preferencesDialog.active ||
+    manufacturerLibrary.active ||
     cableLibrary.active ||
     newProject.active ||
     pictures.active ||
@@ -637,6 +767,12 @@ function libraryBlocked(): boolean {
   );
 }
 function buttons() {
+  const snapshot = snapshots.current;
+  shell.undoSheetDeletion.hidden =
+    !snapshot?.can_undo_sheet_deletion ||
+    !!snapshot.template_editor ||
+    !!snapshot.symbol_editor ||
+    propertyDraft.pending;
   navigation?.sync();
   reports?.sync();
   if (shell.palette.open) palette.sync();
@@ -646,14 +782,15 @@ function buttons() {
   if (snapshots.current) symbolLibrary.sync(context(), libraryBlocked());
   if (snapshots.current)
     drawingActions.refresh(
-      context(),
+      electricalMenu?.capturedContext ?? context(),
       propertyDraft.pending ||
         toolActive() ||
         !!snapshots.current.template_editor ||
         !!snapshots.current.symbol_editor,
+      snapshots.current.actions.some((a) => a.id === 'drawing.selection.paste' && a.enabled),
     );
   if (snapshots.current && propertyDraft.pending)
-    document.title = `● ${snapshots.current.name} — ECAD`;
+    document.title = `● ${snapshots.current.name} — ŒCAD`;
   for (const control of shell.inspector.querySelectorAll<
     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement
   >('input,textarea,select,button'))
@@ -685,6 +822,9 @@ function buttons() {
       symbolEditor?.working ||
       input.composing,
   );
+  refreshActionControls();
+}
+function refreshActionControls() {
   updateActionControls(
     document,
     snapshots.current?.actions ?? [],
@@ -699,6 +839,13 @@ function buttons() {
     !!snapshots.current?.symbol_editor,
     input.composing,
     (id, fallback) => drawingActions.reason(id, fallback),
+    templateEditor?.active
+      ? templateEditor.activeRibbonTool
+      : symbolEditor?.active
+        ? symbolEditor.activeRibbonTool
+        : tools
+          ? tools.activeRibbonTool
+          : 'select',
   );
 }
 let appliedHostSequence = 0n;
@@ -721,6 +868,9 @@ async function apply(reply: Reply) {
       status('The placement destination changed. Select the intended sheet and try again.', true);
     }
   }
+  const browser = shell.app.querySelector<HTMLDialogElement>('.project-browser[open]');
+  if (browser && reply.snapshot && browser.dataset.project !== reply.snapshot.project_handle)
+    browser.close();
   if (await snapshots.apply(reply)) return;
   if (reply.host_sequence && BigInt(reply.host_sequence) < appliedHostSequence) return;
   await effects.apply(reply);
@@ -730,6 +880,7 @@ function choose(target: Target | null, add: boolean, canvas = false) {
   return sheetSelection.choose(target, add, canvas);
 }
 function selectionChanged() {
+  globalLabelSelection.clear();
   if (!snapshots.current) return;
   drawing.setSelection(sheetSelection.targets);
   editors?.update(snapshots.current!);
@@ -745,6 +896,7 @@ async function action(id: string, captured?: Context) {
     return;
   if (
     preferencesDialog.active ||
+    manufacturerLibrary.active ||
     cableLibrary.active ||
     navigation?.active ||
     objectPicker?.active ||
@@ -799,7 +951,9 @@ async function action(id: string, captured?: Context) {
       : intended;
   // Explicit menus/ribbons/palette actions target the drawing while retaining
   // the captured revision, view and selection. Keyboard routing keeps its focus rules.
-  if (!availableAction(id, true)) return;
+  const sheetClipboard = id === 'drawing.sheet.copy' || id === 'drawing.sheet.paste';
+  if (sheetClipboard && target.focus !== 'tree') return;
+  if (!availableAction(id, true, target.focus, target.sheet ?? '')) return;
   if (
     symbolEditor.active &&
     !id.startsWith('drawing.grid.') &&
@@ -808,7 +962,7 @@ async function action(id: string, captured?: Context) {
   )
     return;
   const drawingAction =
-    (id.startsWith('drawing.') && !id.startsWith('drawing.grid.')) ||
+    (id.startsWith('drawing.') && !id.startsWith('drawing.grid.') && !sheetClipboard) ||
     id.startsWith('symbol.draw.') ||
     id.startsWith('symbol.selection.') ||
     id.startsWith('symbol.pin.');
@@ -864,7 +1018,9 @@ async function reviewDiagnostic(
   });
 }
 function renderInspector(rows: import('./bridge/types').PropertyRow[]) {
+  if (globalLabelSelection.render()) return;
   inspection?.render(rows);
+  if (inspection) refreshActionControls();
 }
 inspection.bindCanvas(shell.canvas, () => propertyDraft.pending, choose);
 shell.svg.addEventListener('dblclick', (event) => {
@@ -909,7 +1065,28 @@ shell.canvas.addEventListener('contextmenu', (event) => {
   if (event.defaultPrevented) return;
   event.preventDefault();
   const target = event.target as Element;
-  void action(target.closest('[data-object]') ? 'selection.properties' : 'drawing.sheets.edit');
+  if (target.closest('[data-object]')) void action('selection.properties');
+  else if (!symbolEditor.active && !templateEditor.active) {
+    objectPicker?.contextAt(event);
+    electricalMenu.openCanvas(event);
+  }
+});
+shell.canvas.addEventListener('keydown', (event) => {
+  if (
+    event.defaultPrevented ||
+    event.target !== shell.canvas ||
+    event.isComposing ||
+    event.repeat ||
+    symbolEditor.active ||
+    templateEditor.active ||
+    !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+  )
+    return;
+  event.preventDefault();
+  const box = shell.canvas.getBoundingClientRect();
+  const at = new MouseEvent('contextmenu', { clientX: box.left + 16, clientY: box.top + 16 });
+  objectPicker?.contextAt(at);
+  electricalMenu.openCanvas(at);
 });
 if (native) {
   const captureLibraryContext = () => {
@@ -919,6 +1096,9 @@ if (native) {
   document.addEventListener('close', captureLibraryContext, true);
 }
 if (native) {
+  void import('./workspace/project-close-dialog').then(({ listenForProjectClose }) =>
+    listenForProjectClose(shell.app),
+  );
   void import('@tauri-apps/api/event').then(({ listen }) =>
     listen<string>('ecad:close-blocked', (event) => status(event.payload, true)),
   );
@@ -926,5 +1106,6 @@ if (native) {
 void run(async () => {
   await apply(await send({ type: 'snapshot' }));
   status('Ready · electrical identities are shared across drawing views');
-  shell.canvas.focus();
+  if (native && snapshots.current && !snapshots.current.path) openProjectBrowser();
+  else shell.canvas.focus();
 });

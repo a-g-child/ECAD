@@ -6,7 +6,7 @@ use crate::{
 };
 
 /// All currently registered fields, in stable inspector order.
-pub const PROPERTY_IDS: [PropertyId; 38] = [
+pub const PROPERTY_IDS: [PropertyId; 39] = [
     PropertyId::SymbolTextColour,
     PropertyId::AnchorTerminal,
     PropertyId::RouteConductor,
@@ -20,6 +20,7 @@ pub const PROPERTY_IDS: [PropertyId; 38] = [
     PropertyId::TextVertical,
     PropertyId::TextHeight,
     PropertyId::StrokeWidth,
+    PropertyId::LinePattern,
     PropertyId::DrawingColour,
     PropertyId::DrawingText,
     PropertyId::DrawingPosition,
@@ -133,6 +134,13 @@ impl PropertyId {
                 "text_height",
                 "Text height (µm)",
                 Kind::Length,
+                Owner::Presentation,
+                true,
+            ),
+            Self::LinePattern => (
+                "line_pattern",
+                "Line style",
+                Kind::Text,
                 Owner::Presentation,
                 true,
             ),
@@ -319,6 +327,7 @@ impl PropertyId {
             | Self::TextHorizontal
             | Self::TextVertical
             | Self::TextHeight
+            | Self::LinePattern
             | Self::StrokeWidth
             | Self::DrawingColour
             | Self::DrawingText
@@ -356,6 +365,25 @@ impl PropertyId {
     /// Test applicability by semantic object kind, never by displayed property names.
     pub fn applies_to(self, target: ObjectRef) -> bool {
         use ObjectRef as Object;
+        if matches!(target, Object::ObjectLabel(_)) {
+            return matches!(
+                self,
+                Self::Identity | Self::DrawingPosition | Self::DrawingView | Self::DrawingText
+            );
+        }
+        if let Object::CablePath { cable, .. } = target {
+            return self.applies_to(Object::Cable(cable))
+                || matches!(
+                    self,
+                    Self::DrawingColour
+                        | Self::StrokeWidth
+                        | Self::LinePattern
+                        | Self::DrawingStyle
+                        | Self::DrawingVertices
+                        | Self::DrawingView
+                        | Self::RouteMode
+                );
+        }
         if matches!(target, Object::Symbol(_)) {
             return matches!(
                 self,
@@ -364,6 +392,7 @@ impl PropertyId {
                     | Self::DrawingPosition
                     | Self::DrawingView
                     | Self::DrawingColour
+                    | Self::LinePattern
                     | Self::StrokeWidth
                     | Self::FontFamily
                     | Self::TextHeight
@@ -393,7 +422,7 @@ impl PropertyId {
             | Self::TextVertical => {
                 matches!(target, Object::Label(_))
             }
-            Self::StrokeWidth | Self::DrawingVertices => {
+            Self::LinePattern | Self::StrokeWidth | Self::DrawingVertices => {
                 matches!(target, Object::Polyline(_) | Object::Route(_))
             }
             Self::DrawingView => matches!(
@@ -443,6 +472,7 @@ impl PropertyId {
             Self::SymbolTextColour
                 | Self::FontFamily
                 | Self::TextHeight
+                | Self::LinePattern
                 | Self::StrokeWidth
                 | Self::DrawingColour
                 | Self::TextBold

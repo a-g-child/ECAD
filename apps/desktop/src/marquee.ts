@@ -1,4 +1,5 @@
 /** View-only whole-object selection geometry; never inferred electrical connectivity. */
+import { arcTouches } from './shared/drawing/circular-arc';
 import type { SceneRow, Target } from './bridge/types';
 import { keyOf } from './bridge/types';
 export type Point = [number, number];
@@ -118,7 +119,7 @@ export function marqueeTargets(
       if (!node) return false;
       const b = row.shape === 'text' ? (node.parentNode as SVGGElement).getBBox() : node.getBBox();
       const radius =
-        row.shape === 'path' || row.shape === 'ellipse'
+        row.shape === 'path' || row.shape === 'ellipse' || row.shape === 'arc'
           ? row.width / 2
           : row.shape === 'anchor'
             ? 0.175
@@ -145,6 +146,7 @@ export function marqueeTargets(
       if (enclosed)
         return contains(rect, [bounds[0], bounds[1]]) && contains(rect, [bounds[2], bounds[3]]);
       if (!overlaps(rect, bounds)) return false;
+      if (row.shape === 'arc') return arcTouches(row.points, rect, radius);
       if (row.shape === 'ellipse') return ellipseTouches(b, rect, radius, false);
       if (row.shape === 'path')
         return (

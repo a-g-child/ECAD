@@ -14,18 +14,16 @@ impl SymbolPointer {
     pub fn begin(
         session: &Session,
         context: ActionContext,
-        values: crate::symbol_placement::PlacementValues,
-        body: std::sync::Arc<SymbolRevision>,
+        proposal: SymbolProposal,
+        text: String,
         serial: u64,
     ) -> Result<Self, BridgeError> {
-        let text = values.designation.clone();
         if context.tool_active {
             return Err(BridgeError::new(
                 "tool",
                 "Finish or cancel the current tool first",
             ));
         }
-        let proposal = SymbolProposal::prepare(session.project(), &context, values, body)?;
         let identity = format!(
             "symbol:{}:{}:{serial}",
             session.revision().epoch().get(),
@@ -98,7 +96,10 @@ impl SymbolPointer {
         if let Some(device) = &proposal.device {
             let mut next =
                 Device::new(device.id(), input.text.clone(), device.terminals().cloned())
-                    .map_err(|e| BridgeError::new("device", e))?;
+                    .map_err(|e| BridgeError::new("device", e))?
+                    .with_kind(device.kind())
+                    .with_connectors(device.connectors().cloned().collect())
+                    .map_err(|e| BridgeError::new("connector", e))?;
             if let Some(scope) = device.subsystem() {
                 next = next.in_subsystem(scope);
             }

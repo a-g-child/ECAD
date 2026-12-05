@@ -64,7 +64,12 @@ function platform(raw = null) {
     },
   };
 }
-const choice = (palette, theme = 'dark') => ({ palette, theme, density: 'comfortable' });
+const choice = (palette, theme = 'dark') => ({
+  palette,
+  theme,
+  density: 'comfortable',
+  sheet: 'white',
+});
 
 test('appearance store preserves legacy bytes until a changed explicit apply and restores palette baselines', () => {
   const legacy = JSON.stringify({ version: 1, theme: 'light', density: 'compact' });
@@ -76,7 +81,7 @@ test('appearance store preserves legacy bytes until a changed explicit apply and
   assert.equal(p.raw, legacy);
   assert.equal(p.dataset.palette, 'verdant');
   p.store.apply(choice('kiln'));
-  assert.deepEqual(JSON.parse(p.raw), { version: 2, ...choice('kiln') });
+  assert.deepEqual(JSON.parse(p.raw), { version: 3, ...choice('kiln') });
   p.store.preview(choice('harbour'));
   p.store.cancel();
   assert.equal(p.dataset.palette, 'kiln');
@@ -85,9 +90,10 @@ test('appearance store preserves legacy bytes until a changed explicit apply and
 
 test('appearance store retains unknown palette/fields and future schemas until explicit reset', () => {
   for (const invalid of [
-    { version: 2, ...choice('unknown') },
-    { version: 2, ...choice('kiln'), extra: true },
-    { version: 3, ...choice('harbour') },
+    { version: 3, ...choice('unknown') },
+    { version: 3, ...choice('kiln'), extra: true },
+    { version: 4, ...choice('harbour') },
+    { version: 3, ...choice('harbour'), sheet: 'unknown' },
     { version: 1, theme: 'dark', density: 'compact', palette: 'kiln' },
   ]) {
     const raw = JSON.stringify(invalid),
@@ -98,7 +104,7 @@ test('appearance store retains unknown palette/fields and future schemas until e
     assert.equal(p.raw, raw);
     assert.equal(p.dataset.palette, 'harbour');
     p.store.apply(choice('kiln'), true);
-    assert.deepEqual(JSON.parse(p.raw), { version: 2, ...choice('kiln') });
+    assert.deepEqual(JSON.parse(p.raw), { version: 3, ...choice('kiln') });
   }
 });
 
@@ -106,7 +112,7 @@ test('appearance store keeps local preview through external commits and follows 
   const p = platform();
   p.edit();
   p.store.preview(choice('harbour', 'light'));
-  p.external({ version: 2, ...choice('kiln', 'system') });
+  p.external({ version: 3, ...choice('kiln', 'system'), sheet: 'dark' });
   assert.equal(p.dataset.palette, 'harbour');
   assert.equal(p.dataset.theme, 'light');
   p.store.cancel();
@@ -114,6 +120,7 @@ test('appearance store keeps local preview through external commits and follows 
   p.dark();
   assert.equal(p.dataset.palette, 'kiln');
   assert.equal(p.dataset.theme, 'dark');
+  assert.equal(p.dataset.sheetStyle, 'dark');
 });
 
 test('appearance store retains the applied session palette after failed writes', () => {
@@ -137,7 +144,7 @@ test('new workspaces follow the system in Charcoal without writing a preference'
 });
 
 test('neutral accent palettes save and reopen as supported appearance choices', () => {
-  for (const palette of ['charcoal', 'cobalt', 'tangerine', 'teal', 'tomato']) {
+  for (const palette of ['charcoal', 'prism', 'cobalt', 'tangerine', 'teal', 'tomato']) {
     const p = platform();
     p.store.apply(choice(palette));
     const reopened = platform(p.raw);

@@ -21,6 +21,8 @@ pub struct StylePatch {
     pub text_height: Option<DrawingLength>,
     /// Graphical stroke width, unrelated to conductor cross-section.
     pub stroke_width: Option<DrawingLength>,
+    /// Sparse stroke pattern; absence inherits.
+    pub line_pattern: Option<crate::LinePattern>,
     /// Output colour override.
     pub colour: Option<DrawingColour>,
 }
@@ -29,7 +31,8 @@ impl StylePatch {
     /// # Errors
     /// Rejects a text style carrying stroke width or a stroke style carrying font/height.
     pub fn validate_role(&self, role: DrawingRole) -> Result<(), DrawingError> {
-        if (role == DrawingRole::Text && self.stroke_width.is_some())
+        if (role == DrawingRole::Text
+            && (self.stroke_width.is_some() || self.line_pattern.is_some()))
             || (role == DrawingRole::Stroke
                 && (self.font.is_some()
                     || self.text_height.is_some()
@@ -59,6 +62,8 @@ pub struct DrawingValues {
     pub text_height: DrawingLength,
     /// Default inherited graphical stroke width.
     pub stroke_width: DrawingLength,
+    /// Default inherited stroke pattern.
+    pub line_pattern: crate::LinePattern,
     /// Default inherited output colour.
     pub colour: DrawingColour,
 }
@@ -69,6 +74,7 @@ impl Default for DrawingValues {
             font: FontFamily::new("sans-serif").expect("nonblank constant"),
             text_height: DrawingLength::new(2_500).expect("positive constant"),
             stroke_width: DrawingLength::new(250).expect("positive constant"),
+            line_pattern: crate::LinePattern::Solid,
             colour: DrawingColour::default(),
         }
     }

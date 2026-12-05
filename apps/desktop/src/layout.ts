@@ -10,6 +10,9 @@ export class LayoutTool {
   active = false;
   private generation = 0;
   private row: TransformRow | null = null;
+  get actionId() {
+    return 'drawing.selection.' + this.kind;
+  }
   private kind = 'rotate';
   private valid = false;
   private pumping = false;
@@ -82,11 +85,6 @@ export class LayoutTool {
   private controls() {
     this.bar.hidden = !this.active;
     this.shell.placement.classList.toggle('layout-active', this.active);
-    this.shell.app.querySelector('[data-tool="select"]')?.classList.toggle('active', !this.active);
-    for (const name of ['rotate', 'mirror', 'align', 'distribute'])
-      this.shell.app
-        .querySelector(`.tool[data-action="drawing.selection.${name}"]`)
-        ?.classList.toggle('active', this.active && this.kind === name);
     for (const node of [this.x, this.y, this.operation, this.cancelButton])
       node.disabled = this.committing || !this.row;
     this.applyButton.disabled = !this.valid || this.pumping || !!this.pending || this.committing;

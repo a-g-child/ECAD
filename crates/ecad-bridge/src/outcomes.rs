@@ -11,6 +11,11 @@ impl DesktopBridge {
                 }
                 response.select = Some(targets.into_iter().map(Into::into).collect());
             }
+            ActionOutcome::PageCopied => {
+                response.message =
+                    Some("Sheet copied · choose Paste sheet in the Pages tree".into())
+            }
+            ActionOutcome::Copied => response.message = Some("Selection copied".into()),
             ActionOutcome::Edited(_) => {}
             ActionOutcome::Saved => response.message = Some("Project saved".into()),
             ActionOutcome::Properties(p) => {
@@ -20,6 +25,24 @@ impl DesktopBridge {
                 )?);
             }
             ActionOutcome::Request(r) => {
+                if matches!(
+                    r.kind,
+                    ActionRequestKind::DrawCable | ActionRequestKind::Connectors
+                ) {
+                    response.drawing_context = Some(DrawingRequestContext {
+                        revision: r.context.revision.expect("document action").into(),
+                        view: r.context.view.expect("drawing action").to_string(),
+                        sheet: r.context.sheet.map(|id| id.to_string()),
+                        selection: r
+                            .context
+                            .selection
+                            .iter()
+                            .copied()
+                            .map(Into::into)
+                            .collect(),
+                        focus: "canvas",
+                    });
+                }
                 response.request = Some(
                     match r.kind {
                         ActionRequestKind::SelectOther => {
@@ -82,6 +105,20 @@ impl DesktopBridge {
                             });
                             return Ok(response);
                         }
+                        ActionRequestKind::ModifyLine(op) => {
+                            self.move_serial =
+                                self.move_serial.checked_add(1).ok_or_else(|| {
+                                    BridgeError::new("line", "Tool identity exhausted")
+                                })?;
+                            let key = format!("line:{}", self.move_serial);
+                            self.line_tool = Some(crate::line_tool::LineTool::new(
+                                key.clone(),
+                                r.context.clone(),
+                                op,
+                            ));
+                            response.line_session = Some(key);
+                            op.action()
+                        }
                         ActionRequestKind::AppearanceSettings => "appearance_settings",
                         ActionRequestKind::ExportBom(kind) => {
                             return self.prepare_wire_export(match kind {
@@ -96,6 +133,7 @@ impl DesktopBridge {
                                 }
                             });
                         }
+                        ActionRequestKind::RectangleCorners(tool) => tool.request_name(),
                         ActionRequestKind::RepeatShape => "repeat_shape",
                         ActionRequestKind::CameraViews => "camera_views",
                         ActionRequestKind::Ownership(operation) => {
@@ -150,6 +188,9 @@ impl DesktopBridge {
                                 crate::report_export::WireListFormat::Numbered,
                             );
                         }
+                        ActionRequestKind::ManufacturerLibrary(op) => {
+                            return self.open_manufacturer_library(op);
+                        }
                         ActionRequestKind::CableLibrary(op) => return self.cable_library_open(op),
                         ActionRequestKind::SymbolLibrary(op) => {
                             if op == SymbolLibraryOperation::Publish {
@@ -170,6 +211,8 @@ impl DesktopBridge {
                         }
                         ActionRequestKind::RoutePlacement => "route_existing",
                         ActionRequestKind::ConnectTerminals => "connect_terminals",
+                        ActionRequestKind::DrawCable => "draw_cable",
+                        ActionRequestKind::Connectors => "connectors",
                         ActionRequestKind::SymbolAdoption => {
                             let mut review = self.begin_symbol_adoption_context(r.context)?;
                             review.snapshot = self.snapshot().snapshot;
@@ -195,6 +238,39 @@ impl DesktopBridge {
                         ActionRequestKind::ConfirmNewProject { discard } => {
                             return self.create_project(discard);
                         }
+                        ActionRequestKind::PlaceGlobalLabel => "place_global_label",
+                        ActionRequestKind::NamedNets => "named_nets",
+                        ActionRequestKind::NewSheetFolder => {
+                            response.folder_target = Some(self.folder_target(&r.context));
+                            "new_sheet_folder"
+                        }
+                        ActionRequestKind::RemoveSheetFolder => {
+                            let path = r.context.sheet_folder.clone().unwrap_or_default();
+                            return self.edit_page_folder(r.context, path, false);
+                        }
+                        ActionRequestKind::MoveSheetFolder | ActionRequestKind::RenameSheet => {
+                            let project = self.document.session().project();
+                            let sheet = r
+                                .context
+                                .sheet
+                                .and_then(|id| project.sheet(id))
+                                .ok_or_else(|| {
+                                    BridgeError::new("sheet", "Choose an existing sheet")
+                                })?;
+                            response.sheet_draft =
+                                Some(crate::sheets::SheetRow::project(project, sheet));
+                            if r.kind == ActionRequestKind::RenameSheet {
+                                "rename_sheet"
+                            } else {
+                                "sheet_folder"
+                            }
+                        }
+                        ActionRequestKind::DuplicateSheet => {
+                            return self.insert_page_copy(r.context, false);
+                        }
+                        ActionRequestKind::PasteSheet => {
+                            return self.insert_page_copy(r.context, true);
+                        }
                         ActionRequestKind::NewSheet(kind) => match kind {
                             ecad_domain::SheetKind::Schematic => "new_schematic",
                             ecad_domain::SheetKind::Cover => "new_cover",
@@ -206,7 +282,11 @@ impl DesktopBridge {
                         ActionRequestKind::ExplorerPages => "explorer_pages",
                         ActionRequestKind::ExplorerElectrical => "explorer_electrical",
                         ActionRequestKind::Sheets => "sheets",
-                        ActionRequestKind::TemplateLibrary => return self.open_templates(),
+                        ActionRequestKind::TemplateLibrary => {
+                            let mut response = self.open_templates()?;
+                            response.request = Some("template_library".into());
+                            return Ok(response);
+                        }
                         ActionRequestKind::CompanyProfiles => {
                             response.profiles = self.profiles.load()?.profiles;
                             "profiles"
@@ -225,6 +305,11 @@ impl DesktopBridge {
                             "defaults"
                         }
                         ActionRequestKind::Palette => "palette",
+                        ActionRequestKind::OpenProject
+                            if r.action.as_str() == "workspace.projects" =>
+                        {
+                            "project_catalogue"
+                        }
                         ActionRequestKind::OpenProject => "open",
                         ActionRequestKind::FitDrawing => "fit",
                         ActionRequestKind::MoveSelection => "move",
@@ -252,7 +337,9 @@ impl DesktopBridge {
                         ActionRequestKind::AlignSelection => "align",
                         ActionRequestKind::DistributeSelection => "distribute",
                         ActionRequestKind::CancelPlacement => {
-                            let message = if self.subsystem_adoption_review.take().is_some() {
+                            let message = if self.line_tool.take().is_some() {
+                                "Line modification cancelled"
+                            } else if self.subsystem_adoption_review.take().is_some() {
                                 "Subsystem revision review cancelled"
                             } else if self.cable_part_review.take().is_some() {
                                 "Cable part review cancelled"

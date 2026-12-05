@@ -35,10 +35,13 @@ export function registerSymbolAuthoring({ page, until, project, replaceProject, 
     const before = await snapshot(p);
     await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
     await p.getByRole('button', { name: 'Place symbol', exact: true }).click();
-    await choosePlacementSymbol(p);
-    let dialog = p.getByRole('dialog', { name: 'Place symbol', exact: true });
-    await dialog.getByRole('textbox', { name: 'Designation', exact: true }).fill('-POINTER-UI');
-    await dialog.getByRole('button', { name: 'Place with pointer', exact: true }).click();
+    await choosePlacementSymbol(p, undefined, { direct: true });
+    assert.equal(await p.locator('dialog[open]').count(), 0);
+    const designation = p.locator('input.symbol-designation-input:visible');
+    await designation.waitFor();
+    assert.equal(await p.locator('.symbol-bar input:visible').count(), 3);
+    assert.equal(await p.locator('.symbol-bar .placement-guidance').count(), 0);
+    await designation.fill('-POINTER-UI1');
     await p.getByRole('textbox', { name: 'Symbol X (µm)', exact: true }).waitFor();
     assert.deepEqual((await snapshot(p)).revision, before.revision);
     let delayed = false;
@@ -58,18 +61,24 @@ export function registerSymbolAuthoring({ page, until, project, replaceProject, 
       click = await world(p, 65, 40);
     await p.mouse.move(hover.x, hover.y);
     await p.mouse.click(click.x, click.y);
-    await until(async () => symbols(await snapshot(p)).some((r) => r.label === '-POINTER-UI'));
-    const placed = symbols(await snapshot(p)).find((r) => r.label === '-POINTER-UI');
+    await until(async () => symbols(await snapshot(p)).some((r) => r.label === '-POINTER-UI1'));
+    const placed = symbols(await snapshot(p)).find((r) => r.label === '-POINTER-UI1');
     assert.deepEqual(placed.points, [[65, 40]]);
     assert.equal(delayed, true);
     await p.unroute('**/bridge');
+    await until(async () => (await designation.inputValue()) === '-POINTER-UI2');
+    await p.mouse.click(hover.x, hover.y);
+    await until(async () => symbols(await snapshot(p)).some((r) => r.label === '-POINTER-UI2'));
+    await until(async () => (await designation.inputValue()) === '-POINTER-UI3');
+    await p.keyboard.press('Escape');
+    await designation.waitFor({ state: 'hidden' });
+    await p.locator('.quick-access [data-action="document.undo"]').click();
+    await until(async () => symbols(await snapshot(p)).length === symbols(before).length + 1);
     await p.locator('.quick-access [data-action="document.undo"]').click();
     await until(async () => symbols(await snapshot(p)).length === symbols(before).length);
     const undo = await snapshot(p);
     await p.getByRole('button', { name: 'Place symbol', exact: true }).click();
-    await choosePlacementSymbol(p);
-    dialog = p.getByRole('dialog', { name: 'Place symbol', exact: true });
-    await dialog.getByRole('button', { name: 'Place with pointer', exact: true }).click();
+    await choosePlacementSymbol(p, undefined, { direct: true });
     await p.getByRole('textbox', { name: 'Symbol X (µm)', exact: true }).waitFor();
     await exposeDrawingPoints(p, [[62, 42]]);
     const hover2 = await world(p, 62, 42);
@@ -81,7 +90,7 @@ export function registerSymbolAuthoring({ page, until, project, replaceProject, 
     );
     assert.deepEqual((await snapshot(p)).revision, undo.revision);
     await p.locator('.quick-access [data-action="document.redo"]').click();
-    await until(async () => symbols(await snapshot(p)).some((r) => r.label === '-POINTER-UI'));
+    await until(async () => symbols(await snapshot(p)).some((r) => r.label === '-POINTER-UI1'));
     assert.deepEqual(p.errors, []);
     await p.close();
     await replaceProject(original);
@@ -154,13 +163,10 @@ export function registerSymbolAuthoring({ page, until, project, replaceProject, 
     await choosePlacementSymbol(p, savedBody);
     const dialog = p.getByRole('dialog', { name: 'Place symbol', exact: true });
     assert.equal(
-      await dialog.getByRole('combobox', { name: 'Symbol body', exact: true }).inputValue(),
+      await dialog.locator('.symbol-body-preview').getAttribute('data-symbol'),
       savedBody,
     );
     assert.equal(await dialog.locator('.symbol-body-preview .symbol-stroke').count(), 4);
-    await dialog
-      .getByRole('combobox', { name: 'Symbol body', exact: true })
-      .selectOption(savedBody);
     await dialog.getByRole('textbox', { name: 'Designation', exact: true }).fill('-CUSTOM-UI');
     await dialog.getByRole('button', { name: 'Place device', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
@@ -224,7 +230,6 @@ export function registerSymbolAuthoring({ page, until, project, replaceProject, 
     await p.getByRole('button', { name: 'Place symbol', exact: true }).click();
     await choosePlacementSymbol(p, source);
     let dialog = p.getByRole('dialog', { name: 'Place symbol', exact: true });
-    await dialog.getByRole('combobox', { name: 'Symbol body', exact: true }).selectOption(source);
     await dialog.getByRole('textbox', { name: 'Designation', exact: true }).fill('-THREE');
     await dialog.getByRole('textbox', { name: 'Terminal for pin 1', exact: true }).fill('A');
     await dialog.getByRole('textbox', { name: 'Terminal for pin 2', exact: true }).fill('B');

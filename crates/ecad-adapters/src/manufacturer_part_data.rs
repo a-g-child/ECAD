@@ -14,7 +14,7 @@ pub(crate) struct PartsData {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PartData {
+pub(crate) struct PartData {
     definition: String,
     revision: String,
     manufacturer: String,
@@ -61,6 +61,8 @@ struct RequirementData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AssignmentData {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    selection_only: bool,
     definition: String,
     revision: String,
     mapping: Vec<MappingData>,
@@ -154,30 +156,7 @@ impl PartsData {
         Some(Self {
             sources: p
                 .manufacturer_parts()
-                .map(|p| {
-                    let c = p.content();
-                    PartData {
-                        definition: c.reference.definition.to_string(),
-                        revision: c.reference.revision.to_string(),
-                        manufacturer: c.manufacturer.clone(),
-                        order_code: c.order_code.clone(),
-                        description: c.description.clone(),
-                        source: c.source.clone(),
-                        kind: kind(c.kind),
-                        interface: c.interface.as_ref().map(Into::into),
-                        terminals: c
-                            .terminals
-                            .iter()
-                            .map(|t| TerminalData {
-                                id: t.id.to_string(),
-                                designation: t.designation.clone(),
-                                roles: t.roles.iter().copied().map(role).collect(),
-                                max_voltage_mv: t.max_voltage_mv.map(|n| n.to_string()),
-                                max_current_ma: t.max_current_ma.map(|n| n.to_string()),
-                            })
-                            .collect(),
-                    }
-                })
+                .map(|p| PartData::from(p.as_ref()))
                 .collect(),
             devices: p
                 .device_part_states()
@@ -197,6 +176,7 @@ impl PartsData {
                         })
                         .collect(),
                     assignment: s.assignment.as_ref().map(|a| AssignmentData {
+                        selection_only: a.selection_only,
                         definition: a.part.definition.to_string(),
                         revision: a.part.revision.to_string(),
                         mapping: a
@@ -215,44 +195,11 @@ impl PartsData {
     }
     pub(crate) fn install(self, p: &mut Project) -> Result<(), ProjectFileError> {
         for source in self.sources {
-            let reference = ManufacturerPartRef {
-                definition: source.definition.parse()?,
-                revision: source.revision.parse()?,
-            };
-            if p.manufacturer_part(reference).is_some() {
+            let source = source.parse()?;
+            if p.manufacturer_part(source.reference()).is_some() {
                 return Err(invalid("Duplicate immutable part reference"));
             }
-            let terminals = source
-                .terminals
-                .into_iter()
-                .map(|t| {
-                    let mut roles = BTreeSet::new();
-                    for r in t.roles {
-                        if !roles.insert(parse_role(r)?) {
-                            return Err(invalid("Duplicate terminal role"));
-                        }
-                    }
-                    Ok(PartTerminal {
-                        id: t.id.parse()?,
-                        designation: t.designation,
-                        roles,
-                        max_voltage_mv: number(t.max_voltage_mv)?,
-                        max_current_ma: number(t.max_current_ma)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, ProjectFileError>>()?;
-            p.insert_manufacturer_part(Arc::new(ManufacturerPart::new(
-                ManufacturerPartContent {
-                    reference,
-                    manufacturer: source.manufacturer,
-                    order_code: source.order_code,
-                    description: source.description,
-                    source: source.source,
-                    kind: parse_kind(source.kind)?,
-                    interface: source.interface.map(InterfaceData::parse).transpose()?,
-                    terminals,
-                },
-            )?))?;
+            p.insert_manufacturer_part(source)?;
         }
         let mut seen = BTreeSet::new();
         for row in self.devices {
@@ -292,6 +239,7 @@ impl PartsData {
                         }
                     }
                     Ok(PartAssignment {
+                        selection_only: a.selection_only,
                         part: ManufacturerPartRef {
                             definition: a.definition.parse()?,
                             revision: a.revision.parse()?,
@@ -321,4 +269,71 @@ pub(crate) fn deserialize<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<PartsData>, D::Error> {
     PartsData::deserialize(d).map(Some)
+}
+
+impl From<&ManufacturerPart> for PartData {
+    fn from(p: &ManufacturerPart) -> Self {
+        let c = p.content();
+        Self {
+            definition: c.reference.definition.to_string(),
+            revision: c.reference.revision.to_string(),
+            manufacturer: c.manufacturer.clone(),
+            order_code: c.order_code.clone(),
+            description: c.description.clone(),
+            source: c.source.clone(),
+            kind: kind(c.kind),
+            interface: c.interface.as_ref().map(Into::into),
+            terminals: c
+                .terminals
+                .iter()
+                .map(|t| TerminalData {
+                    id: t.id.to_string(),
+                    designation: t.designation.clone(),
+                    roles: t.roles.iter().copied().map(role).collect(),
+                    max_voltage_mv: t.max_voltage_mv.map(|n| n.to_string()),
+                    max_current_ma: t.max_current_ma.map(|n| n.to_string()),
+                })
+                .collect(),
+        }
+    }
+}
+impl PartData {
+    pub(crate) fn parse(self) -> Result<Arc<ManufacturerPart>, ProjectFileError> {
+        let source = self;
+        let reference = ManufacturerPartRef {
+            definition: source.definition.parse()?,
+            revision: source.revision.parse()?,
+        };
+        let terminals = source
+            .terminals
+            .into_iter()
+            .map(|t| {
+                let mut roles = BTreeSet::new();
+                for r in t.roles {
+                    if !roles.insert(parse_role(r)?) {
+                        return Err(invalid("Duplicate terminal role"));
+                    }
+                }
+                Ok(PartTerminal {
+                    id: t.id.parse()?,
+                    designation: t.designation,
+                    roles,
+                    max_voltage_mv: number(t.max_voltage_mv)?,
+                    max_current_ma: number(t.max_current_ma)?,
+                })
+            })
+            .collect::<Result<Vec<_>, ProjectFileError>>()?;
+        ManufacturerPart::new(ManufacturerPartContent {
+            reference,
+            manufacturer: source.manufacturer,
+            order_code: source.order_code,
+            description: source.description,
+            source: source.source,
+            kind: parse_kind(source.kind)?,
+            interface: source.interface.map(InterfaceData::parse).transpose()?,
+            terminals,
+        })
+        .map(Arc::new)
+        .map_err(Into::into)
+    }
 }

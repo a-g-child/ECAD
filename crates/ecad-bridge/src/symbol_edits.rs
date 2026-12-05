@@ -5,6 +5,9 @@ use ecad_domain::*;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 enum Edit {
+    ConnectorContacts {
+        count: Option<u16>,
+    },
     Polygon {
         start: [String; 2],
         end: [String; 2],
@@ -30,6 +33,9 @@ enum Edit {
         points: Vec<[String; 2]>,
     },
     Artwork {
+        #[serde(default)]
+        corner_radii: Option<[String; 4]>,
+        line_pattern: Option<String>,
         id: Option<String>,
         shape: crate::symbol_artwork::ShapeRow,
     },
@@ -65,6 +71,8 @@ enum Edit {
     },
     Properties {
         name: String,
+        connection_mode: Option<String>,
+        contact_count: Option<u16>,
         label: Option<String>,
         pin: Option<String>,
         position: Option<[String; 2]>,
@@ -140,7 +148,10 @@ fn parse(
 ) -> Result<SymbolDraftCommand, BridgeError> {
     let edit: Edit = serde_json::from_value(value).map_err(|e| BridgeError::new("symbol", e))?;
     let command = match edit {
+        Edit::ConnectorContacts { count } => SymbolDraftCommand::ConnectorContacts(count),
         Edit::Polygon { start, end, sides } => SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: ecad_adapters::RandomIds::symbol_artwork()
                 .map_err(|e| BridgeError::new("identity", e))?,
             shape: SymbolArtworkShape::Path(
@@ -149,12 +160,16 @@ fn parse(
             ),
         }),
         Edit::Circle { start, end } => SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: ecad_adapters::RandomIds::symbol_artwork()
                 .map_err(|e| BridgeError::new("identity", e))?,
             shape: SymbolArtworkShape::circle(point(start)?, point(end)?)
                 .map_err(|e| BridgeError::new("symbol", e))?,
         }),
         Edit::Ellipse { start, end } => SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: ecad_adapters::RandomIds::symbol_artwork()
                 .map_err(|e| BridgeError::new("identity", e))?,
             shape: SymbolArtworkShape::Ellipse {
@@ -163,6 +178,8 @@ fn parse(
             },
         }),
         Edit::Text { position, content } => SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: ecad_adapters::RandomIds::symbol_artwork()
                 .map_err(|e| BridgeError::new("identity", e))?,
             shape: SymbolArtworkShape::Text(SymbolText {
@@ -175,6 +192,8 @@ fn parse(
             }),
         }),
         Edit::NewPath { points } => SymbolDraftCommand::InsertArtwork(SymbolArtwork {
+            corner_radii: [0; 4],
+            line_pattern: None,
             id: ecad_adapters::RandomIds::symbol_artwork()
                 .map_err(|e| BridgeError::new("identity", e))?,
             shape: SymbolArtworkShape::Path(
@@ -182,12 +201,29 @@ fn parse(
             ),
         }),
         Edit::IdentifiedPath { id, points } => SymbolDraftCommand::Artwork(SymbolArtwork {
+            corner_radii: draft
+                .body()
+                .artwork()
+                .iter()
+                .find(|a| a.id.to_string() == id)
+                .map_or([0; 4], |a| a.corner_radii),
+            line_pattern: draft
+                .body()
+                .artwork()
+                .iter()
+                .find(|a| a.id.to_string() == id)
+                .and_then(|a| a.line_pattern),
             id: id.parse().map_err(|e| BridgeError::new("identity", e))?,
             shape: SymbolArtworkShape::Path(
                 points.into_iter().map(point).collect::<Result<_, _>>()?,
             ),
         }),
-        Edit::Artwork { id, shape } => {
+        Edit::Artwork {
+            id,
+            shape,
+            corner_radii,
+            line_pattern,
+        } => {
             let create = id.is_none();
             let id = match id {
                 Some(id) => id,
@@ -195,7 +231,21 @@ fn parse(
                     .map_err(|e| BridgeError::new("identity", e))?
                     .to_string(),
             };
-            let object = crate::symbol_artwork::ArtworkRow { id, shape }.try_into()?;
+            let line_pattern = line_pattern.or_else(|| {
+                draft
+                    .body()
+                    .artwork()
+                    .iter()
+                    .find(|a| a.id.to_string() == id)
+                    .and_then(|a| a.line_pattern.map(|p| p.key().into()))
+            });
+            let object = crate::symbol_artwork::ArtworkRow {
+                corner_radii,
+                id,
+                shape,
+                line_pattern,
+            }
+            .try_into()?;
             if create {
                 SymbolDraftCommand::InsertArtwork(object)
             } else {
@@ -308,6 +358,8 @@ fn parse(
         ),
         Edit::RemovePath { path } => SymbolDraftCommand::RemovePath(path),
         Edit::Properties {
+            connection_mode,
+            contact_count,
             label,
             name,
             pin,
@@ -321,6 +373,21 @@ fn parse(
             artwork,
         } => {
             let mut commands = vec![SymbolDraftCommand::Name(name)];
+            if let Some(mode) = connection_mode {
+                let count = match mode.as_str() {
+                    "detailed" => None,
+                    "cable" => Some(contact_count.ok_or_else(|| {
+                        BridgeError::new("connector", "Choose the connector contact count")
+                    })?),
+                    _ => {
+                        return Err(BridgeError::new(
+                            "connector",
+                            "Choose detailed pins or a cable connector",
+                        ));
+                    }
+                };
+                commands.push(SymbolDraftCommand::ConnectorContacts(count));
+            }
             if let Some(a) = artwork {
                 commands.push(SymbolDraftCommand::Artwork((*a).try_into()?));
             }

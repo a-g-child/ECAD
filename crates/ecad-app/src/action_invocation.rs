@@ -36,6 +36,24 @@ pub enum InvocationSource {
 /// Concrete parameters; missing placement data becomes a request, not inferred geometry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ActionParameters {
+    /// Validated project-net target and proposed name, or removal.
+    NamedNet(ecad_domain::NetId, Option<String>),
+    /// Place, reposition or remove a named signal tag.
+    GlobalLabel(
+        ecad_domain::LabelId,
+        Option<ecad_domain::GlobalLabel>,
+        Option<String>,
+    ),
+    /// Insert the net when needed and place the label in a single transaction.
+    PlaceNamedLabel(
+        ecad_domain::LabelId,
+        ecad_domain::GlobalLabel,
+        Option<String>,
+    ),
+    /// Closed line edit validated at its originating revision.
+    LineModification(Box<LineModification>),
+    /// Closed paste proposal with freshly allocated electrical and drawing identities.
+    SheetPaste(Box<crate::SheetPaste>),
     /// Confirm a previously reviewed ownership transition for the exact captured selection.
     ConfirmOwnership,
     /// Exact representation/sheet chosen for the captured original source.
@@ -52,10 +70,25 @@ pub enum ActionParameters {
     Hierarchy(Box<crate::HierarchyPreview>),
     /// Closed perpendicular route-segment proposal at the original document revision.
     RouteSegment(Box<crate::RouteSegmentPreview>),
+    /// One captured geometry-only span group, including cables and wires.
+    ConnectionSegments(Box<crate::ConnectionSegmentsPreview>),
+    /// One captured view-local cable path edit.
+    CablePath(Box<crate::CablePathPreview>),
     /// Closed electrical section cut with exact all-view consequences.
     RouteCut(Box<crate::RouteCutPreview>),
     /// Closed electrical end and all-view route resolution.
     Termination(Box<crate::TerminationPreview>),
+    /// Closed connector edit at its originating revision.
+    Connector(Box<crate::ConnectorPreview>),
+    /// Fresh identities for a conversion of the captured sole selection.
+    ConvertConnection {
+        /// New assembly when converting a wire.
+        cable: ecad_domain::CableId,
+        /// New drawing route when converting a cable.
+        route: ecad_domain::RouteId,
+        /// New conductor when converting an empty overview cable.
+        wire: ecad_domain::ConductorId,
+    },
     /// Closed cable grouping and explicitly approved source-cable transfers.
     Cable(Box<crate::CablePreview>),
     /// Closed project wire-numbering proposal, bound to its original selected conductors.
@@ -87,6 +120,17 @@ pub enum ActionParameters {
         device: Option<ecad_domain::Device>,
         /// Complete checked drawing placement.
         representation: Box<ecad_domain::SymbolRepresentation>,
+    },
+    /// New symbol placement with a captured default manufacturer part, committed atomically.
+    MappedSymbol {
+        /// Exact symbol source.
+        body: std::sync::Arc<ecad_domain::SymbolRevision>,
+        /// Newly created equipment.
+        device: ecad_domain::Device,
+        /// Complete pin-to-real-terminal mapping.
+        representation: Box<ecad_domain::SymbolRepresentation>,
+        /// Exact offline manufacturer selection.
+        part: crate::SymbolPlacementPart,
     },
     /// Confirm a reviewed new-project replacement; explicit discard is separate from Save.
     NewProject {
@@ -226,6 +270,10 @@ pub enum ActionRequestKind {
     CameraViews,
     /// Restart the last successfully placed graphical shape in the active workspace.
     RepeatShape,
+    /// Modify straight graphical linework on a sheet.
+    ModifyLine(LineOperation),
+    /// Open the selected rectangle’s corner controls in the active editor.
+    RectangleCorners(crate::RectangleCornerTool),
     /// Apply an explicit workspace pane arrangement in the host.
     WorkspaceLayout(WorkspaceLayout),
     /// Open workspace ribbon preference controls for the drawing editor.
@@ -262,6 +310,8 @@ pub enum ActionRequestKind {
     SymbolLibrary(crate::SymbolLibraryOperation),
     /// Operate on generic cable types through the independent host catalogue.
     CableLibrary(crate::CableLibraryOperation),
+    /// Reusable manufacturer catalogue operations.
+    ManufacturerLibrary(crate::ManufacturerLibraryOperation),
     /// Show or configure the transient host drawing grid.
     DrawingGrid {
         /// Open settings rather than toggle visibility.
@@ -281,6 +331,10 @@ pub enum ActionRequestKind {
     TemplateAdoption,
     /// Choose real pin endpoints and a whole orthogonal route.
     ConnectTerminals,
+    /// Draw an overview cable using ordinary single-contact symbols.
+    DrawCable,
+    /// Request the connector and cable attachment editor.
+    Connectors,
     /// Open the project-owned symbol definition editor.
     SymbolEditor,
     /// Collect exact placement and equipment identity through the host.
@@ -293,6 +347,22 @@ pub enum ActionRequestKind {
     TemplateLibrary,
     /// Request a typed sheet draft with captured project context.
     NewSheet(ecad_domain::SheetKind),
+    /// Copy the captured paper sheet beside its source.
+    DuplicateSheet,
+    /// Edit the captured sheet title and drawing number.
+    RenameSheet,
+    /// Organise the captured sheet in its document tree.
+    MoveSheetFolder,
+    /// Create a persistent folder in the captured document branch.
+    NewSheetFolder,
+    /// Manage the project-wide net names used by global labels.
+    NamedNets,
+    /// Place a global label at a picked drawing point.
+    PlaceGlobalLabel,
+    /// Remove an empty folder at the captured path.
+    RemoveSheetFolder,
+    /// Insert a previously captured sheet at the tree destination.
+    PasteSheet,
     /// Toggle the host explorer pane without editing document data.
     ToggleExplorer,
     /// Toggle the host properties pane without editing document data.
@@ -356,6 +426,10 @@ pub struct ActionRequest {
 }
 /// Observable action outcome; presentation requests are separate from document edits.
 pub enum ActionOutcome {
+    /// Captured session clipboard contents without editing the drawing.
+    Copied,
+    /// A paper sheet is available to paste in the current project.
+    PageCopied,
     /// Immutable actual-device or cable-assembly inventory observation.
     Bom(Box<BomReport>),
     /// Select existing/new targets after a guarded action, without interpreting labels as IDs.

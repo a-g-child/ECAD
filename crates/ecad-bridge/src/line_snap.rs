@@ -80,8 +80,8 @@ impl LineSnap {
             for l in drawing.polylines().filter(|l| l.view == view) {
                 if l.ellipse {
                     query.consider(SnapPrimitive::Ellipse(l.points[0], l.points[1]));
-                } else {
-                    query.path(&l.points);
+                } else if !l.arc {
+                    query.artwork_path(&l.points, l.corner_radii);
                 }
             }
         })?;
@@ -103,7 +103,7 @@ impl LineSnap {
         self.resolve(start, p, |query| {
             for a in body.artwork() {
                 match &a.shape {
-                    SymbolArtworkShape::Path(points) => query.path(points),
+                    SymbolArtworkShape::Path(points) => query.artwork_path(points, a.corner_radii),
                     SymbolArtworkShape::Ellipse { a, b } => {
                         query.consider(SnapPrimitive::Ellipse(*a, *b))
                     }

@@ -1,3 +1,4 @@
+import { registerMultiWireNudge } from './multi-wire-nudge.mjs';
 import { menuCommand } from './command-surface.mjs';
 import { choosePlacementSymbol } from './symbol-fixture.mjs';
 import { registerWireJoins } from './wire-joins.mjs';
@@ -68,6 +69,18 @@ export function registerWireAuthoring({ page, until, project, replaceProject, ba
       [115, 65],
     ]);
   }
+  registerMultiWireNudge({
+    page,
+    setup,
+    snapshot,
+    until,
+    project,
+    replaceProject,
+    world,
+    undo,
+    redo,
+    root,
+  });
   test('Wire connects real symbol pins with accepted bends, preserves final clicks and reviews existing conductors', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));
     const p = await setup();
@@ -226,7 +239,7 @@ export function registerWireAuthoring({ page, until, project, replaceProject, ba
     await reopened.close();
     await replaceProject(original);
   });
-  test('Delete and Backspace remove drawing content and attached routes while text and electrical equipment stay protected', async () => {
+  test('Delete and Backspace remove project objects from the drawing and tree with exact undo while text stays protected', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));
     const p = await setup();
     const routeCount = routes(await snapshot(p)).length;
@@ -250,13 +263,39 @@ export function registerWireAuthoring({ page, until, project, replaceProject, ba
       async () => !(await snapshot(p)).scene.some((r) => r.target.id === symbol.target.id),
     );
     const removed = await snapshot(p);
-    assert.deepEqual(equipment(removed), equipment(connected));
+    const device = connected.objects.find(
+      (r) => r.target.kind === 'device' && r.label === '-UI-WIRE-A',
+    );
+    assert.ok(device);
+    const terminalIds = connected.objects
+      .filter((r) => r.parent?.kind === 'device' && r.parent.id === device.target.id)
+      .map((r) => r.target.id);
+    const deleted = new Set([device.target.id, ...terminalIds]);
+    assert.ok(!equipment(removed).some((r) => deleted.has(r.target.id)));
+    assert.equal(
+      equipment(removed).filter((r) => r.target.kind === 'conductor').length,
+      equipment(connected).filter((r) => r.target.kind === 'conductor').length - 1,
+    );
+    await p.getByRole('button', { name: 'Electrical explorer', exact: true }).click();
+    assert.equal(
+      await p.locator(`.tree-item[data-object="device:${device.target.id}"]`).count(),
+      0,
+    );
+    assert.equal(
+      await p.locator(`.tree-item[data-object="symbol:${symbol.target.id}"]`).count(),
+      0,
+    );
     assert.equal(routes(removed).length, routes(connected).length - 1);
     await undo(p);
     await until(async () =>
       (await snapshot(p)).scene.some((r) => r.target.id === symbol.target.id),
     );
     assert.deepEqual((await snapshot(p)).scene, connected.scene);
+    assert.deepEqual(equipment(await snapshot(p)), equipment(connected));
+    assert.equal(
+      await p.locator(`.tree-item[data-object="device:${device.target.id}"]`).count(),
+      1,
+    );
     // Backspace uses the same registered operation on a graphical path, not native text undo.
     await p.getByRole('button', { name: 'Draw line', exact: true }).click();
     await p.locator('svg[data-primitive-tool="line"]').waitFor();
@@ -287,11 +326,7 @@ export function registerWireAuthoring({ page, until, project, replaceProject, ba
     await until(async () => !(await snapshot(p)).scene.some((r) => r.target.id === path.target.id));
     // The visible command uses registry selection availability and supports exact redo.
     await body.click();
-    const del = p
-      .getByRole('tabpanel', { name: 'Drawing', exact: true })
-      .getByRole('button', { name: 'Delete drawing selection', exact: true });
-    await until(async () => !(await del.isDisabled()));
-    await del.click();
+    await menuCommand(p, 'Edit', 'drawing.selection.remove_from_drawing');
     await until(
       async () => !(await snapshot(p)).scene.some((r) => r.target.id === symbol.target.id),
     );
@@ -305,9 +340,105 @@ export function registerWireAuthoring({ page, until, project, replaceProject, ba
       async () => !(await snapshot(p)).scene.some((r) => r.target.id === symbol.target.id),
     );
     assert.deepEqual(equipment(await snapshot(p)), equipment(connected));
+    // Existing retained equipment can also be deleted explicitly from the electrical tree.
+    await undo(p);
+    await until(async () =>
+      (await snapshot(p)).scene.some((r) => r.target.id === symbol.target.id),
+    );
+    await p
+      .locator(`.tree-item[data-object="device:${device.target.id}"]`)
+      .click({ button: 'right' });
+    const objectMenu = p.getByRole('dialog', { name: 'Electrical object actions', exact: true });
+    await objectMenu.getByRole('button', { name: 'Delete from project', exact: true }).click();
+    await until(
+      async () => !(await snapshot(p)).objects.some((r) => r.target.id === device.target.id),
+    );
+    assert.equal(
+      await p.locator(`.tree-item[data-object="device:${device.target.id}"]`).count(),
+      0,
+    );
+    assert.deepEqual((await snapshot(p)).scene, removed.scene);
+    await undo(p);
+    await until(async () =>
+      (await snapshot(p)).objects.some((r) => r.target.id === device.target.id),
+    );
+    assert.deepEqual((await snapshot(p)).scene, connected.scene);
+    assert.deepEqual((await snapshot(p)).objects, connected.objects);
     assert.deepEqual(p.errors, []);
     await p.close();
     await replaceProject(original);
+  });
+  test('empty subsystem containers can be deleted from the electrical tree with exact undo', async () => {
+    const original = JSON.parse(await readFile(project(), 'utf8'));
+    const p = await setup();
+    try {
+      await p.getByRole('button', { name: 'Electrical explorer', exact: true }).click();
+      const before = await snapshot(p);
+      const group = before.objects.find(
+        (r) => r.target.kind === 'subsystem' && r.label === 'Sensor assembly',
+      );
+      assert.ok(group);
+      const sensor = before.objects.find(
+        (r) => r.target.kind === 'device' && r.parent?.id === group.target.id,
+      );
+      assert.ok(sensor);
+      const remove = async (target) => {
+        await p
+          .locator(`.tree-item[data-object="${target.kind}:${target.id}"]`)
+          .click({ button: 'right' });
+        const popup = p.getByRole('dialog', { name: 'Electrical object actions', exact: true });
+        await popup.getByRole('button', { name: 'Delete from project', exact: true }).click();
+        await until(
+          async () =>
+            !(await snapshot(p)).objects.some(
+              (r) => r.target.kind === target.kind && r.target.id === target.id,
+            ),
+        );
+      };
+      // A real nonempty assembly explains why deletion is unavailable.
+      await p
+        .locator(`.tree-item[data-object="subsystem:${group.target.id}"]`)
+        .click({ button: 'right' });
+      const blocked = p
+        .getByRole('dialog', { name: 'Electrical object actions', exact: true })
+        .getByRole('button', { name: 'Delete from project', exact: true });
+      await until(async () =>
+        (await blocked.getAttribute('title'))?.includes('Delete the subsystem’s equipment'),
+      );
+      assert.equal(await blocked.isDisabled(), true);
+      await p.keyboard.press('Escape');
+      await remove(sensor.target);
+      const empty = await snapshot(p);
+      assert.ok(
+        empty.objects.some((r) => r.target.kind === 'subsystem' && r.target.id === group.target.id),
+      );
+      await remove(group.target);
+      assert.equal(
+        await p.locator(`.tree-item[data-object="subsystem:${group.target.id}"]`).count(),
+        0,
+      );
+      assert.deepEqual((await snapshot(p)).scene, empty.scene);
+      assert.ok((await snapshot(p)).objects.some((r) => r.target.id === group.parent.id));
+      await undo(p);
+      await until(async () =>
+        (await snapshot(p)).objects.some(
+          (r) => r.target.kind === 'subsystem' && r.target.id === group.target.id,
+        ),
+      );
+      assert.deepEqual((await snapshot(p)).objects, empty.objects);
+      assert.deepEqual((await snapshot(p)).scene, empty.scene);
+      await redo(p);
+      await until(
+        async () =>
+          !(await snapshot(p)).objects.some(
+            (r) => r.target.kind === 'subsystem' && r.target.id === group.target.id,
+          ),
+      );
+      assert.deepEqual(p.errors, []);
+    } finally {
+      await p.close();
+      await replaceProject(original);
+    }
   });
   test('Wire magnet highlights eligible real pins with a green pulse and accepts captured nearby clicks', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));

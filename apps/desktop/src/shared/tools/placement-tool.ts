@@ -15,6 +15,7 @@ export interface PlacementStart {
   text: string;
   position: [string, string];
   device?: string | null;
+  connector?: string | null;
   symbol?: string | null;
   mapping?: import('../../bridge/types').PinBinding[];
 }
@@ -33,6 +34,11 @@ const annotationOptions: PlacementOptions = {
 /** Shared text-bearing placement interaction for sheet annotations and device symbols. */
 export class PlacementTool {
   active = false;
+  get actionId() {
+    return this.options.kind === 'symbol' && this.initial?.device
+      ? 'drawing.symbol.place'
+      : this.options.action;
+  }
   private generation = 0;
   private row: TextPlacementRow | null = null;
   private previews: PreviewQueue<object, Reply>;
@@ -46,12 +52,7 @@ export class PlacementTool {
   private suppressed = false;
   private pointer: { x: string; y: string; tolerance: number } | null = null;
   private bar = element('div', 'move-bar annotation-bar moving');
-  private text = new TextContentEditor([{ kind: 'literal', value: '' }], () => {}, {
-    literal: true,
-    label: 'Annotation text',
-    className: 'annotation-text',
-    rows: 2,
-  }).textarea;
+  private text: HTMLInputElement | HTMLTextAreaElement;
   private x = element('input', 'move-coordinate');
   private y = element('input', 'move-coordinate');
   private applyButton = element('button', 'plain', 'Apply');
@@ -80,6 +81,15 @@ export class PlacementTool {
       () => this.controls(),
     );
     this.bar.className = `move-bar single-placement-bar ${options.kind}-bar moving`;
+    this.text =
+      options.kind === 'symbol'
+        ? element('input')
+        : new TextContentEditor([{ kind: 'literal', value: '' }], () => {}, {
+            literal: true,
+            label: 'Annotation text',
+            className: 'annotation-text',
+            rows: 2,
+          }).textarea;
     this.text.className = `placement-text ${options.kind === 'annotation' ? 'annotation-text' : 'symbol-designation-input'}`;
     this.text.setAttribute('aria-label', options.field);
     this.text.placeholder = options.field;
@@ -108,14 +118,15 @@ export class PlacementTool {
         if (
           e.repeat &&
           (e.key === 'Escape' ||
-            (e.key === 'Enter' && (input !== this.text || e.ctrlKey || e.metaKey)))
+            (e.key === 'Enter' &&
+              (input !== this.text || options.kind === 'symbol' || e.ctrlKey || e.metaKey)))
         ) {
           e.preventDefault();
           return;
         }
         if (
           (input === this.text && applyTextKey(e)) ||
-          (input !== this.text && e.key === 'Enter')
+          ((input !== this.text || options.kind === 'symbol') && e.key === 'Enter')
         ) {
           e.preventDefault();
           void this.commit();
@@ -150,10 +161,6 @@ export class PlacementTool {
   private controls() {
     this.bar.hidden = !this.active;
     this.shell.placement.classList.toggle('single-placement-active', this.active);
-    this.shell.app
-      .querySelector(`.tool[data-action="${this.options.action}"]`)
-      ?.classList.toggle('active', this.active);
-    this.shell.app.querySelector('[data-tool="select"]')?.classList.toggle('active', !this.active);
     for (const node of [this.text, this.x, this.y, this.cancelButton])
       node.disabled = this.committing || !this.row;
     this.applyButton.disabled =
@@ -211,6 +218,7 @@ export class PlacementTool {
               device: initial?.device ?? null,
               designation: initial?.text ?? '',
               symbol: initial?.symbol ?? null,
+              connector: initial?.connector ?? null,
               mapping: initial?.mapping ?? null,
               position: initial?.position ?? ['0', '0'],
             },
@@ -231,7 +239,7 @@ export class PlacementTool {
           this.pointer = { x, y, tolerance };
           this.queue();
         },
-        commit: () => void this.commit(),
+        commit: () => void this.commit(this.options.kind === 'symbol' && !this.initial?.device),
       };
     } catch (error) {
       if (generation === this.generation) {

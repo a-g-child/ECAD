@@ -40,7 +40,7 @@ The shared two-point and path tools already handle pointer gestures and cancella
 
 ### Baseline and repeat observation
 
-Recruit CAD users unfamiliar with ECAD. Give each the same starting drawing, units and task wording. Observe the first unassisted attempt, then repeat on the revised build. Record completion, time spent looking for controls, extra clicks or menus, prompts requested, unexpected selections, accidental electrical changes, and recovery or undo steps. Mark unavailable commands as capability gaps so they do not count as failed discovery.
+Recruit CAD users unfamiliar with ŒCAD. Give each the same starting drawing, units and task wording. Observe the first unassisted attempt, then repeat on the revised build. Record completion, time spent looking for controls, extra clicks or menus, prompts requested, unexpected selections, accidental electrical changes, and recovery or undo steps. Mark unavailable commands as capability gaps so they do not count as failed discovery.
 
 - Draw a 20 × 10 mm rectangle on a sheet and in a template, a 25 mm horizontal line, and a circle tangent to a line. Move the rectangle 5 mm. Align three symbols. Exercise a 2 mm fillet once available.
 - Cut the upper span of a wire. Ask what will disappear before Delete. Move a route at a T, reconnect a floating end and undo. Inspect branch connectivity after each edit.
@@ -71,7 +71,7 @@ The drawing system shall be reusable across:
 - Cable and harness drawings.
 - Mechanical layout drawings.
 - General annotations.
-The implementation shall use the established ECAD design system and shared interface components.
+The implementation shall use the established ŒCAD design system and shared interface components.
 
 Electrical connectivity and graphical geometry shall remain distinct but appropriately integrated.
 
@@ -224,7 +224,9 @@ Electrical objects shall be subject to additional connectivity and placement rul
 
 ## 7. Geometry modification operations
 
-Introduce standard CAD modification tools.
+The sheet editor implements these five operations for straight graphical lines under **Draw → Modify**. Trim and extend use finite boundaries. Line-to-line fillets use a three-point circular arc, chamfers use equal setbacks, and offset creates a parallel copy. Unequal or angle-defined chamfers, and modification of general curves remain future work.
+
+The broader geometry requirements follow.
 Trim
 Remove selected portions of geometry using valid intersection boundaries.
 Extend

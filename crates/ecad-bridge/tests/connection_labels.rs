@@ -16,7 +16,10 @@ fn call(b: &mut DesktopBridge, v: Value) -> Result<Value, ecad_bridge::BridgeErr
         .map(|r| serde_json::to_value(r).unwrap())
 }
 fn action(b: &mut DesktopBridge, id: &str) -> Value {
-    let c = context(b);
+    let mut c = context(b);
+    if matches!(id, "drawing.sheet.copy" | "drawing.sheet.paste") {
+        c["focus"] = json!("tree");
+    }
     let i = snapshot(b)["next_input"].clone();
     call(
         b,
@@ -310,5 +313,45 @@ fn human_references_follow_actual_scopes_and_disambiguate_equal_names_by_identit
             .as_str()
             .unwrap()
             .contains(&DeviceId::new(1).unwrap().to_string())
+    );
+}
+
+#[test]
+fn sheet_copy_retains_sheet_owned_connection_labels_and_undo_restores_source() {
+    let (_dir, mut b) = setup();
+    let before = snapshot(&b);
+    for action in ["drawing.sheet.copy", "drawing.sheet.paste"] {
+        let mut canvas = context(&b);
+        canvas["focus"] = json!("canvas");
+        let input = snapshot(&b)["next_input"].clone();
+        assert!(
+            call(
+                &mut b,
+                json!({"type":"action", "action":action, "context":canvas, "input":input})
+            )
+            .is_err()
+        );
+    }
+    let capture = action(&mut b, "drawing.sheet.copy");
+    assert_eq!(capture["snapshot"]["revision"], before["revision"]);
+    let reply = action(&mut b, "drawing.sheet.paste");
+    let copied = reply["snapshot"]["connection_labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|label| label["sheet"] == reply["activate_sheet"])
+        .unwrap();
+    let original = &before["connection_labels"][0];
+    assert_ne!(copied["id"], original["id"]);
+    assert_eq!(copied["contacts"], original["contacts"]);
+    action(&mut b, "document.undo");
+    assert_eq!(
+        snapshot(&b)["connection_labels"],
+        before["connection_labels"]
+    );
+    action(&mut b, "document.redo");
+    assert_eq!(
+        snapshot(&b)["connection_labels"],
+        reply["snapshot"]["connection_labels"]
     );
 }

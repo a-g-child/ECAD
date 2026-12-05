@@ -1,4 +1,4 @@
-import { rememberShape, shapeRepeat } from './shared/controls/shape-repeat';
+import { rememberShape } from './shared/controls/shape-repeat';
 import {
   dimensionGridPoint,
   editorGridPoint,
@@ -36,12 +36,17 @@ export class TemplateArtworkInteraction {
     }
   }
   private ending = false;
-  private repeat: ReturnType<typeof shapeRepeat> | null = null;
+  private stopAfterCommit = false;
   private polygonSides = polygonSidesControl();
   private shape: TwoPointTool<Point> | null = null;
   private path: TemplatePathPlacement | null = null;
   private textPlacement: TemplateTextPlacement | null = null;
   private gesture: TemplateGesture;
+  get actionId() {
+    const kind = this.tool?.kind;
+    if (!kind) return null;
+    return kind === 'move' ? 'template.artwork.move' : 'template.draw.' + kind;
+  }
   get active() {
     return this.tool !== null || this.gesture.active;
   }
@@ -77,12 +82,15 @@ export class TemplateArtworkInteraction {
     svg.addEventListener(
       'contextmenu',
       (e) => {
-        const id = (e.target as Element).closest<SVGElement>('[data-template-graphic]')?.dataset
-          .templateGraphic;
+        const target = (e.target as Element).closest<SVGElement>(
+          '[data-template-graphic],[data-template-grips]',
+        );
+        const id = target?.dataset.templateGraphic ?? target?.dataset.templateGrips;
         if (id && !this.active && this.canStart()) {
           e.preventDefault();
           e.stopImmediatePropagation();
           this.select(id, true);
+          this.preview.objectMenu(e);
         }
       },
       true,
@@ -150,15 +158,10 @@ export class TemplateArtworkInteraction {
       kind === 'polygon' ||
       kind === 'ellipse'
     ) {
-      this.repeat = shapeRepeat('template', () => this.preview.svg.focus());
-      this.preview.svg.after(this.repeat.label);
       this.shape = new TwoPointTool(this.preview.svg, {
-        polygonSides: kind === 'polygon' ? this.polygonSides : undefined,
-        dimensionShape: kind !== 'ellipse' ? kind : undefined,
-        dimensionPoint:
-          kind !== 'ellipse'
-            ? (p) => dimensionGridPoint(String(p.x), String(p.y), p.grid)
-            : undefined,
+        parameter: kind === 'polygon' ? this.polygonSides : undefined,
+        dimensionShape: kind,
+        dimensionPoint: (p) => dimensionGridPoint(String(p.x), String(p.y), p.grid),
         point: (event) => editorGridPoint(this.preview.svg, event, templateGridContext),
         begin: () => this.paintAnchor(),
         preview: (start, end, offsets) =>
@@ -355,13 +358,15 @@ export class TemplateArtworkInteraction {
     return true;
   }
   async cancel() {
-    if (this.active && !this.ending) await this.finish(false);
+    if (this.ending) this.stopAfterCommit = true;
+    else if (this.active) await this.finish(false);
   }
   private async finish(commit: boolean) {
+    this.stopAfterCommit = false;
     this.ending = true;
     const id = this.tool?.id;
     const kind = this.tool?.kind;
-    const repeatKind = commit && this.repeat?.input.checked ? this.tool?.kind : null;
+    const repeatKind = this.shape ? kind : null;
     const variant = this.model?.id;
     try {
       await this.gesture.finish(commit);
@@ -369,8 +374,6 @@ export class TemplateArtworkInteraction {
       const pointer = this.drag?.pointer;
       this.shape?.close();
       this.shape = null;
-      this.repeat?.label.remove();
-      this.repeat = null;
       this.path?.close();
       this.path = null;
       this.textPlacement?.close();
@@ -392,7 +395,7 @@ export class TemplateArtworkInteraction {
           rememberShape('template', kind);
         this.select(id, true);
         if (
-          repeatKind &&
+          repeatKind && !this.stopAfterCommit &&
           this.model.id === variant &&
           this.preview.svg.getClientRects().length &&
           this.canStart()

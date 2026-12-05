@@ -172,6 +172,7 @@ impl StateRow {
             .assignment
             .map(|a| {
                 Ok::<_, BridgeError>(PartAssignment {
+                    selection_only: a.selection_only,
                     part: reference(&a.part)?,
                     terminals: unique_map(a.terminals.into_iter().map(|(p, t)| {
                         Ok((
@@ -212,6 +213,7 @@ impl From<&DevicePartState> for StateRow {
                     .collect(),
             },
             assignment: s.assignment.as_ref().map(|a| AssignmentRow {
+                selection_only: a.selection_only,
                 part: key(a.part),
                 terminals: a
                     .terminals
@@ -226,6 +228,12 @@ impl From<&DevicePartState> for StateRow {
 pub(crate) fn finding(f: PartFinding) -> FindingRow {
     use PartFindingCode::*;
     let message = match f.code {
+        MappingUnknown => {
+            "Only the MFP is assigned; use a detailed symbol to define contact mappings"
+        }
+        ContactsUnknown => {
+            "Part connection capabilities are unspecified; catalogue references are informational"
+        }
         KindUnknown => "Device requirement classification is unspecified",
         KindMismatch => "Part classification differs from the device requirement",
         InterfaceUnknown => "Connector interface is unspecified on the part or device",

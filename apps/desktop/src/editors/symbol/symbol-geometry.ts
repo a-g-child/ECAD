@@ -259,6 +259,7 @@ export class SymbolGeometry {
       hit.classList.add('symbol-path-hit');
       hit.setAttribute('stroke', 'transparent');
       hit.setAttribute('stroke-width', '12');
+      hit.setAttribute('stroke-dasharray', 'none');
       hit.setAttribute('vector-effect', 'non-scaling-stroke');
       hit.setAttribute('pointer-events', 'stroke');
       node.classList.add('drafting-vector');

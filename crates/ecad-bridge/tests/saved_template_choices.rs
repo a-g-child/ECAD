@@ -55,6 +55,30 @@ fn preview(b: &mut DesktopBridge, c: &Value, choice: &Value) -> Value {
     call(b,json!({"type":"preview_sheet","context":context,"template_catalog":c["token"],"sheet":sheet,"create":false})).unwrap()["sheet_preview"].clone()
 }
 #[test]
+fn saved_choices_expose_recorded_publication_labels_and_group_variants_by_family() {
+    let (_dir, path, mut bridge) = setup();
+    let old = choices(&mut bridge);
+    assert!(library_choice(&old)["publication_number"].is_null());
+    let mut file: Value = serde_json::from_str(LIBRARY).unwrap();
+    file["schema_version"] = json!(2);
+    let revision = &file["revisions"][0];
+    let definition = revision["definition"].clone();
+    file["publication_order"] = json!([{"definition":definition,"revision":revision["revision"]}]);
+    std::fs::write(path, file.to_string()).unwrap();
+    let catalog = choices(&mut bridge);
+    let rows: Vec<_> = catalog["saved"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["definition"] == definition && !r["publication_number"].is_null())
+        .collect();
+    assert!(!rows.is_empty());
+    assert!(
+        rows.iter()
+            .all(|r| r["family"] == rows[0]["family"] && r["publication_number"] == "1")
+    );
+}
+#[test]
 fn reassignment_uses_captured_saved_body_and_exact_undo_without_opening_a_draft() {
     let (dir, library, mut b) = setup();
     b.save_as(&dir.path().join("project.json")).unwrap();

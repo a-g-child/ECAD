@@ -101,10 +101,6 @@ export class PathTool {
   private controls() {
     this.bar.hidden = !this.active;
     this.shell.placement.classList.toggle('path-active', this.active);
-    this.shell.app
-      .querySelector('.tool[data-action="drawing.polyline.create"]')
-      ?.classList.toggle('active', this.active);
-    this.shell.app.querySelector('[data-tool="select"]')?.classList.toggle('active', !this.active);
     const count = this.row?.vertices.length ?? 0;
     const label = `${count} points`;
     if (this.count.textContent !== label) this.count.textContent = label;

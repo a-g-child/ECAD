@@ -5,6 +5,16 @@ pub(crate) fn register(registry: &mut ActionRegistry) {
     use BindingScope as Scope;
     let entries = [
         (
+            "workspace.projects",
+            "Project explorer",
+            "File",
+            "Search recent projects and project folders",
+            Handler::OpenProject,
+            Scope::Application,
+            ActionRepeat::Ignore,
+            DefaultBindings::Unbound,
+        ),
+        (
             "project.subsystems.make_local",
             "Make local",
             "Edit",

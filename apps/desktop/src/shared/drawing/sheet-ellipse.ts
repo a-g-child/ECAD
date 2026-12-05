@@ -1,3 +1,4 @@
+import { linePattern } from './line-pattern';
 import type { SceneRow } from '../../bridge/types';
 
 /** Render an analytic sheet ellipse from its two opposite bounding corners. */
@@ -12,6 +13,7 @@ export function sheetEllipse(row: SceneRow) {
     fill: 'none',
     stroke: row.colour,
     'stroke-width': row.width,
+    ...linePattern(row.line_pattern, row.width),
   }))
     ink.setAttribute(key, String(value));
   return ink;

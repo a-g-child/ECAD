@@ -26,7 +26,13 @@ impl Project {
                 .iter()
                 .flat_map(|r| r.pins.values().map(|m| m.anchor)),
         )?;
+        let cables = self
+            .symbol_cable_links()
+            .filter(|l| representations.iter().any(|s| s.id == l.a || s.id == l.b))
+            .cloned()
+            .collect();
         Ok(SymbolLayout {
+            cables,
             representations,
             routes,
         })
@@ -58,6 +64,9 @@ impl Project {
                 .map(|a| a.id)
                 .chain(anchors.keys().copied()),
         )?;
+        for (id, position) in &anchors {
+            self.check_anchor_caption_at(*id, *position)?;
+        }
         let mut replacements = Vec::new();
         let mut positions = anchors;
         for value in &old.representations {
@@ -68,9 +77,77 @@ impl Project {
             }
             replacements.push(next);
         }
+        let cables = self.moved_cable_paths(&replacements, &positions)?;
         self.drawing.move_terminal_anchors(positions)?;
         for value in replacements {
             self.symbols.insert(value.id, value);
+        }
+        for link in cables {
+            self.symbol_cables.insert((link.view, link.cable), link);
+        }
+        Ok(old)
+    }
+    /// Reflect complete symbols and standalone anchors in one deduplicated routing pass.
+    /// Source revisions, electrical bindings and ordered route endpoints remain unchanged.
+    /// # Errors
+    /// Rejects missing/owned standalone anchors, overflow and invalid routes before mutation.
+    pub fn mirror_symbols_and_anchors(
+        &mut self,
+        symbols: BTreeSet<SymbolRepresentationId>,
+        anchors: BTreeSet<AnchorId>,
+        pivot: DrawingPoint,
+        axis: MirrorAxis,
+    ) -> Result<SymbolLayout, ModelError> {
+        self.require_standalone_anchors(anchors.iter().copied())?;
+        let mut old = self.symbol_layout(symbols)?;
+        let selected = old
+            .routes
+            .anchors
+            .iter()
+            .map(|a| a.id)
+            .chain(anchors)
+            .collect::<BTreeSet<_>>();
+        old.routes = self.drawing.route_layout(selected.iter().copied())?;
+        let transform = DrawingTransform::Mirror { pivot, axis };
+        for id in &selected {
+            if self.symbol_anchor_owner(*id).is_none() {
+                self.check_anchor_caption_at(
+                    *id,
+                    transform.point(
+                        self.drawing
+                            .terminal_anchor(*id)
+                            .expect("validated anchor")
+                            .position,
+                    )?,
+                )?;
+            }
+        }
+        let mut replacements = Vec::new();
+        for value in &old.representations {
+            let mut next = value.clone();
+            next.origin = transform.point(next.origin)?;
+            next.mirrored[match axis {
+                MirrorAxis::Vertical => 0,
+                MirrorAxis::Horizontal => 1,
+            }] ^= true;
+            self.projected_symbol_anchors(&next, &self.drawing)?;
+            replacements.push(next);
+        }
+        let attachments = replacements
+            .iter()
+            .filter_map(|s| {
+                self.cable_attachment_position(s.id)
+                    .map(|pos| transform.point(pos).map(|p| (s.id, p)))
+            })
+            .collect::<Result<_, _>>()?;
+        let cables = self.changed_cable_paths(&attachments, Some(transform))?;
+        self.drawing
+            .transform_terminal_anchors(selected, transform)?;
+        for value in replacements {
+            self.symbols.insert(value.id, value);
+        }
+        for link in cables {
+            self.symbol_cables.insert((link.view, link.cable), link);
         }
         Ok(old)
     }
@@ -109,6 +186,7 @@ impl Project {
             }
             let mut current = self.symbols[&value.id].clone();
             current.origin = value.origin;
+            current.mirrored = value.mirrored;
             if &current != value {
                 return Err(SymbolError::LayoutMismatch.into());
             }
@@ -140,11 +218,30 @@ impl Project {
         {
             return Err(SymbolError::LayoutMismatch.into());
         }
-        // The drawing restoration checks the complete anchor/route set and immutable bindings.
-        self.drawing.restore_route_layout(layout.routes)?;
-        for value in layout.representations {
-            self.symbols.insert(value.id, value);
+        if old.cables.len() != layout.cables.len() {
+            return Err(SymbolError::LayoutMismatch.into());
         }
+        let mut candidate = self.clone();
+        candidate.drawing.restore_route_layout(layout.routes)?;
+        for value in layout.representations {
+            candidate.symbols.insert(value.id, value);
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for value in layout.cables {
+            let mut current = old
+                .cables
+                .iter()
+                .find(|l| l.view == value.view && l.cable == value.cable)
+                .ok_or(SymbolError::LayoutMismatch)?
+                .clone();
+            current.points = value.points.clone();
+            if current != value || !seen.insert((value.view, value.cable)) {
+                return Err(SymbolError::LayoutMismatch.into());
+            }
+            candidate.set_symbol_cable_link(value.view, value.cable, Some(value))?;
+        }
+        candidate.validate()?;
+        *self = candidate;
         Ok(old)
     }
 }

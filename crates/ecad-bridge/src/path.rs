@@ -249,6 +249,8 @@ impl PathDraft {
                     }
                 };
                 let path = DrawingPolyline {
+                    arc: false,
+                    corner_radii: [0; 4],
                     ellipse: matches!(kind, SheetPrimitive::Circle | SheetPrimitive::Ellipse),
                     id: self.id,
                     view: self.context.view.expect("checked"),
@@ -274,6 +276,8 @@ impl PathDraft {
 
         if self.primitive.is_none() && points.len() >= 2 {
             let mut path = DrawingPolyline {
+                arc: false,
+                corner_radii: [0; 4],
                 ellipse: false,
                 id: self.id,
                 view: self.context.view.expect("checked"),

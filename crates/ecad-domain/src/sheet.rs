@@ -66,6 +66,8 @@ pub struct SheetViewPlacement {
 pub struct DrawingSheet {
     /// Exact explicit values, including retained unmatched fields, scoped to template definitions.
     pub entries: std::collections::BTreeMap<crate::SheetFieldRef, String>,
+    /// Slash-separated folder path within the owning document. Empty places the sheet at its root.
+    pub folder: String,
     /// Persistent identity.
     pub id: SheetId,
     /// Content role; generated and cover pages cannot carry source-view placements.
@@ -91,6 +93,9 @@ impl DrawingSheet {
     pub fn validate(&self) -> Result<(), SheetError> {
         if self.number.trim().is_empty() || self.title.trim().is_empty() {
             return Err(SheetError::Blank);
+        }
+        if !self.folder.is_empty() && !crate::drawing_document_info::valid_folder(&self.folder) {
+            return Err(SheetError::Folder);
         }
         self.paper.validate()?;
         if self.kind != crate::SheetKind::Schematic && self.placement.is_some() {
@@ -129,6 +134,8 @@ pub enum SheetError {
     Margins,
     /// Scale terms must be positive.
     Scale,
+    /// Folder paths require nonblank, trimmed components.
+    Folder,
     /// Number and title must not be blank.
     Blank,
     /// A stable sheet ID already exists.
@@ -166,6 +173,7 @@ impl fmt::Display for SheetError {
             Self::Paper => f.write_str("Paper width and height must be positive"),
             Self::Margins => f.write_str("Margins must leave a positive paper interior"),
             Self::Scale => f.write_str("Both view scale terms must be positive"),
+            Self::Folder => f.write_str("Use folder names separated by /, without empty names, control characters or surrounding spaces (maximum 1024 bytes)"),
             Self::Blank => f.write_str("Sheet number and title must not be blank"),
             Self::Duplicate(id) => write!(f, "Sheet {id} already exists"),
             Self::NumberInUse(n) => write!(f, "Sheet number {n} is already in use"),

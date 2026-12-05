@@ -4,6 +4,8 @@ use ecad_domain::*;
 /// One coherent edit to definition-local geometry; placed electrical objects are never supplied.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SymbolDraftCommand {
+    /// Switch normal symbol content between detailed contacts and a collapsed cable attachment.
+    ConnectorContacts(Option<u16>),
     /// Add a fresh definition-local pin; publication requires a unique nonblank label.
     AddPin(SymbolPin),
     /// Duplicate an exact path by a checked micrometre offset.
@@ -181,12 +183,15 @@ impl SymbolDraft {
     /// # Errors
     /// Propagates body validation without changing the draft or project.
     pub fn publication(&self, reference: SymbolRef) -> Result<SymbolRevision, ModelError> {
-        SymbolRevision::from_artwork(
-            reference,
-            self.body.name().into(),
-            self.body.artwork().to_vec(),
-            self.body.pins().cloned().collect(),
-            self.body.presentation().clone(),
+        SymbolRevision::from_content(
+            SymbolContent::from_artwork(
+                reference,
+                self.body.name().into(),
+                self.body.artwork().to_vec(),
+                self.body.pins().cloned().collect(),
+                self.body.presentation().clone(),
+            )?
+            .with_connector_contacts(self.body.connector_contacts())?,
         )
     }
     /// Retain content/history while its last project publication is absent after project Undo.

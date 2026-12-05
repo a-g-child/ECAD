@@ -29,7 +29,7 @@ export function registerPreferencesNavigation({ page, until, root }) {
       ),
     );
   const open = async (p) => {
-    await menuCommand(p, 'View', 'workspace.appearance');
+    await menuCommand(p, 'File', 'workspace.appearance');
     await dialog(p).waitFor();
   };
   const reload = async (p) => {

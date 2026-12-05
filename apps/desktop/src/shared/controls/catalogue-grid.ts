@@ -1,9 +1,11 @@
 /** Shared catalogue header interactions. Presentation preferences never edit library data. */
+import { CatalogueFilters } from './catalogue-filters';
 import { CatalogueColumns } from './catalogue-columns';
 import { commandButton, element } from './ui';
 export class CatalogueGrid {
   readonly tools = element('span');
-  private readonly filters = new Map<string, string>();
+  private readonly filters = new CatalogueFilters(() => this.changed());
+  readonly filterBar = this.filters.root;
   private visibility = commandButton('Choose visible columns', 'eye', '');
   private menu = element('div', 'catalogue-column-menu');
   private choices: string[];
@@ -95,14 +97,16 @@ export class CatalogueGrid {
       this.sort = this.defaults[0];
       this.descending = false;
     }
-    for (const key of this.filters.keys()) if (!choices.includes(key)) this.filters.delete(key);
+    this.filters.retain(choices);
     this.build();
   }
   matches(value: (key: string) => string) {
-    for (const [key, query] of this.filters)
-      if (!value(key).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) return false;
-    return true;
+    return this.filters.matches(value);
   }
+  controls(composing: boolean) {
+    this.filters.controls(composing);
+  }
+
   private update() {
     try {
       localStorage.setItem(this.key + '.visible', JSON.stringify(this.order));
@@ -159,7 +163,7 @@ export class CatalogueGrid {
         if (box.checked) this.order.push(name);
         else {
           this.order = this.order.filter((k) => k !== name);
-          this.filters.delete(name);
+          this.filters.forget(name);
           if (this.sort === name) {
             this.sort = this.defaults[0];
             this.descending = false;
@@ -183,6 +187,7 @@ export class CatalogueGrid {
   private build() {
     this.menu.replaceChildren();
     this.head.replaceChildren();
+    this.filters.resetHeaders();
     const order = this.visible;
     const canonical = this.choices.filter((k) => order.includes(k));
     const standard = JSON.stringify(canonical) === JSON.stringify(this.defaults);
@@ -197,25 +202,18 @@ export class CatalogueGrid {
     this.table.style.minWidth = Math.max(440, order.length * 80) + 'px';
     for (const key of order) {
       const cell = element('th'),
-        button = element('button', 'plain', key),
-        input = element('input', 'catalogue-column-filter');
+        button = element('button', 'plain', key);
+      const filter = this.filters.header(key, button);
       cell.scope = 'col';
       button.type = 'button';
       button.dataset.sortColumn = key;
-      input.type = 'search';
-      input.placeholder = 'Filter ' + key;
-      input.setAttribute('aria-label', 'Filter ' + key);
-      input.value = this.filters.get(key) ?? '';
-      input.hidden = !input.value;
-      button.title = `${key} — click to sort and type to filter. Drag to reorder or right-click to choose columns.`;
+      button.title = `${key} — click to sort and type to filter. Filters combine across columns. Use × to clear one filter. Drag to reorder or right-click to choose columns.`;
       button.onclick = (e) => {
         this.descending = this.sort === key && !this.descending;
         this.sort = key;
         this.changed();
         if (e.detail) {
-          input.hidden = false;
-          input.focus();
-          input.select();
+          filter.open();
         } else button.focus();
       };
       button.onkeydown = (e) => {
@@ -234,27 +232,7 @@ export class CatalogueGrid {
           !e.isComposing
         ) {
           e.preventDefault();
-          input.hidden = false;
-          input.focus();
-          input.value = e.key;
-          input.dispatchEvent(new Event('input'));
-        }
-      };
-      input.oninput = () => {
-        if (input.value) this.filters.set(key, input.value);
-        else this.filters.delete(key);
-        this.changed();
-      };
-      input.onblur = () => {
-        input.hidden = !input.value;
-      };
-      input.onkeydown = (e) => {
-        if (e.key === 'Escape' && !e.isComposing) {
-          e.preventDefault();
-          e.stopPropagation();
-          input.value = '';
-          input.dispatchEvent(new Event('input'));
-          button.focus();
+          filter.open(e.key);
         }
       };
       cell.oncontextmenu = (e) => {
@@ -281,7 +259,7 @@ export class CatalogueGrid {
           this.move(from, key);
         }
       };
-      cell.append(button, input);
+      cell.append(button, filter.root);
       this.head.append(cell);
       layout.attach(cell, cell.cellIndex, key);
     }

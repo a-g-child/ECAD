@@ -29,7 +29,6 @@ export function registerProfileTests({
     await sharedAction(p, name, message);
   }
   async function preview(p) {
-    await control(p, 'Preview import').click();
     await until(async () => !(await control(p, 'Apply import').isDisabled()));
   }
   test('profiles save independently, review selected literal fields, cancel safely and import one exact undoable project copy', async () => {

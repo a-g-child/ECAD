@@ -21,6 +21,8 @@ struct HistoryEntry {
 /// gets a fresh process-local epoch and empty history. Use [`Self::open`] to start
 /// from a clean saved checkpoint; [`Self::new`] starts unsaved.
 pub struct Session {
+    pub(crate) copied_page: Option<crate::CopiedPage>,
+    pub(crate) clipboard: Option<crate::sheet_clipboard::SheetClipboard>,
     project: Project,
     revision: Revision,
     state: u64,
@@ -44,6 +46,8 @@ impl Session {
     pub fn with_history_limit(project: Project, history_limit: NonZeroUsize) -> Self {
         Self {
             project,
+            clipboard: None,
+            copied_page: None,
             revision: Revision::fresh(),
             state: 0,
             saved_state: None,
@@ -93,6 +97,11 @@ impl Session {
         self.saved_state != Some(self.state)
     }
 
+    /// The most recently copied paper sheet in this editing session.
+    pub fn copied_page(&self) -> Option<&crate::CopiedPage> {
+        self.copied_page.as_ref()
+    }
+
     /// Borrow the authoritative model without granting mutation outside commands.
     pub fn project(&self) -> &Project {
         &self.project
@@ -106,6 +115,13 @@ impl Session {
     /// Return the number of retained transactions available for undo.
     pub fn undo_len(&self) -> usize {
         self.undo.len()
+    }
+
+    /// Whether the next project undo restores a single deleted sheet.
+    pub fn can_undo_sheet_deletion(&self) -> bool {
+        self.undo
+            .back()
+            .is_some_and(|entry| entry.transaction.deletes_one_sheet())
     }
 
     /// Return the number of undone transactions available for redo.

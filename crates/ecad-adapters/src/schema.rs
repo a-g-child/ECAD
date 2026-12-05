@@ -80,6 +80,8 @@ impl LegacyProjectData {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DeviceData {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) connectors: Vec<crate::connector_data::ConnectorData>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -92,7 +94,7 @@ pub(crate) struct DeviceData {
         deserialize_with = "crate::internal_link_data::deserialize_links"
     )]
     pub(crate) internal_links: Option<Vec<crate::internal_link_data::InternalLinkData>>,
-    id: String,
+    pub(crate) id: String,
     designation: String,
     terminals: Vec<TerminalData>,
     subsystem: Option<String>,
@@ -128,6 +130,7 @@ fn flat_project(
                 designation: d.designation,
                 terminals: d.terminals,
                 subsystem: None,
+                connectors: vec![],
                 internal_links: None,
                 kind: None,
             })
@@ -157,6 +160,7 @@ impl From<&Project> for ProjectData {
         let devices = project
             .devices()
             .map(|device| DeviceData {
+                connectors: device.connectors().map(Into::into).collect(),
                 kind: (device.kind() != ecad_domain::DeviceKind::Equipment)
                     .then(|| device.kind().into()),
                 internal_links: (device.internal_links().len() != 0)
@@ -185,7 +189,9 @@ impl From<&Project> for ProjectData {
         Self {
             manufacturer_parts: crate::manufacturer_part_data::PartsData::encode(project),
             cable_parts: crate::cable_part_data::CablePartsData::encode(project),
-            schema_version: if project.cables().any(|c| !c.class().is_empty()) {
+            schema_version: if crate::connector_data::has_content(project) {
+                11
+            } else if project.cables().any(|c| !c.class().is_empty()) {
                 10
             } else if crate::reusable_part_data::has_parts(project) {
                 9
@@ -221,7 +227,10 @@ impl TryFrom<ProjectData> for Project {
     type Error = ProjectFileError;
 
     fn try_from(data: ProjectData) -> Result<Self, Self::Error> {
-        if ![3, 4, 5, 6, 7, 8, 9, 10].contains(&data.schema_version)
+        if (data.schema_version < 11
+            && (data.devices.iter().any(|d| !d.connectors.is_empty())
+                || data.cables.iter().any(|c| c.connector_refs.is_some())))
+            || ![3, 4, 5, 6, 7, 8, 9, 10, 11].contains(&data.schema_version)
             || (data.schema_version < 10 && data.cables.iter().any(|c| !c.class.is_empty()))
             || (data.schema_version < 9
                 && (data.manufacturer_parts.is_some() || data.cable_parts.is_some()))
@@ -241,7 +250,14 @@ impl TryFrom<ProjectData> for Project {
                 .into_iter()
                 .map(|terminal| Ok(Terminal::new(terminal.id.parse()?, terminal.number)?))
                 .collect::<Result<Vec<_>, ProjectFileError>>()?;
-            let mut object = Device::new(device.id.parse()?, device.designation, terminals)?;
+            let mut object = Device::new(device.id.parse()?, device.designation, terminals)?
+                .with_connectors(
+                    device
+                        .connectors
+                        .into_iter()
+                        .map(|c| c.parse())
+                        .collect::<Result<_, _>>()?,
+                )?;
             if let Some(subsystem) = device.subsystem {
                 object = object.in_subsystem(subsystem.parse()?);
             }

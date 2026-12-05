@@ -2,6 +2,8 @@
 
 Status: accepted for bounded R6 desktop integration.
 
+The mapper presentation and unknown-data acknowledgement policy are superseded by [ADR 0166](0166-reference-only-part-assignment.md). Historical validation and ownership contracts remain applicable.
+
 Generic equipment already supports immutable project-local part declarations and exact terminal maps. Desktop entry must preserve those identities, generic requirements, accepted unknowns and normal document history, while retaining unfinished fields during a webview reload.
 
 Register one unbound `project.manufacturer_parts.edit` action for Edit, command search and remapping. Capture current real devices, exact catalogue revisions, a fresh declaration reference and a bounded pool of independent part-local contact IDs. The desktop form separates immutable source declarations, independent real-device requirements and explicit physical-contact mappings. New declarations start without contacts; adding physical contacts never creates electrical terminals. Existing catalogue bodies are read-only. Selecting a source never fills requirements or matches terminals by labels/count.

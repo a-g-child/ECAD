@@ -50,7 +50,7 @@ pub(crate) fn resolve(
         text.parse::<i64>().map_err(|_| {
             BridgeError::new(
                 "coordinate",
-                "Enter a signed 64-bit integer micrometre coordinate",
+                "Enter a valid coordinate within the supported range",
             )
         })
     };
@@ -129,7 +129,9 @@ pub(crate) fn resolve(
 pub(crate) fn snap_label(target: SnapTarget) -> &'static str {
     match target {
         SnapTarget::Terminal(_) => "Terminal",
-        SnapTarget::RouteEndpoint { .. } | SnapTarget::PolylineEndpoint { .. } => "Endpoint",
+        SnapTarget::RouteEndpoint { .. }
+        | SnapTarget::PolylineEndpoint { .. }
+        | SnapTarget::ArtworkSideEnd { .. } => "Endpoint",
         SnapTarget::RouteMidpoint { .. } | SnapTarget::PolylineMidpoint { .. } => "Midpoint",
         SnapTarget::ArtworkCentre(_) => "Centre",
         SnapTarget::EllipseQuadrant { .. } => "Quadrant",
@@ -146,6 +148,7 @@ pub(crate) fn snap_sources(target: SnapTarget) -> Vec<Target> {
             ObjectRef::Route(route)
         }
         SnapTarget::PolylineEndpoint { polyline, .. }
+        | SnapTarget::ArtworkSideEnd { polyline, .. }
         | SnapTarget::PolylineMidpoint { polyline, .. }
         | SnapTarget::ArtworkCentre(polyline)
         | SnapTarget::EllipseQuadrant { polyline, .. } => ObjectRef::Polyline(polyline),

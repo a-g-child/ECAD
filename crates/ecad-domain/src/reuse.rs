@@ -59,6 +59,9 @@ impl SubsystemRevision {
         content: Project,
     ) -> Result<Self, ModelError> {
         content.validate()?;
+        if !content.named_nets().is_empty() {
+            return Err(ModelError::ReusableNetsUnsupported);
+        }
         if content.wire_numbers().next().is_some() {
             return Err(crate::ReuseError::ProjectWireNumbersUnsupported.into());
         }
@@ -68,7 +71,8 @@ impl SubsystemRevision {
         if !content.sheets().is_empty() {
             return Err(crate::SheetError::ReusableSheetsUnsupported.into());
         }
-        if content.template_revisions().len() != 0
+        if content.symbol_cable_links().len() != 0
+            || content.template_revisions().len() != 0
             || content.symbol_revisions().len() != 0
             || content.symbol_representations().len() != 0
         {
@@ -133,6 +137,15 @@ impl SubsystemRevision {
                 .content
                 .devices()
                 .map(|d| d.internal_links().len())
+                .sum::<usize>()
+            + self
+                .content
+                .devices()
+                .map(|d| {
+                    d.connectors()
+                        .map(|c| 1 + c.contacts.len() + c.unused.len())
+                        .sum::<usize>()
+                })
                 .sum::<usize>()
             + self.content.ports().len()
             + self.content.conductors().len()

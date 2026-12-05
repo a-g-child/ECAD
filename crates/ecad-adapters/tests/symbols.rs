@@ -1,6 +1,10 @@
 //! Symbol identity/mapping/owned-route history contracts through real sessions and persistence.
 #[path = "symbols/adoption.rs"]
 mod adoption;
+#[path = "symbols/group_move.rs"]
+mod group_move;
+#[path = "symbols/mirroring.rs"]
+mod mirroring;
 #[path = "symbols/persistence.rs"]
 mod persistence;
 #[path = "symbols/support.rs"]
@@ -336,6 +340,7 @@ fn shared_layout_moves_symbols_and_standalone_anchors_in_one_pass_and_restores_e
         .remove_symbol_representation(SymbolRepresentationId::new(2).unwrap())
         .unwrap();
     let anchor = TerminalAnchor {
+        label_offset: Default::default(),
         id: AnchorId::new(21).unwrap(),
         view: representation.view,
         terminal: TerminalId::new(21).unwrap(),

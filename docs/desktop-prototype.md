@@ -1,8 +1,15 @@
 # Desktop prototype: setup and usage
 
+Closing the main desktop window and choosing Quit use the same project review. With unsaved project changes, choose **Save and close**, **Discard and close** or **Cancel**. An untitled project opens Save As. Cancelling the chooser or encountering a save conflict keeps the project open. A pending template, symbol, library or drawing operation shows what to finish or discard in its editor before closing.
+
+
+Line styles are available in the Appearance properties for sheet paths, circles/ellipses, wire routes, symbol artwork and template outlines. Choose Solid, Dashed, Dotted or Dash-dot. On sheets, **Use default** removes the local override; **Drawing defaults and styles** sets the project fallback. Complete pending properties with Enter (Ctrl/Cmd+Enter in symbol properties) or the editor’s Apply control. Pattern changes support undo/redo and save/reopen.
+
 A Tauri 2 desktop editor backed by the real Rust document engine. The available native host is macOS/aarch64. Chromium tests use the same bridge with temporary real project files; Windows/Linux runtime and release packaging remain unverified. See the [current checklist](implementation-checklist.md) for capability/evidence and [roadmap](roadmap.md) for remaining integration.
 
 ## Start the app
+
+The main editor opens maximized to the available desktop area, retaining normal window controls rather than entering full-screen mode.
 
 Install Rust 1.97+ with rustfmt/Clippy, Node 22.12+, and the host’s [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The core, frontend and separate native host have lockfiles.
 
@@ -23,7 +30,15 @@ cd apps/desktop
 npm run desktop:build -- --debug
 ```
 
+On macOS, add `--bundles app` to refresh `src-tauri/target/debug/bundle/macos/ŒCAD.app`. Open that bundle to use the ŒCAD wiring cube in the Dock.
+
+Use `npm run desktop` for day-to-day UI edits. Vite reloads the webview directly. Use the embedded build above to test the packaged frontend. Repeated embedded builds preserve timestamps for byte-identical assets so Cargo can reuse the linked host.
+
+Routine development and test builds omit Rust debug information to reduce disk use and linking work. Debug assertions and incremental compilation remain enabled. For source-line backtraces or local-variable inspection, set `CARGO_PROFILE_DEV_DEBUG=2` for a development build or `CARGO_PROFILE_TEST_DEBUG=2` for tests. The root workspace and the standalone native host normally keep separate Cargo targets. To check their disk use from the repository root, run `du -sh target apps/desktop/src-tauri/target`. A full native `cargo clean` also removes app bundles stored under its target directory.
+
 ## Projects and sheets
+
+Right-click a placed symbol and choose **Manufacturer part mapping…** for the same visual connection graph used by the libraries. Click or drag between a real terminal and a physical part contact; use **Contact assignments and spares** for spare contacts. Independent requirements and immutable declaration details expand below the graph. Catalogue references without checked electrical contacts are displayed read-only. Apply retains the existing drawing and wiring and supports exact undo/redo.
 
 Startup opens an editable conveyor demonstration. File → New reviews the current session, offering save/discard/cancel as applicable, then creates a fresh unsaved project with one empty template-backed schematic sheet. Resolve a retained template draft through its own lifecycle before replacement. Save to an explicit new destination; general native lifecycle flows retain bounded guards and are not a complete recovery system.
 
@@ -53,7 +68,7 @@ Drag a horizontal/vertical wire segment perpendicular to itself to offset it. Te
 
 File → Cables and cores (also Edit/command search) creates or edits cable designations, ordered device/subsystem overview endpoints and existing-conductor membership. Explicitly approve each transfer from another cable; source cables remain, including empty groups. The comparison automatically reviews all affected cable bodies, and Apply is one exact undo operation. Removing a grouping retains its physical conductors and all drawing geometry. New spare cores adds 0–128 real, both-ends-free conductors per Apply. Preview shows stable accepted identities; repeated previews/count changes create no document objects, cancellation creates nothing, and Undo/Redo restores exact membership/IDs. Reopening starts at zero new additions. Manufacturer/engineering fields remain future work. See [ADR 0095](decisions/0095-reviewed-spare-core-creation.md). See [ADR 0094](decisions/0094-reviewed-cable-core-assignment.md).
 
-Drawing Delete removes supported representations/routes/artwork without deleting electrical equipment or conductors. Connected owned anchors are guarded. Reports derive from real electrical identities, not visible graphics. Reports → **Project diagnostics** lists valid unconnected-terminal/free-end drafts, with guarded sheet-location links and electrical inspection for unplaced objects. It requires refresh after edits. The connection table refreshes after edits; Reports → Export wire list CSV (also in the report header and command search) opens a native CSV save chooser; browser hosts download the file. A project change while choosing requires a fresh export. Cancel/failure does not save or change the project/history. Terminal/cable export controls remain headless.
+Delete/Backspace removes selected devices and whole wires from the electrical project and every drawing, so their tree entries disappear too. Deleting equipment also removes its connected wires and cables ending at it. One Undo restores exact electrical identities, mappings and geometry; Redo removes them again. Edit/context menu → **Remove from drawing** removes only view-local representations and touching paths, retaining equipment for another placement. Empty subsystem containers can also be selected in the electrical tree and removed with Delete from project; Undo restores their exact parent and layout. Nonempty subsystems require their contents/connections to be resolved first. Individual symbol-owned pins require the complete symbol body; pinned electrical instances remain protected. Reports derive from real electrical identities, not visible graphics. Reports → **Project diagnostics** lists valid unconnected-terminal/free-end drafts, with guarded sheet-location links and electrical inspection for unplaced objects. It requires refresh after edits. The connection table refreshes after edits; Reports → Export wire list CSV (also in the report header and command search) opens a native CSV save chooser; browser hosts download the file. A project change while choosing requires a fresh export. Cancel/failure does not save or change the project/history. Terminal/cable export controls remain headless.
 
 ## Shared grid
 
@@ -65,7 +80,9 @@ Spacing and snapping relate to the same document-space grid. Defaults are 5 mm w
 
 ## Template library and editor
 
-Library → Drawing templates opens the independent template editor with its contextual ribbon, navigator and inspector. New/Open, Save revision, Reload library, Close/Discard and explicit Add saved revision to project are distinct operations. One family draft is retained at a time; variants are edited within it.
+Library → Drawing templates opens a modeless desktop explorer alongside the template editor. Select a saved revision to preview its paper, or choose **New template** to start a draft. **Save template** in the editor validates the current fields and publishes the draft to the library. The browser uses the same catalogue controls in the navigator. New/Open, Save revision, Reload library, Close/Discard and explicit Add saved revision to project are distinct operations. One family draft is retained at a time; variants are edited within it.
+
+The explorer groups saved templates under **My library** and **In this project**. Search by name and double-click a variant to open it. Right-click a variant to open or duplicate it, or delete its library family after confirmation. Deletion removes all library revisions of that family. Projects retain their bundled revisions.
 
 The editor supports paper presets/orientation/margins, structured tables, single/range cell selection, split/merge, per-row subdivisions, boundary/move/resize handles and row/column insertion. Text/captions share base font/alignment attributes; literal/variable editing is shared with free template text. Lines/rectangles/paths, appearance controls and portable PNG/JPEG/SVG artwork/cell pictures are available. Cells choose text or picture; legacy mixed cells are retained until explicitly resolved. Table Layout changes structure; numeric Resize remains separately available.
 
@@ -75,7 +92,7 @@ Reusable title blocks, richer field types/cross-definition mapping, general cont
 
 ## Symbol library and editor
 
-Library → **Symbols** opens/focuses one modeless detached library window. Browser hosts use an in-app fallback. Search filters the category→definition→revision tree and the shared list/thumbnail results. Inspect exact revisions, manage categories/metadata, duplicate, recommend, remove/restore, or choose Edit/Place. Removal hides future choices while retaining published bodies and existing project pins.
+Library → **Symbols** opens/focuses one modeless detached library window. Browser hosts use an in-app fallback. Search filters the category→definition tree and the shared list/thumbnail results, with one result per definition. Choose an exact body in the inspector’s **Symbol revision** selector; historical matches remain searchable. Inspect exact revisions, manage categories/metadata, duplicate, recommend, or choose Edit/Place. Edit symbol keeps the definition and pin identities. Saving a built-in edit puts the revised definition in My library. Delete symbol asks for confirmation and permanently deletes all catalogue revisions of the definition. Projects keep their bundled bodies. Older catalogues expose their previously removed entries for explicit deletion or restoration.
 
 Edit opens/activates a draft in the **main workspace**. Several symbol drafts retain independent selection, camera and history. New starts blank; unfinished drafts have navigable publication diagnostics. Use shared artwork/pin tools to select, move, reshape, duplicate, arrange or delete existing content. Save revision, Save as new symbol and Discard have separate meanings.
 
@@ -167,13 +184,17 @@ Pins are local workspace preferences, outside project history and file storage. 
 
 View → **Drafting layout** opens the explorer and collapses Properties; **Inspecting layout** opens both panes. Both are available through command search. Header/rail toggles and explicit Properties navigation also remember their resulting pane choice across reloads, shared by drawing/template/symbol editors. Selection alone does not change the layout. View → **Reset workspace layout** restores Inspecting and replaces invalid saved preferences. The View menu reports retained unsupported preferences or session-only storage failures. Sheet field drafts survive layout changes; pending definition fields and composition retain their guards. See [ADR 0117](decisions/0117-remembered-workspace-layouts.md).
 
-Library now shows its working symbol and drawing-template tools, with a pointer to Electrical → Parts for project mapping. Planned catalogue placeholders have been removed from this ribbon; broader catalogue and publication flows remain pending.
+Library shows Symbols, Cables, Drawing templates and Manufacturer parts. Manufacturer parts opens a reusable cross-project device/connector catalogue with searchable revisions, new declarations, duplication, immutable publication, remove/restore and explicit Add part to project. Project terminal mapping stays in Electrical → Parts. See the [manufacturer library contract](manufacturer-parts.md#reusable-manufacturer-library).
 
 Command search accepts names, action IDs, descriptions, registry keywords and ribbon/menu locations. Multiple words may match across those fields; exact names/IDs rank first. Each result shows its description, shortcut, location and unavailable reason. Down/Up browse available results; Enter runs the first result only when available. Escape dismisses search, and typing/composition keeps normal input ownership. Filtering preserves the original captured targets and revision. See [ADR 0118](decisions/0118-command-discovery.md).
 
 The duplicate File ribbon has been removed. Use the **File menu** for New/Open/Save, project properties, new sheets and company/contact profiles; Quick access retains Open/Save/Undo/Redo. **Search commands** is visible at the right of the application header with its effective shortcut, replacing the permanent scroll instructions. Drawing defaults/sheets remain in Drawing More/Edit; cables and reports remain in Electrical/Review. See [ADR 0119](decisions/0119-file-menu-and-search-access.md).
 
-View → **Preferences…** (also in command search) now previews System/Light/Dark and Compact/Comfortable through visible radio rows. Cancel/Escape restores the applied appearance; Apply saves and keeps the dialog open; OK applies and closes. Appearance is now one page in the searchable Preferences window. Layout previews Drafting/Inspecting/custom pane visibility through the shared shell; Measurement units stages mm/in/µm until Apply and rejects invalid unfinished lengths before other owners advance. Reset affects only the selected page and is staged until Apply/OK. Preferences stay outside project history and drawing colours. Invalid saved data is retained until explicit reset/apply; failed writes keep session choices and explain the failure. Other windows receive committed appearance through storage events without replacing an open local preview. The existing grid dialog uses the same compact styling and native **Dots / Lines** choice row, with its exact spacing/validation and independent visibility/snapping checkboxes. See [ADR 0120](decisions/0120-appearance-foundations-and-segmented-choices.md).
+**File → Preferences → Object defaults…** edits the user baseline for new projects. The header cog opens the same Preferences window. Apply writes the baseline immediately. File → New copies it into the new drawing before the first undo step. Save the project to carry that copy to another computer. Edit → Drawing defaults… adjusts the current project.
+
+**File → Preferences → Appearance → Drawing sheet** offers white paper, beige sepia paper with gently muted ink, and charcoal paper with reversed ink brightness. This choice also applies to on-screen template and sheet previews.
+
+File → **Preferences…** (also in command search) previews System/Light/Dark and Compact/Comfortable through visible radio rows. Cancel/Escape restores the applied appearance; Apply saves and keeps the dialog open; OK applies and closes. Appearance is now one page in the searchable Preferences window. Layout previews Drafting/Inspecting/custom pane visibility through the shared shell; Measurement units stages mm/in/µm until Apply and rejects invalid unfinished lengths before other owners advance. Reset affects only the selected page and is staged until Apply/OK. Preferences stay outside project history and drawing colours. Invalid saved data is retained until explicit reset/apply; failed writes keep session choices and explain the failure. Other windows receive committed appearance through storage events without replacing an open local preview. The existing grid dialog uses the same compact styling and native **Dots / Lines** choice row, with its exact spacing/validation and independent visibility/snapping checkboxes. See [ADR 0120](decisions/0120-appearance-foundations-and-segmented-choices.md).
 
 The first compact-workbench presentation rollout uses distinct drawing primitive/picture icons, 20 px ribbon glyphs and readable 11 px captions while retaining the 96 px ribbon and saved pin positions. Electrical and page explorers use semantic SVG icons, consistent hierarchy alignment and 28/32 px Compact/Comfortable rows. Imported long names retain ellipsis and full hover titles; object selection and sheet navigation retain separate identities. Template and symbol definition trees now share compact icon/label rows and visible selection. Full literal names remain available in titles. Catalogue categories, definitions and revisions use the same row-height tokens; deep paths scroll inside the sidebar and revision rows reserve readable recommendation text.
 
@@ -192,7 +213,7 @@ The ribbon, project browser and inspector now use floating-style inset cards wit
 
 ## Interface palettes
 
-View → Preferences → Appearance offers Verdant, Harbour, Kiln, Cobalt, Tangerine, Teal and Tomato palettes, each
+File → Preferences → Appearance offers Verdant, Harbour, Kiln, Cobalt, Tangerine, Teal and Tomato palettes, each
 with Light/Dark/System mode and independent density. Cobalt, Tangerine, Teal and Tomato pair saturated highlights with neutral grey
 panels and structural surfaces. Selected controls use the paired selection ink;
 in dark mode this is dark text and icons against the vivid fill. Palette changes preview
@@ -235,7 +256,7 @@ work in the [workflow tasklist](ui-integration-plan.md#integrated-workflow-taskl
 ## Linked object navigation
 
 Right-click a sheet drawing object for its applicable registered actions,
-including drawing-only Move/Rotate/Mirror/Delete and electrical reviews where
+including drawing Move/Rotate/Mirror, project Delete, Remove from drawing and electrical reviews where
 supported. A symbol's Remove representation preserves the real equipment.
 Shift+F10 or the Context Menu key opens the same menu for one selected canvas
 object. Escape returns to the originating canvas or explorer row.
@@ -459,6 +480,92 @@ Numbering, junction/splice creation, terminal bridges, cable grouping/spares/con
 
 ### Cable type library
 
-Open **Library → Cables** or **Edit → Cable library…** to open a separate, modeless desktop window. Move it next to the drawing or onto another display to read schematic notes while entering a cable type. Its bounds are remembered independently of the symbol library. Create cable from type opens the project cable form in the drawing window. The browser harness uses the in-app catalogue. Browse categories on the left, sort the central list by name, core count, category or revision, and edit the selected cable in the right-hand inspector. Create nested user categories, tags, named custom properties, optional maker/part/datasheet descriptions and up to four embedded PNG/JPEG photos. Save publishes an immutable name/core-count body; Remove/Restore preserves history. Core count is initially 1–128. Search includes tags, category paths and custom labels/values. Revert releases unfinished input; failed/conflicting writes preserve it. Native storage is application configuration `cables.json`; browser tests use an isolated local file.
+Open **Library → Cables** or **Edit → Cable library…** to open a separate, modeless desktop window. Move it next to the drawing or onto another display to read schematic notes while entering a cable type. Its bounds are remembered independently of the symbol library. Create cable from type opens the project cable form in the drawing window. The browser harness uses the in-app catalogue. Browse categories on the left, sort the central list by name, core count, category or revision, and edit the selected cable in the right-hand inspector. Create nested user categories, tags, named custom properties, optional maker/part/datasheet descriptions and up to four embedded PNG/JPEG photos. Save publishes an immutable name/core-count body; Remove/Restore preserves history. Core count is initially 1–128. Search includes tags, category paths and custom labels/values. Revert releases unfinished input; failed/conflicting writes preserve it. The inspector’s **Cable revision** selector switches the exact saved body while results retain one entry per cable definition. Search includes historical revisions, and a selected matching revision remains visible. Native storage is application configuration `cables.json`; browser tests use an isolated local file.
 
 **Create cable from type…** copies the selected revision's name/count into Cables and cores. Choose real overview endpoints and Apply to create a cable with actual free-ended spare conductors in one undoable edit. Library publication remains separate from project Undo. This handoff does not pin the project to the type or copy informational properties/photos into checked electrical/manufacturer fields. Use **Edit construction…** on the library type for hierarchical layers, groups and core properties. **Core cross-section** edits individual real project cores. See [cable library](cable-library.md) and [ADR 0155](decisions/0155-generic-cable-library-and-core-count-presets.md).
+
+## Catalogue trees and compound column filters
+
+Manufacturer parts now use a category → manufacturer → series → model → part tree, with Project declarations and Removed parts alongside Devices and Connectors. Selecting a child scopes the results to its descendants; All parts clears that scope. This replaces the separate series/category dropdowns. Counts reflect distinct matching definitions, and revision selection remains in the inspector.
+
+Symbol, cable and manufacturer column filters combine with one another, global search and tree scope. Click a header and type a predicate; use the small × in that header or its labelled chip above the results to remove just that filter. Escape clears the currently edited predicate. Other filters survive sorting/reordering. Active chips remain visible and removable when switching to thumbnail view, and their predicates still apply. These are case-insensitive text filters and transient workspace state, not saved catalogue/project changes.
+
+
+## Detached manufacturer library
+
+**Library → Manufacturer parts** and **Edit → Manufacturer parts library…** open/focus one modeless native window, alongside the symbol and cable windows. Its independent bounds are restored on the available display. The drawing remains visible and interactive. Browser hosts keep the in-app fallback. The window reuses the same tree, compound filters, list/thumbnail views, revision picker and inspector. Refocusing preserves unfinished fields.
+
+Publication remains external to project undo. **Add part to project** imports the chosen exact declaration through the shared controller, updates the drawing window and keeps the catalogue open. Native window close/quit protect unpublished fields; Publish or Revert first. Reload preserves the interrupted-edit guard. The manufacturer webview has its own authenticated role/session/input slot, with manufacturer operations, image validation and read-only default-symbol choices only.
+
+The isolated native smoke runner supports `npm run test:native-library -- --manufacturers` after `npm run desktop:build -- --debug`. It uses temporary configuration/project files and checks separate-window creation, visible main drawing, off-screen-bounds recovery, close/quit protection, publication/import, reopen and main-window undo.
+
+
+## Symbol and manufacturer mapping window
+
+The manufacturer and symbol libraries open **Symbol ↔ Manufacturer part** in a separate modeless native window. It shares the Rust controller and offers symbol/MFP choices with Automatic mapping by default. Custom reveals compact click/keyboard/drag reference lists. Symbol-library targets are fixed; default-part selection belongs to the symbol inspector and assigned MFPs appear beneath the symbol. Pending fields remain guarded. The browser harness uses a separate dialog. Generic connector presets support 2, 3, 4 and 8 pins and may have maps to several parts.
+
+New symbol placement uses its saved default manufacturer part automatically, with later reassignment through the existing occurrence review. A symbol may show a subset of the real device terminals. Placement and part assignment share one undo transaction; existing occurrences never follow later default changes. Catalogue-only connection data remains Unverified. `npm run test:native-library -- --mapping` exercises the dedicated native mapper role, shared source queries, close protection, save and normal main drawing availability.
+
+## Mirroring schematic objects
+
+Select placed symbols, artwork or standalone terminal anchors, then choose **Drawing → Arrange → Mirror** (also **Edit → Mirror selection**, command search or the selection context menu). Choose **Vertical axis** to reflect left/right or **Horizontal axis** to reflect up/down. The initial pivot is the first selected object’s exact origin; expand **Exact pivot** to edit it. Review the preview, then Apply; Escape cancels. Complete symbol pin geometry follows the reflection, text stays readable, and connected wires retain their real electrical bindings. Undo restores exact prior geometry in one step. Mirrored symbols survive save/reopen and use project format v34. Placed-symbol rotation and picture mirroring remain unavailable. See [ADR 0159](decisions/0159-schematic-symbol-mirroring.md).
+
+For a complete wired group, enclosure-select the symbols, pins and connecting wires, then drag any selected member. Release moves the assembly in one undo operation, including mirrored symbols and every internal wire bend. Both attached wire ends must belong to the selected group.
+
+Parallel orthogonal connections now stagger their bend channels automatically when a device moves, using the existing connector pitch. This also separates simple already-collapsed paths on the next move. The preview and committed drawing agree, Undo restores the exact prior routes, and electrical terminal bindings remain intact. If there is too little room, move the devices farther apart. Complex detours/free paths retain their existing local movement policy. See [ADR 0161](decisions/0161-parallel-wire-bend-spacing.md).
+
+Generated parallel-wire fans retain a 5 mm straight run at each connector before turning, including the shortest wire. This keeps bends away from connection points on the symbol body border. Existing fans with a turn directly on the connector are adjusted on their next move.
+
+Measurement units now also apply to generic inspector length captions, read-only object positions and route vertices, hierarchy layout coordinates/review summaries, connector-profile outlines and contact coordinates, legacy connector import scale, saved-template dimensions and template revision paper summaries. Captions, values, tooltips and accessible names refresh together when units change. The exact integer micrometre document/bridge contract remains unchanged; untouched rounded inch displays retain their original coordinates. Historical import provenance, saved engineering names and physical conductor area units retain their own meaning.
+
+Alt-click orthogonal wire segments to toggle a group, then drag one selected span to nudge them together with fixed attached pins. Escape cancels the drag; a second Escape clears the group. One Undo/Redo restores/reapplies the complete edit. Edit wire path also provides shared exact X/Y offsets for the group. Whole-wire deletion and ordinary layout transforms stay disabled while segments are selected. The selection is transient and cleared after a committed geometry change. See [ADR 0163](decisions/0163-multi-wire-segment-nudging.md).
+
+
+Cable connector symbols use the normal symbol library. Choose **Cable connector
+(2/3/4/8 contacts)** for a single cable attachment; its real contacts can also be
+shown using **Place existing device representation** and a detailed pin symbol.
+For equipment ports, first place a detailed symbol mapped to its existing device
+terminals, then use **Electrical → Cables → Connectors → Declare equipment port**.
+Existing-device placement offers that named connector group.
+
+**Connectors → Connect cable** defaults to matching exact contact references.
+**Define on a detailed sheet** leaves actual core ends unresolved for explicit
+termination with the existing wire tools. The same connectors on another sheet
+reuse their cable, including custom wiring. **Unused contacts** declares intentional
+external no-connects and rejects contradictory wiring. Simple connector MFP choices
+use the MFP picker only; detailed contact changes require a detailed symbol.
+
+To draw a cable directly, choose **Wire**, click a cable connector symbol, then
+click another cable connector. The tool changes context at the clicked targets,
+previews the cable and maps references automatically. Escape cancels. The exact
+endpoint dialog is optional. Individual pins keep their normal wire behavior;
+cable-to-pin fan-out remains future work (decision 0168).
+
+
+Cable paths support the wire geometry controls: empty clicks while drawing add
+orthogonal bends, dragging a span offsets it, and selecting a cable exposes interior
+bend handles. **Edit cable path…** provides exact segment/bend coordinates and
+**Collapse section**. Connector ends remain attached, core maps stay unchanged,
+and paths are local to each drawing view. Moving both connector symbols together
+translates all bends; undo restores exact geometry. Authored paths save under
+project schema 38; older direct depictions remain readable without implicit edits.
+
+
+Cable appearance is independently editable in the normal inspector: colour,
+stroke width, line pattern and named style follow wire inheritance/reset rules.
+Alt-click cable spans to nudge them together, including mixed wire/cable groups;
+the path editor accepts exact shared X/Y offsets. Electrical core mappings remain
+unchanged. Authored cable appearance saves with project schema 39 (decision 0170).
+
+
+Object designation/caption text is independently selectable on drawing sheets.
+Drag symbol, terminal and cable labels, or use the existing precise move controls.
+Text remains live; owner geometry and electrical connectivity are unchanged.
+Offsets follow their owner and are undoable and saved locally to each drawing
+representation. Custom placements require project schema 40 (decision 0171).
+
+The **Cable** drawing tool accepts any ordinary one-pin symbol. Use the symbol's
+context menu to assign its detailed connector, then open **Project diagnostics**
+to check the overview against its wiring. The wire and cable context menus also
+support conversion between single-contact endpoints. See the
+[single-contact overview workflow](drawing-workflows.md#draw-a-cable-between-ordinary-single-contact-symbols).

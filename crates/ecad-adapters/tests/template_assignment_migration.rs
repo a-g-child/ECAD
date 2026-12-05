@@ -47,6 +47,7 @@ fn legacy() -> Project {
                 id: SheetId::new(id).unwrap(),
                 kind,
                 template,
+                folder: String::new(),
                 inherited_variant: None,
                 number: id.to_string(),
                 title: format!("Drawing {id}\nLiteral"),

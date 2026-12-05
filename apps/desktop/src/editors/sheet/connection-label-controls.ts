@@ -1,3 +1,4 @@
+import { onFieldEdit } from '../../shared/controls/form-fields';
 /** Presentation and explicit real-terminal maps; derived engineering values have no editable inputs. */
 import type { ConnectionLabel, LabelReview } from '../../bridge/connection-label-types';
 import { element } from '../../shared/controls/ui';
@@ -59,8 +60,7 @@ export class ConnectionLabelControls {
         this.data!.mapping = [];
         this.map();
       };
-    this.root.addEventListener('input', () => this.changed());
-    this.root.addEventListener('change', () => this.changed());
+    onFieldEdit(this.root, this.changed);
   }
   bind(row: LabelReview, source?: ConnectionLabel) {
     this.row = row;
@@ -160,7 +160,7 @@ export class ConnectionLabelControls {
       else {
         const width = dimension(element('input', 'property-input'), 'Label stroke width (µm)');
         if (a.stroke_width) writeDimension(width, a.stroke_width);
-        field(this.styles, 'Label stroke width (blank inherits)', width);
+        field(this.styles, 'Label stroke width (µm; blank inherits)', width);
         this.strokeWidth = width;
         const colour = element('input', 'property-input');
         colour.value = a.colour ?? '';

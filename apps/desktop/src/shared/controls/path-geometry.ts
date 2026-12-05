@@ -92,6 +92,22 @@ function geometryRoot() {
   return root;
 }
 
+export function arcGeometry(points: ExactPoint[]) {
+  const root = geometryRoot();
+  const controls = points.map(([x, y], i) => {
+    const name = ['Start', 'Radius point', 'End'][i];
+    return [
+      coordinate(root, name + ' X', name + ' X', x),
+      coordinate(root, name + ' Y', name + ' Y', y),
+    ];
+  });
+  return {
+    root,
+    title: 'Circular arc',
+    read: (): ExactPoint[] => controls.map(([x, y]) => [String(x.read()), String(y.read())]),
+  };
+}
+
 export function ellipseGeometry(a: ExactPoint, b: ExactPoint) {
   return boundsGeometry('Ellipse', [a, b], cornerBounds(a, b));
 }
@@ -146,6 +162,7 @@ function boundsGeometry(
   }
   if (title === 'Rectangle') {
     const setback = coordinate(root, 'Chamfer setback', 'Rectangle chamfer setback', '0');
+    setback.input.dataset.rectangleTool = 'chamfer';
     setback.input.title =
       'Distance along each side. Applying a chamfer creates an editable eight-sided path.';
     return { title, root, read: () => chamferRectangle(read(), setback.read()) };

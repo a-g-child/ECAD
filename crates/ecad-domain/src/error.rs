@@ -6,6 +6,18 @@ use std::{error::Error, fmt};
 /// A proposed edit violates structural validity. Rejected edits leave state intact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelError {
+    /// Blank or multiline net name.
+    InvalidNetName,
+    /// Invalid logical label attachment or conflicting membership.
+    NetAttachment(&'static str),
+    /// Two different nets have the same case-sensitive name.
+    DuplicateNetName(String),
+    /// The project file declares the same net identity twice.
+    DuplicateNetId(crate::NetId),
+    /// Project-wide named nets cannot be embedded in reusable subsystem definitions.
+    ReusableNetsUnsupported,
+    /// Invalid connector ownership, references or cable attachment.
+    Connector(crate::ConnectorError),
     /// Cable part declaration compatibility failure.
     CablePart(crate::CablePartError),
     /// Manufacturer declaration, explicit map or declared compatibility failure.
@@ -99,6 +111,12 @@ pub enum ModelError {
 impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NetAttachment(reason) => f.write_str(reason),
+            Self::InvalidNetName => f.write_str("Enter a single-line net name"),
+            Self::DuplicateNetName(name) => write!(f, "A net named {name} already exists"),
+            Self::DuplicateNetId(id) => write!(f, "Duplicate net identity {id}"),
+            Self::ReusableNetsUnsupported => f.write_str("Named nets belong to the project"),
+            Self::Connector(e) => e.fmt(f),
             Self::InternalLinkTooSmall(id) => {
                 write!(f, "internal link {id} requires at least two terminals")
             }
@@ -186,6 +204,7 @@ impl fmt::Display for ModelError {
 impl Error for ModelError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::Connector(e) => Some(e),
             Self::TerminalBridge(error) => Some(error),
             Self::CableStructure(error) => Some(error),
             Self::HierarchyDrawing(error) => Some(error),
@@ -284,5 +303,11 @@ impl From<crate::PartError> for ModelError {
 impl From<crate::CablePartError> for ModelError {
     fn from(e: crate::CablePartError) -> Self {
         Self::CablePart(e)
+    }
+}
+
+impl From<crate::ConnectorError> for ModelError {
+    fn from(e: crate::ConnectorError) -> Self {
+        Self::Connector(e)
     }
 }

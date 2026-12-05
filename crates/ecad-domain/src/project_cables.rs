@@ -29,6 +29,11 @@ impl Project {
         for conductor in cable.conductors() {
             self.conductor_cables.insert(conductor, cable.id());
         }
+        for end in [End::A, End::B] {
+            if let Some(group) = cable.connector(end) {
+                self.connector_cables.insert(group, (cable.id(), end));
+            }
+        }
         self.cables.insert(cable.id(), cable);
         Ok(())
     }
@@ -40,6 +45,12 @@ impl Project {
         if self.cable_part_states.contains_key(&id) {
             return Err(crate::PartError::Invalid(
                 "Clear cable part requirements and selection before ungrouping this cable".into(),
+            )
+            .into());
+        }
+        if self.symbol_cable_links().any(|l| l.cable == id) {
+            return Err(crate::ConnectorError(
+                "Remove cable depictions before ungrouping their actual cable".into(),
             )
             .into());
         }
@@ -58,6 +69,11 @@ impl Project {
             .cables
             .remove(&id)
             .ok_or(ModelError::MissingCable(id))?;
+        for end in [End::A, End::B] {
+            if let Some(group) = cable.connector(end) {
+                self.connector_cables.remove(&group);
+            }
+        }
         for conductor in cable.conductors() {
             self.conductor_cables.remove(&conductor);
         }
@@ -86,6 +102,11 @@ impl Project {
                 .into());
             }
             if let Some(old) = candidate.cables.remove(id) {
+                for end in [End::A, End::B] {
+                    if let Some(group) = old.connector(end) {
+                        candidate.connector_cables.remove(&group);
+                    }
+                }
                 for core in old.conductors() {
                     candidate.conductor_cables.remove(&core);
                 }
@@ -118,6 +139,35 @@ impl Project {
 
     pub(super) fn check_cable(&self, cable: &Cable) -> Result<(), ModelError> {
         self.check_instance_cable(cable)?;
+        let mut groups = std::collections::BTreeSet::new();
+        for end in [End::A, End::B] {
+            if let Some(r) = cable.connector(end) {
+                let connector = self.connector(r).ok_or_else(|| {
+                    crate::ConnectorError("Choose an existing real connector".into())
+                })?;
+                if !groups.insert(r)
+                    || self
+                        .connector_cable(r)
+                        .is_some_and(|(id, e)| id != cable.id() || e != end)
+                {
+                    return Err(crate::ConnectorError(
+                        "This connector already has an attached cable end".into(),
+                    )
+                    .into());
+                }
+                let matches = match cable.endpoint(end) {
+                    CableEndpoint::Device(d) => d == r.device,
+                    CableEndpoint::Subsystem(s) => connector
+                        .contacts
+                        .keys()
+                        .all(|t| self.exposes_terminal(s, *t)),
+                };
+                if !matches {
+                    return Err(crate::ConnectorError("The cable end must address its connector's actual owner or exposed interface".into()).into());
+                }
+            }
+        }
+
         for end in [End::A, End::B] {
             match cable.endpoint(end) {
                 CableEndpoint::Device(id) if !self.devices.contains_key(&id) => {
@@ -128,6 +178,16 @@ impl Project {
             }
         }
         for bond in cable.structure().bonds() {
+            self.check_connector_terminal(bond.terminal())?;
+            if cable.connector(bond.end()).is_some_and(|r| {
+                self.connector(r)
+                    .is_none_or(|g| !g.contacts.contains_key(&bond.terminal()))
+            }) {
+                return Err(crate::ConnectorError(
+                    "The screen bond must use a contact of the attached connector".into(),
+                )
+                .into());
+            }
             self.check_terminal(Some(bond.terminal()))?;
             let matches = match cable.endpoint(bond.end()) {
                 CableEndpoint::Device(d) => self.terminal_owner(bond.terminal()) == Some(d),
@@ -184,6 +244,11 @@ impl Project {
                 CableEndpoint::Device(id) => self.terminal_owner(terminal) == Some(id),
                 CableEndpoint::Subsystem(id) => self.exposes_terminal(id, terminal),
             };
+            let matches = matches
+                && cable.connector(end).is_none_or(|r| {
+                    self.connector(r)
+                        .is_some_and(|g| g.contacts.contains_key(&terminal))
+                });
             if !matches {
                 return Err(ModelError::CableEndpointMismatch(
                     cable.id(),

@@ -62,6 +62,9 @@ pub(crate) fn route(error: RouteError) -> &'static str {
         RouteError::LayoutRouteSetMismatch | RouteError::LayoutMismatch(_) => {
             "The affected wiring has changed. Select it again."
         }
+        RouteError::ParallelClearance => {
+            "Move the devices farther apart to keep separate bends for the parallel wires."
+        }
         RouteError::InvalidIndexState => "Unable to read the wiring on this sheet.",
         RouteError::MissingAnchor(_) => "That connection point is no longer available.",
         RouteError::DuplicateAnchor(_) => "That connection point already exists.",

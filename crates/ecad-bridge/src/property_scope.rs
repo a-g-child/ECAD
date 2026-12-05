@@ -8,8 +8,10 @@ pub(crate) fn scope(id: PropertyId) -> &'static str {
         WireNumber => "Electrical occurrence parameter",
         SymbolTextColour | AnchorTerminal | RouteConductor | RouteAnchorA | RouteAnchorB
         | RouteMode | FontFamily | TextBold | TextItalic | TextHorizontal | TextVertical
-        | TextHeight | StrokeWidth | DrawingColour | DrawingText | DrawingPosition
-        | DrawingVertices | DrawingView | DrawingStyle => "Drawing representation",
+        | TextHeight | LinePattern | StrokeWidth | DrawingColour | DrawingText
+        | DrawingPosition | DrawingVertices | DrawingView | DrawingStyle => {
+            "Drawing representation"
+        }
         _ => "Electrical object",
     }
 }
@@ -40,7 +42,11 @@ pub(crate) fn sources(project: &Project, selection: &[ObjectRef]) -> Vec<Propert
         return vec![];
     }
     vec![PropertyRow {
+        coordinates: None,
+        sampled_fillet: false,
+        arc: false,
         ellipse: false,
+        corner_radii: None,
         artwork_vertices: None,
         choices: Vec::new(),
         axes: None,

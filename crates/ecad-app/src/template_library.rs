@@ -23,6 +23,15 @@ pub trait VersionedTemplateLibraryStore {
     /// # Errors
     /// Reports missing/unreadable/invalid stores without exposing partial state.
     fn load_snapshot(&self) -> Result<TemplateLibrarySnapshot<Self::Version>, Self::Error>;
+    /// Save an explicit family deletion against the exact observed destination.
+    /// # Errors
+    /// Rejects concurrent changes and any modification outside the named family.
+    fn save_deletion(
+        &self,
+        catalog: &TemplateLibrary,
+        definition: TemplateDefinitionId,
+        expected: &Self::Version,
+    ) -> Result<Self::Version, Self::Error>;
     /// Save only against the observed version; None permits creation only. Implementations
     /// retain all published bodies and document writer coordination/durability guarantees.
     /// # Errors
@@ -76,11 +85,32 @@ impl<S: VersionedTemplateLibraryStore> TemplatePublisher<S> {
         let pin = revision.reference();
         let mut candidate = self.catalog.clone();
         let mut changed = candidate.publish(revision)?;
+        if changed {
+            candidate.record_publication(pin)?;
+        }
         if recommendation == Recommendation::RecommendPublished {
             changed |= candidate.set_recommended(pin.definition, Some(pin))?;
         }
         self.persist(candidate)?;
         Ok(changed)
+    }
+    /// Delete the selected library family only after verifying that the captured revision exists.
+    /// # Errors
+    /// Missing selections and failed writes preserve the catalogue and its version.
+    pub fn delete_family(&mut self, pin: TemplateRevisionRef) -> Result<(), S::Error> {
+        let version = self
+            .version
+            .as_ref()
+            .filter(|_| self.catalog.revision(pin).is_some())
+            .ok_or(TemplateLibraryError::MissingRevision(pin))?;
+        let mut candidate = self.catalog.clone();
+        candidate.remove_definition(pin.definition);
+        let next = self
+            .store
+            .save_deletion(&candidate, pin.definition, version)?;
+        self.catalog = candidate;
+        self.version = Some(next);
+        Ok(())
     }
     /// Explicitly change/clear a recommendation; earlier revisions remain available.
     /// # Errors

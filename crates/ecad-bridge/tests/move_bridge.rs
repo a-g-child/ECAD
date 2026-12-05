@@ -72,7 +72,16 @@ fn connected_group_preview_commits_exact_geometry_once_and_round_trips() {
             [60.0, 5.0]
         ])
     );
-    assert_eq!(moved["scene"].as_array().unwrap().len(), 4);
+    assert_eq!(moved["scene"].as_array().unwrap().len(), 6);
+    assert_eq!(
+        moved["scene"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["target"]["kind"] == "object_label")
+            .count(),
+        2
+    );
     let committed = call(
         &mut b,
         json!({"type":"commit_move","token":moved["token"],"input":"1"}),

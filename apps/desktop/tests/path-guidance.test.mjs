@@ -38,6 +38,10 @@ class Node {
   get textContent() {
     return this.content;
   }
+  hasAttribute(name) {
+    return Object.hasOwn(this.attributes,name);
+  }
+  closest() { return null; }
   setAttribute(name, value) {
     this.attributes[name] = value;
   }
@@ -104,7 +108,13 @@ const compile = async (file, imports = {}) => {
 };
 const panel = await compile('shared/tools/canvas-tool-panel', { '../controls/ui': ui });
 const queue = await compile('shared/tools/preview-queue');
-const gesture = await compile('shared/tools/two-point-tool');
+const gesture = await compile('shared/tools/two-point-tool', {
+  '../controls/live-dimensions': {LiveDimensions: class {
+    show() {}
+    offsets() { return [null,null]; }
+    close() {}
+  }},
+});
 const keys = await compile('shared/tools/path-keys');
 async function until(condition) {
   for (let turn = 0; turn < 150; turn++) {
@@ -141,6 +151,7 @@ async function setup(primitive = false) {
   const drawing = {
     movement: null,
     pathPreview: () => {},
+    previewPlacement: () => {},
     preview: () => {},
     clearPreview: () => {},
     pointerPosition: (event) => event.position,
@@ -205,6 +216,9 @@ async function setup(primitive = false) {
   };
   const imports = {
     './shared/tools/canvas-tool-panel': panel,
+    './shared/controls/primitive-dimensions': { lineSnapControl: () => new Node('select'), polygonSidesControl: () => new Node('select') },
+    './shared/controls/shape-repeat': { rememberShape() {} },
+    './shared/drawing/alignment-guide': {paintLineAlignmentGuide() {} },
     './shared/controls/ui': ui,
     './shared/drawing/grid': { gridInput: () => ({}) },
     './shared/controls/dimensions': {
@@ -232,9 +246,9 @@ async function setup(primitive = false) {
       tool.clear();
     };
   tool = primitive
-    ? new module.PrimitiveTool(shell, drawing, apply, changed, select, status, cancel)
+    ? new module.PrimitiveTool(shell, drawing, apply, changed, select, status, cancel, {capture: () => ({context}),resume: () => ({context})})
     : new module.PathTool(shell, drawing, apply, status, changed, select, cancel);
-  const bar = shell.placement.children[0],
+  const bar = primitive ? shell.placement : shell.placement.children[0],
     buttons = nodes(bar).filter((node) => node.tag === 'button');
   const button = (name) =>
     buttons.find((node) => node.attributes['aria-label'] === name || node.textContent === name);
@@ -328,22 +342,21 @@ test('path invalid coordinates keep input/vertices and cannot finish using an ea
   h.button('Cancel').emit('click');
   assert.equal(h.tool.active, false);
 });
-test('line and rectangle expose start/finish guidance and keep the shared two-point completion gesture', async () => {
+test('line and rectangle place continuously using the shared two-point gesture', async () => {
   for (const shape of ['line', 'rectangle']) {
     const h = await setup(true);
     await h.tool.begin(context, shape);
-    assert.match(h.stage(), /start/);
-    assert.equal(h.button('Cancel').disabled, false);
+    assert.equal(h.bar.children.length, 0);
     h.emit('pointerdown', 0, 0);
     h.emit('pointerup', 0, 0);
     await until(() => h.requests.some((row) => row.type === 'add_path_vertex'));
-    assert.match(h.stage(), shape === 'line' ? /finish/ : /Opposite corner/);
+    assert.equal(h.tool.active, true);
     h.emit('pointermove', 1000, 2000, 160, 140);
     h.emit('pointerdown', 1000, 2000, 160, 140);
     h.emit('pointerup', 1000, 2000, 160, 140);
     await until(() => h.counts().applied === 1 && h.selected.length === 1);
     assert.equal(h.requests.filter((row) => row.type === 'commit_path').length, 1);
-    assert.equal(h.tool.active, false);
+    assert.equal(h.tool.active, true);
   }
 });
 test('replacing a shape suppresses late initialization errors and delayed start work cannot target the new session', async () => {
@@ -363,8 +376,8 @@ test('replacing a shape suppresses late initialization errors and delayed start 
   rejectBegin(new Error('Old initialization error'));
   await old;
   assert.equal(h.tool.active, true);
-  assert.match(h.stage(), /Rectangle start/);
-  assert.equal(h.error().hidden, true);
+  assert.equal(h.shell.svg.dataset.primitiveTool, 'rectangle');
+  assert.ok(!h.statuses.includes('Old initialization error'));
   let finishStart;
   h.override((request, respond) => {
     if (request.type === 'preview_path' && request.placement.x === '0') {
@@ -381,7 +394,7 @@ test('replacing a shape suppresses late initialization errors and delayed start 
   h.emit('pointermove', 999, 100, 160, 140);
   await Promise.resolve();
   await Promise.resolve();
-  h.button('Cancel').emit('click');
+  h.tool.key({key:'Escape', preventDefault() {}});
   h.override(null);
   await h.tool.begin(context, 'rectangle');
   finishStart();
@@ -393,8 +406,8 @@ test('replacing a shape suppresses late initialization errors and delayed start 
     ),
   );
   assert.equal(h.tool.active, true);
-  assert.match(h.stage(), /Rectangle start/);
-  assert.equal(h.error().hidden, true);
+  assert.equal(h.shell.svg.dataset.primitiveTool, 'rectangle');
+  assert.ok(!h.statuses.includes('Old initialization error'));
 });
 
 test('a late completed shape cannot clear or select into a replacement tool', async () => {
@@ -422,10 +435,10 @@ test('a late completed shape cannot clear or select into a replacement tool', as
   finishCommit();
   for (let turn = 0; turn < 12; turn++) await Promise.resolve();
   assert.equal(h.tool.active, true);
-  assert.match(h.stage(), /Rectangle start/);
+  assert.equal(h.shell.svg.dataset.primitiveTool, 'rectangle');
   assert.equal(h.counts().applied, 0);
   assert.deepEqual(h.selected, []);
-  h.button('Cancel').emit('click');
+  h.tool.key({key:'Escape', preventDefault() {}});
 });
 
 test('Exact position keeps native disclosure keys while Escape still reaches the active tool', async () => {

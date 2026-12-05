@@ -117,6 +117,7 @@ export function registerCableStructure({ page, until, project, replaceProject, b
         .locator('.menubar .menu')
         .filter({ has: p.locator('summary', { hasText: /^Reports$/ }) });
       await reports.locator('summary').click();
+      await reports.getByRole('button', { name: 'Export CSV', exact: true }).click();
       const download = p.waitForEvent('download');
       await reports
         .getByRole('button', { name: 'Export cable structure CSV', exact: true })

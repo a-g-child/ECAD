@@ -18,6 +18,7 @@ pub struct PinBinding {
 #[derive(Clone)]
 pub(crate) struct PlacementValues {
     pub device: Option<String>,
+    pub connector: Option<String>,
     pub designation: String,
     pub position: [String; 2],
     pub symbol: Option<String>,
@@ -32,8 +33,7 @@ impl DesktopBridge {
     ) -> Result<Response, BridgeError> {
         let context = self.context(captured)?;
         let body = self.placement_body(values.symbol.as_deref())?;
-        let proposal =
-            SymbolProposal::prepare(self.document.session().project(), &context, values, body)?;
+        let proposal = self.prepare_symbol_proposal(&context, values, body)?;
         self.invoke(ActionInvocation {
             input_id: crate::controller::input_id(&input)?,
             action: ActionId::new(if proposal.device.is_some() {
@@ -106,6 +106,7 @@ pub(crate) fn generic_body(project: &Project) -> Result<Arc<SymbolRevision>, Bri
 }
 #[derive(Clone)]
 pub(crate) struct SymbolProposal {
+    pub part: Option<SymbolPlacementPart>,
     pub body: Arc<SymbolRevision>,
     pub device: Option<Device>,
     pub representation: Box<SymbolRepresentation>,
@@ -150,14 +151,14 @@ impl SymbolProposal {
                     return Err(bad());
                 }
             }
-        } else if local.len() != 2 {
+        } else if local.len() != 2 && body.connector_contacts().is_none() {
             return Err(BridgeError::new(
                 "mapping",
                 "Choose an explicit complete pin-to-terminal mapping",
             ));
         }
         let mut new_terminals = BTreeMap::new();
-        let device = if values.device.is_none() {
+        let mut device = if values.device.is_none() {
             let mut terminals = Vec::new();
             for pin in &local {
                 let number = if explicit {
@@ -172,6 +173,14 @@ impl SymbolProposal {
                 let id = RandomIds::terminal().map_err(identity)?;
                 terminals.push(Terminal::new(id, number).map_err(model)?);
                 new_terminals.insert(pin.id, id);
+            }
+            if let Some(count) = body.connector_contacts() {
+                for n in 1..=count {
+                    terminals.push(
+                        Terminal::new(RandomIds::terminal().map_err(identity)?, n.to_string())
+                            .map_err(model)?,
+                    );
+                }
             }
             Some(
                 Device::new(
@@ -192,14 +201,30 @@ impl SymbolProposal {
                 .parse()
                 .map_err(|e| BridgeError::new("device", e))?,
         };
+        if body.connector_contacts().is_some()
+            && let Some(d) = device.take()
+        {
+            let group = Connector {
+                id: RandomIds::connector().map_err(identity)?,
+                name: "J1".into(),
+                contacts: d
+                    .terminals()
+                    .map(|t| (t.id(), t.number().to_owned()))
+                    .collect(),
+                unused: Default::default(),
+                standalone: true,
+                part: None,
+            };
+            device = Some(d.with_connectors(vec![group]).map_err(model)?);
+        }
         let actual = device
             .as_ref()
             .or_else(|| project.device(device_id))
             .ok_or_else(|| BridgeError::new("device", "Device no longer exists"))?;
-        if actual.terminals().count() != local.len() {
+        if actual.terminals().count() < local.len() {
             return Err(BridgeError::new(
                 "mapping",
-                "The symbol pin count must match the device terminal count",
+                "The device needs at least one distinct terminal per symbol pin",
             ));
         }
         let mut ordered = actual.terminals().collect::<Vec<_>>();
@@ -230,18 +255,54 @@ impl SymbolProposal {
                 },
             );
         }
+        let chosen_group = values
+            .connector
+            .as_deref()
+            .map(str::parse::<ConnectorId>)
+            .transpose()
+            .map_err(|e| BridgeError::new("connector", e))?;
+        let connector = if body.connector_contacts().is_some() {
+            let groups: Vec<_> = actual
+                .connectors()
+                .filter(|g| chosen_group.is_none_or(|id| id == g.id))
+                .collect();
+            if groups.len() != 1 {
+                return Err(BridgeError::new(
+                    "connector",
+                    "Select a device with one connector group; create its port from a detailed symbol first",
+                ));
+            }
+            Some(groups[0].id)
+        } else if let Some(id) = chosen_group {
+            Some(id)
+        } else {
+            let groups: std::collections::BTreeSet<_> = pins
+                .values()
+                .filter_map(|p| actual.terminal_connector(p.terminal))
+                .collect();
+            (groups.len() == 1
+                && pins
+                    .values()
+                    .all(|p| actual.terminal_connector(p.terminal).is_some()))
+            .then(|| *groups.first().expect("one group"))
+        };
         let settings = project.drawing().settings();
         let representation = Box::new(SymbolRepresentation {
+            overview_device: None,
+            label_offset: Default::default(),
+            connector,
             id: RandomIds::symbol_representation().map_err(identity)?,
             symbol: body.reference(),
             device: device_id,
             view,
             origin,
+            mirrored: [false; 2],
             pins,
             appearance: settings.stroke_creation.clone(),
             text_appearance: settings.text_creation.clone(),
         });
         let proposal = Self {
+            part: None,
             body,
             device,
             representation,
@@ -250,15 +311,24 @@ impl SymbolProposal {
         Ok(proposal)
     }
     pub fn plan(&self, project: &Project) -> Result<SymbolPlacementPlan, BridgeError> {
-        plan_symbol_placement(
+        plan_mapped_symbol_placement(
             project,
             self.body.clone(),
             self.device.clone(),
             (*self.representation).clone(),
+            self.part.clone(),
         )
         .map_err(|e| BridgeError::new("symbol", e))
     }
     pub fn parameters(self) -> ActionParameters {
+        if let Some(part) = self.part {
+            return ActionParameters::MappedSymbol {
+                body: self.body,
+                device: self.device.expect("new mapped device"),
+                representation: self.representation,
+                part,
+            };
+        }
         ActionParameters::Symbol {
             body: self.body,
             device: self.device,

@@ -1,3 +1,4 @@
+import { lineStyle } from '../../shared/controls/line-style';
 import { controlHelp } from '../../shared/controls/control-help';
 import { PictureFields } from '../../shared/controls/picture-controls';
 /** Draft artwork properties: one Apply commits the complete validated template edit. */
@@ -187,6 +188,15 @@ export class TemplateArtwork {
           new TemplateRuns(g.contents, this.changed, this.model.fields).runFields,
         );
       } else {
+        const patternLabel = element('label', 'property-row');
+        patternLabel.append(
+          element('span', 'property-label', 'Line style'),
+          lineStyle(g.line_pattern, (value) => {
+            g.line_pattern = value;
+            this.changed();
+          }),
+        );
+        group('appearance', 'Appearance').append(patternLabel);
         this.field(
           group('appearance', 'Appearance'),
           'Artwork colour',

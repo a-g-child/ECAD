@@ -10,7 +10,9 @@ use crate::{
 impl ObjectRef {
     fn owned(self) -> Option<OwnedObject> {
         Some(match self {
-            Self::Symbol(_)
+            Self::ObjectLabel(_)
+            | Self::CablePath { .. }
+            | Self::Symbol(_)
             | Self::Picture(_)
             | Self::Anchor(_)
             | Self::Route(_)
@@ -32,6 +34,16 @@ impl Project {
     /// Returns the matching typed missing-object error, never an unsupported-property result.
     pub fn require_object(&self, target: ObjectRef) -> Result<(), ModelError> {
         match target {
+            ObjectRef::ObjectLabel(owner) => {
+                self.object_label_base(owner)?;
+            }
+            ObjectRef::CablePath { view, cable } => {
+                if self.symbol_cable_link(view, cable).is_none() {
+                    return Err(
+                        crate::ConnectorError("Choose a cable drawn on this sheet".into()).into(),
+                    );
+                }
+            }
             ObjectRef::Symbol(id) if self.symbol_representation(id).is_none() => {
                 return Err(crate::SymbolError::MissingRepresentation(id).into());
             }
@@ -83,6 +95,12 @@ impl Project {
         property: PropertyId,
     ) -> Result<PropertyObservation, ModelError> {
         self.require_object(target)?;
+        if let ObjectRef::ObjectLabel(owner) = target {
+            return self.object_label_property(owner, property);
+        }
+        if let ObjectRef::CablePath { view, cable } = target {
+            return self.cable_path_property(view, cable, property);
+        }
         if let ObjectRef::Symbol(id) = target {
             return self.symbol_property(id, property);
         }
@@ -239,6 +257,32 @@ impl Project {
         value: PropertyValue,
     ) -> Result<PropertyValue, ModelError> {
         self.require_object(target)?;
+        if let ObjectRef::ObjectLabel(owner) = target {
+            let old = self.object_label_property(owner, property)?;
+            if property != PropertyId::DrawingPosition {
+                if old.value == value {
+                    return Ok(old.value);
+                }
+                return Err(PropertyError::ReadOnly {
+                    target,
+                    property,
+                    reason: PropertyRestriction::StructuralOperation,
+                }
+                .into());
+            }
+            let PropertyValue::Point(point) = value else {
+                return Err(PropertyError::WrongType {
+                    property,
+                    expected: property.descriptor().value_kind,
+                }
+                .into());
+            };
+            self.set_object_label_position(owner, point)?;
+            return Ok(old.value);
+        }
+        if let ObjectRef::CablePath { view, cable } = target {
+            return self.set_cable_path_property(view, cable, property, value);
+        }
         if let ObjectRef::Symbol(id) = target {
             return self.set_symbol_property(id, property, value);
         }

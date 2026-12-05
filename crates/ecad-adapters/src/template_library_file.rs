@@ -5,7 +5,7 @@ use crate::{
     encode_template_library,
 };
 use ecad_app::{TemplateLibrarySnapshot, VersionedTemplateLibraryStore};
-use ecad_domain::TemplateLibrary;
+use ecad_domain::{TemplateDefinitionId, TemplateLibrary};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -68,6 +68,24 @@ impl VersionedTemplateLibraryStore for TemplateLibraryFile {
         catalog: &TemplateLibrary,
         expected: Option<&FileVersion>,
     ) -> Result<FileVersion, Self::Error> {
+        self.write(catalog, expected, None)
+    }
+    fn save_deletion(
+        &self,
+        catalog: &TemplateLibrary,
+        definition: TemplateDefinitionId,
+        expected: &FileVersion,
+    ) -> Result<FileVersion, Self::Error> {
+        self.write(catalog, Some(expected), Some(definition))
+    }
+}
+impl TemplateLibraryFile {
+    fn write(
+        &self,
+        catalog: &TemplateLibrary,
+        expected: Option<&FileVersion>,
+        deletion: Option<TemplateDefinitionId>,
+    ) -> Result<FileVersion, TemplateLibraryFileError> {
         if self.create_parent
             && let Some(parent) = self.path.parent().filter(|p| !p.as_os_str().is_empty())
         {
@@ -95,7 +113,32 @@ impl VersionedTemplateLibraryStore for TemplateLibraryFile {
             return Err(TemplateLibraryFileError::ExternalChange(path));
         }
         if let Some(bytes) = &bytes {
-            for previous in decode_bytes(bytes)?.revisions() {
+            let mut previous_catalog = decode_bytes(bytes)?;
+            if let Some(definition) = deletion {
+                previous_catalog.remove_definition(definition);
+                if &previous_catalog != catalog {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "Deletion must remove only the selected template family",
+                    )
+                    .into());
+                }
+            }
+            for (index, pin) in previous_catalog.publication_order().iter().enumerate() {
+                if catalog.publication_order().get(index) != Some(pin) {
+                    return Err(TemplateLibraryFileError::HistoryRewrite(*pin));
+                }
+            }
+            for pin in catalog
+                .publication_order()
+                .iter()
+                .skip(previous_catalog.publication_order().len())
+            {
+                if previous_catalog.revision(*pin).is_some() {
+                    return Err(TemplateLibraryFileError::HistoryRewrite(*pin));
+                }
+            }
+            for previous in previous_catalog.revisions() {
                 if catalog.revision(previous.reference()) != Some(previous) {
                     return Err(TemplateLibraryFileError::HistoryRewrite(
                         previous.reference(),

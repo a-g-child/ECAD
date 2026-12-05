@@ -1,5 +1,5 @@
 //! Cosmetic path reduction and connected segment removal; electrical topology is untouched.
-use crate::{DrawingPoint, DrawingRoute, RouteError, RouteMode};
+use crate::{ConnectionPath, DrawingPoint, PathError, RouteMode};
 
 /// Remove duplicates and between-points on straight legs without erasing reversals.
 /// Axis comparisons avoid cross-product overflow at the full signed coordinate range.
@@ -31,11 +31,11 @@ pub(crate) fn simplified(source: &[DrawingPoint]) -> Vec<DrawingPoint> {
 }
 
 pub(crate) fn remove_segment(
-    route: &DrawingRoute,
+    route: &ConnectionPath,
     index: usize,
-) -> Result<Vec<DrawingPoint>, RouteError> {
+) -> Result<Vec<DrawingPoint>, PathError> {
     if index >= route.points.len().saturating_sub(1) {
-        return Err(RouteError::InvalidIndex(route.id));
+        return Err(PathError::InvalidIndex);
     }
     let left = index.saturating_sub(1);
     let right = (index + 2).min(route.points.len() - 1);
@@ -67,7 +67,7 @@ pub(crate) fn remove_segment(
     candidates
         .into_iter()
         .min_by_key(Vec::len)
-        .ok_or(RouteError::SegmentRequired(route.id))
+        .ok_or(PathError::SegmentRequired)
 }
 
 #[cfg(test)]

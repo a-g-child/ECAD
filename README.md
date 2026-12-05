@@ -1,6 +1,6 @@
-# ECAD
+# ŒCAD
 
-An electrical CAD application for equipment systems around the scale of a car, targeting Linux, Windows and macOS.
+ŒCAD (Open ECAD) is an electrical CAD application for equipment systems around the scale of a car, targeting Linux, Windows and macOS.
 
 The headless Rust engine supports electrical hierarchy, cables, pinned reusable revisions, transactional editing, structured routes, styles, guarded persistence and derived connection reports. The Tauri desktop prototype adds template-backed drawing sheets, shared editor tabs and inspectors, a detached searchable symbol library, symbol authoring and pin-to-pin wire placement/editing and revision-checked wire-list CSV export.
 

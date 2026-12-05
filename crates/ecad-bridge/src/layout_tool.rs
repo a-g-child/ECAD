@@ -31,6 +31,11 @@ impl LayoutTool {
             ));
         }
         let pivot = match reference {
+            ObjectRef::Route(id) => drawing.route(id).and_then(|r| r.points.first().copied()),
+            ObjectRef::Symbol(id) => session
+                .project()
+                .symbol_representation(id)
+                .map(|s| s.origin),
             ObjectRef::Anchor(id) => drawing.terminal_anchor(id).map(|a| a.position),
             ObjectRef::Picture(id) => drawing.picture(id).map(|a| a.position),
             ObjectRef::Label(id) => drawing.label(id).map(|a| a.position),
@@ -187,7 +192,7 @@ impl LayoutTool {
             s.parse::<i64>().map_err(|_| {
                 BridgeError::new(
                     "coordinate",
-                    "Enter a signed 64-bit integer micrometre coordinate",
+                    "Enter a valid coordinate within the supported range",
                 )
             })
         };

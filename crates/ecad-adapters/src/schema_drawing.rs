@@ -40,8 +40,12 @@ pub(crate) struct LabelData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PolylineData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    corner_radii_um: Option<[u32; 4]>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     ellipse: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    arc: bool,
     id: String,
     view: String,
     points_um: Vec<[i64; 2]>,
@@ -93,6 +97,8 @@ impl From<&DrawingDocument> for DrawingData {
             polylines: drawing
                 .polylines()
                 .map(|line| PolylineData {
+                    corner_radii_um: (line.corner_radii != [0; 4]).then_some(line.corner_radii),
+                    arc: line.arc,
                     ellipse: line.ellipse,
                     id: line.id.to_string(),
                     view: line.view.to_string(),
@@ -139,6 +145,8 @@ impl TryFrom<DrawingData> for DrawingDocument {
         }
         for line in data.polylines {
             drawing.insert_polyline(DrawingPolyline {
+                arc: line.arc,
+                corner_radii: line.corner_radii_um.unwrap_or_default(),
                 ellipse: line.ellipse,
                 id: line.id.parse()?,
                 view: line.view.parse()?,

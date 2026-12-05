@@ -20,6 +20,9 @@ pub(crate) fn patch_value(patch: &StylePatch, property: PropertyId) -> Option<Pr
             .as_ref()
             .map(|font| PropertyValue::Text(font.name().to_owned())),
         PropertyId::TextHeight => patch.text_height.map(PropertyValue::Length),
+        PropertyId::LinePattern => patch
+            .line_pattern
+            .map(|v| PropertyValue::Text(v.key().into())),
         PropertyId::StrokeWidth => patch.stroke_width.map(PropertyValue::Length),
         PropertyId::DrawingColour => patch.colour.map(PropertyValue::Colour),
         _ => None,
@@ -58,6 +61,10 @@ pub(crate) fn set_patch(
         (PropertyId::TextHeight, None) => patch.text_height = None,
         (PropertyId::TextHeight, Some(PropertyValue::Length(length))) => {
             patch.text_height = Some(length)
+        }
+        (PropertyId::LinePattern, None) => patch.line_pattern = None,
+        (PropertyId::LinePattern, Some(PropertyValue::Text(v))) => {
+            patch.line_pattern = Some(v.parse()?)
         }
         (PropertyId::StrokeWidth, None) => patch.stroke_width = None,
         (PropertyId::StrokeWidth, Some(PropertyValue::Length(length))) => {
@@ -271,6 +278,7 @@ impl DrawingDocument {
             ),
             PropertyId::FontFamily => PropertyValue::Text(base.font.name().to_owned()),
             PropertyId::TextHeight => PropertyValue::Length(base.text_height),
+            PropertyId::LinePattern => PropertyValue::Text(base.line_pattern.key().into()),
             PropertyId::StrokeWidth => PropertyValue::Length(base.stroke_width),
             PropertyId::DrawingColour => PropertyValue::Colour(base.colour),
             _ => return Err(PropertyError::NotInheritable(property).into()),

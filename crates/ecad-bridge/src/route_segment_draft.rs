@@ -3,9 +3,12 @@ use crate::{dto::*, route_segment_requests::RouteSegmentRow};
 use ecad_app::*;
 use ecad_domain::*;
 use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+#[path = "route_segment_group_draft.rs"]
+mod group;
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Placement {
+pub(crate) enum Placement {
     Pointer {
         point: [String; 2],
         #[serde(default)]
@@ -25,6 +28,7 @@ enum Placement {
 }
 pub(crate) struct RouteSegmentDraft {
     context: ActionContext,
+    segments: BTreeMap<RouteId, BTreeSet<usize>>,
     route: RouteId,
     segment: usize,
     serial: u64,
@@ -38,11 +42,19 @@ impl RouteSegmentDraft {
         session: &Session,
         context: ActionContext,
         start: Option<[String; 2]>,
+        reference: Option<String>,
         vertex: Option<usize>,
         tolerance: u32,
         serial: u64,
     ) -> Result<Self, BridgeError> {
-        let Some(ObjectRef::Route(route)) = context.selection.iter().next().copied() else {
+        let reference = reference
+            .map(|id| id.parse::<RouteId>())
+            .transpose()
+            .map_err(|e| BridgeError::new("route_segment", e))?;
+        let target = reference
+            .map(ObjectRef::Route)
+            .or_else(|| context.selection.iter().next().copied());
+        let Some(ObjectRef::Route(route)) = target.filter(|t| context.selection.contains(t)) else {
             return Err(BridgeError::new(
                 "route_segment",
                 "Select one orthogonal wire route",
@@ -52,6 +64,13 @@ impl RouteSegmentDraft {
             BridgeError::new("route_segment", "That wire is no longer available.")
         })?;
         let start = start.map(point).transpose()?;
+        let segments = context.route_segments.clone();
+        if !segments.is_empty() && vertex.is_some() {
+            return Err(BridgeError::new(
+                "route_segment",
+                "Segment groups do not move vertex handles",
+            ));
+        }
         if vertex.is_some_and(|index| index == 0 || index >= original.points.len() - 1) {
             return Err(BridgeError::new(
                 "route_segment",
@@ -77,8 +96,22 @@ impl RouteSegmentDraft {
                 .map_err(|e| BridgeError::new("route_segment", crate::wire_feedback::route(e)))?
                 .ok_or_else(|| BridgeError::new("route_segment", "Grab the wire segment itself"))?
         } else {
-            context.route_segment.unwrap_or(0)
+            segments
+                .get(&route)
+                .and_then(|indices| indices.first().copied())
+                .or(context.route_segment)
+                .unwrap_or(0)
         };
+        if !segments.is_empty()
+            && !segments
+                .get(&route)
+                .is_some_and(|indices| indices.contains(&segment))
+        {
+            return Err(BridgeError::new(
+                "route_segment",
+                "Drag one of the selected wire segments",
+            ));
+        }
         let horizontal = original.points[segment].y == original.points[segment + 1].y;
         let coordinate = if horizontal {
             original.points[segment].y
@@ -92,6 +125,7 @@ impl RouteSegmentDraft {
         );
         let mut draft = Self {
             context,
+            segments: segments.clone(),
             route,
             segment,
             start,
@@ -99,6 +133,8 @@ impl RouteSegmentDraft {
             serial: 0,
             proposal: None,
             row: RouteSegmentRow {
+                cable: false,
+                group_count: segments.values().map(|s| s.len()).sum(),
                 session: identity,
                 token: String::new(),
                 segment,
@@ -113,7 +149,9 @@ impl RouteSegmentDraft {
                 scene: vec![],
             },
         };
-        if let Some(index) = vertex {
+        if !segments.is_empty() {
+            draft.prepare_group(session, DrawingPoint { x: 0, y: 0 })?;
+        } else if let Some(index) = vertex {
             draft.prepare_vertex(session, original.points[index])?;
         } else {
             draft.prepare(session, coordinate)?;
@@ -169,6 +207,12 @@ impl RouteSegmentDraft {
         vertex: bool,
     ) -> Result<Response, BridgeError> {
         self.invalidate(session, identity)?;
+        if !self.segments.is_empty() {
+            return Err(BridgeError::new(
+                "route_segment",
+                "Keep the captured segment group or cancel before choosing another span",
+            ));
+        }
         let route = session
             .project()
             .drawing()
@@ -213,6 +257,9 @@ impl RouteSegmentDraft {
         self.invalidate(session, identity)?;
         let placement: Placement =
             serde_json::from_value(value).map_err(|e| BridgeError::new("route_segment", e))?;
+        if !self.segments.is_empty() {
+            return self.update_group(session, placement);
+        }
         if matches!(placement, Placement::Remove) {
             if self.row.vertex.is_some() {
                 return Err(BridgeError::new(

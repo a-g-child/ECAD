@@ -3,14 +3,26 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-const catalogue = process.argv.includes('--cables') ? 'cable' : 'symbol';
+const catalogues = {
+  templates: 'template',
+  placement: 'placement',
+  mapping: 'mapping',
+  manufacturers: 'manufacturer',
+  cables: 'cable',
+  symbols: 'symbol',
+};
+const mode =
+  Object.keys(catalogues).find((name) => process.argv.includes(`--${name}`)) ?? 'symbols';
+const catalogue = catalogues[mode];
 const root = resolve(import.meta.dirname, '../../..');
 const directory = await mkdtemp(resolve(tmpdir(), 'ecad-native-library-'));
-const executable = resolve(
-  root,
-  'apps/desktop/src-tauri/target/debug',
-  process.platform === 'win32' ? 'ecad-desktop.exe' : 'ecad-desktop',
-);
+const executable =
+  process.env.ECAD_NATIVE_SMOKE_EXECUTABLE ??
+  resolve(
+    root,
+    'apps/desktop/src-tauri/target/debug',
+    process.platform === 'win32' ? 'ecad-desktop.exe' : 'ecad-desktop',
+  );
 await writeFile(
   resolve(directory, `${catalogue}-library-window.json`),
   JSON.stringify({ x: 2000000, y: -2000000, width: 4000, height: 3000 }),
@@ -20,7 +32,7 @@ const app = spawn(executable, [], {
   env: {
     ...process.env,
     ECAD_NATIVE_SMOKE_DIR: directory,
-    ECAD_NATIVE_SMOKE_MODE: catalogue === 'cable' ? 'cables' : 'symbols',
+    ECAD_NATIVE_SMOKE_MODE: mode,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -36,7 +48,10 @@ const timer = setTimeout(() => {
 }, 120000);
 const code = await new Promise((resolve, reject) => {
   app.on('error', reject);
-  app.on('exit', resolve);
+  app.on('exit', (code, signal) => {
+    if (signal) output += '\nDesktop process received ' + signal;
+    resolve(code);
+  });
 }).finally(() => clearTimeout(timer));
 const result = await readFile(resolve(directory, 'result.txt'), 'utf8').catch(
   () => 'No native smoke result',

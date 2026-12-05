@@ -20,10 +20,12 @@ pub enum MetadataField {
     Contract,
     /// Explicit engineering issue, unrelated to Git or session revisions.
     Issue,
+    /// Project issue date as entered for the drawing package.
+    IssueDate,
 }
 impl MetadataField {
     /// Complete catalog in stable presentation order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::CompanyName,
         Self::CompanyAddress,
         Self::EngineerName,
@@ -32,6 +34,7 @@ impl MetadataField {
         Self::Client,
         Self::Contract,
         Self::Issue,
+        Self::IssueDate,
     ];
     /// Stable namespaced placeholder key.
     pub fn key(self) -> &'static str {
@@ -44,6 +47,7 @@ impl MetadataField {
             Self::Client => "project.client",
             Self::Contract => "project.contract",
             Self::Issue => "project.issue",
+            Self::IssueDate => "project.issue_date",
         }
     }
     /// Editor caption; never used as persistent field identity.
@@ -57,6 +61,7 @@ impl MetadataField {
             Self::Client => "Client",
             Self::Contract => "Contract reference",
             Self::Issue => "Project issue",
+            Self::IssueDate => "Project issue date",
         }
     }
     /// Resolve a known key without guessing unknown bindings.

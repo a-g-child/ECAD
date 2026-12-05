@@ -48,6 +48,7 @@ fn another_view_is_preserved_by_floating_extension_and_blocks_implicit_attachmen
     }
     project
         .insert_terminal_anchor(TerminalAnchor {
+            label_offset: Default::default(),
             id: pin,
             view: ViewId::new(1).unwrap(),
             terminal,

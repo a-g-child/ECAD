@@ -9,6 +9,9 @@ export function electricalContextActions(
       ['Manufacturer part mapping…', 'project.manufacturer_parts.edit'],
       ['Connection labels and profiles…', 'project.connection_labels.edit'],
     );
+  if (kind === 'device') rows.push(['Move to subsystem…', 'project.hierarchy.edit']);
+  if (kind === 'terminal') rows.push(['Expose terminal…', 'project.hierarchy.edit']);
+  if (kind === 'port') rows.push(['Remove interface…', 'project.hierarchy.edit']);
   if (kind === 'subsystem')
     rows.push(
       ['Make local', 'project.subsystems.make_local'],
@@ -30,8 +33,24 @@ export function electricalContextActions(
       ['Trace physical connections', 'reports.trace'],
       ['Trace continuity', 'reports.continuity'],
     );
-  if (kind === 'route') rows.push(['Edit wire path…', 'drawing.route.edit_segment']);
-  if (kind === 'symbol') rows.push(['Edit symbol', 'symbol.open']);
+  if (origin === 'canvas' && (kind === 'route' || kind === 'cable'))
+    rows.push([
+      kind === 'route' ? 'Convert wire to cable' : 'Convert cable to wire',
+      'drawing.connection.convert',
+    ]);
+  if (kind === 'route' || kind === 'cable')
+    rows.push([
+      kind === 'cable' ? 'Edit cable path…' : 'Edit wire path…',
+      'drawing.route.edit_segment',
+    ]);
+  if (kind === 'symbol')
+    rows.push(
+      ['Connectors and cable attachments…', 'drawing.connectors.edit'],
+      ['Edit symbol', 'symbol.open'],
+    );
+  if (kind === 'cable' && origin === 'canvas')
+    rows.push(['Remove from drawing', 'drawing.selection.remove_from_drawing']);
+  if (kind === 'object_label') rows.push(['Move precisely…', 'drawing.selection.move']);
   if (['anchor', 'label', 'polyline', 'picture', 'symbol'].includes(kind))
     rows.push(
       ['Move precisely…', 'drawing.selection.move'],
@@ -39,15 +58,29 @@ export function electricalContextActions(
       ['Mirror…', 'drawing.selection.mirror'],
     );
   if (['anchor', 'label', 'polyline', 'picture', 'symbol', 'route'].includes(kind))
-    rows.push([
-      kind === 'symbol' ? 'Remove representation' : 'Delete drawing object',
-      'drawing.selection.delete',
-    ]);
+    rows.push(['Remove from drawing', 'drawing.selection.remove_from_drawing']);
+  if (
+    [
+      'device',
+      'subsystem',
+      'cable',
+      'conductor',
+      'anchor',
+      'label',
+      'polyline',
+      'picture',
+      'symbol',
+      'route',
+    ].includes(kind)
+  )
+    rows.push(['Delete from project', 'drawing.selection.delete']);
   rows.push(
     origin === 'canvas'
       ? ['Find in explorer', 'selection.find_in_explorer']
       : ['Locate on drawing', 'selection.locate_on_drawing'],
   );
+  if (origin === 'canvas')
+    rows.push(['Copy', 'drawing.selection.copy'], ['Paste', 'drawing.selection.paste']);
   if (origin === 'canvas') rows.push(['Select other…', 'drawing.selection.other']);
   return rows;
 }
@@ -57,10 +90,13 @@ export function selectionContextActions(origin: 'tree' | 'canvas'): [string, str
   if (origin === 'tree') return [['Properties', 'selection.properties']];
   return [
     ['Properties', 'selection.properties'],
+    ['Copy', 'drawing.selection.copy'],
+    ['Paste', 'drawing.selection.paste'],
     ['Move precisely…', 'drawing.selection.move'],
     ['Rotate…', 'drawing.selection.rotate'],
     ['Mirror…', 'drawing.selection.mirror'],
-    ['Delete drawing objects', 'drawing.selection.delete'],
+    ['Delete from project', 'drawing.selection.delete'],
+    ['Remove from drawing', 'drawing.selection.remove_from_drawing'],
     ['Select other…', 'drawing.selection.other'],
   ];
 }

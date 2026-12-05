@@ -49,13 +49,27 @@ impl DesktopBridge {
         {
             return Err(error("Manufacturer mapping is unavailable here"));
         }
+        let mut catalogue = self.manufacturer_review_sources();
         let p = self.document.session().project();
+        for (_, binding) in p.part_reference_mappings() {
+            if binding
+                .connections
+                .keys()
+                .any(|id| matches!(id, PartConnectionRef::Catalogue(_)))
+            {
+                catalogue
+                    .records
+                    .insert(key(binding.mapping.part), (&binding.record()).into());
+            }
+        }
         let names = crate::connection_label_scene::device_references(p);
         let report = DeviceBomReport::from_session(self.document.session()).map_err(error)?;
         let devices = report
             .rows()
             .iter()
             .map(|r| DeviceRow {
+                mapping: crate::manufacturer_part_graph::reference_mapping(p, &context, r.device),
+                symbol: crate::manufacturer_part_graph::device_symbol(p, &context, r.device),
                 id: r.device.to_string(),
                 label: names[&r.device].clone(),
                 terminals: p
@@ -67,7 +81,32 @@ impl DesktopBridge {
                 editable: p
                     .property(ObjectRef::Device(r.device), PropertyId::Designation)
                     .is_ok_and(|o| o.access == PropertyAccess::Editable),
-                state: (&r.state).into(),
+                state: {
+                    let port = crate::manufacturer_part_graph::device_symbol(p, &context, r.device)
+                        .and_then(|s| s.connector)
+                        .and_then(|id| id.parse().ok())
+                        .and_then(|connector| {
+                            p.connector(ConnectorRef {
+                                device: r.device,
+                                connector,
+                            })
+                        })
+                        .filter(|g| !g.standalone);
+                    if let Some(port) = port {
+                        (&DevicePartState {
+                            requirements: Default::default(),
+                            assignment: port.part.map(|part| PartAssignment {
+                                selection_only: true,
+                                part,
+                                terminals: Default::default(),
+                                allow_unverified: true,
+                            }),
+                        })
+                            .into()
+                    } else {
+                        (&r.state).into()
+                    }
+                },
                 status: match r.status {
                     DevicePartStatus::Unassigned => "Unassigned",
                     DevicePartStatus::CheckedDeclarations => "Checked declarations",
@@ -90,7 +129,28 @@ impl DesktopBridge {
             context,
             serial: 0,
             proposal: None,
+            catalogue_sources: catalogue.bodies.clone(),
             row: ReviewRow {
+                catalogue_series: catalogue.catalogue_series,
+                catalogue_numbers: catalogue.catalogue_numbers,
+                mappings: catalogue.mappings,
+                connections: p
+                    .manufacturer_parts()
+                    .chain(catalogue.bodies.iter())
+                    .map(|part| {
+                        let record = catalogue
+                            .records
+                            .get(&key(part.reference()))
+                            .cloned()
+                            .map(|r| r.parse())
+                            .transpose()?
+                            .unwrap_or_default();
+                        Ok((
+                            key(part.reference()),
+                            crate::part_reference_review::endpoints(part, &record),
+                        ))
+                    })
+                    .collect::<Result<_, BridgeError>>()?,
                 review: RandomIds::sheet().map_err(error)?.to_string(),
                 token: None,
                 new_part: key(ManufacturerPartRef {
@@ -109,7 +169,16 @@ impl DesktopBridge {
                 parts: p
                     .manufacturer_parts()
                     .map(|p| PartRow::from(p.as_ref()))
+                    .chain(catalogue.bodies.iter().map(|p| PartRow::from(p.as_ref())))
                     .collect(),
+                catalogue_parts: catalogue
+                    .bodies
+                    .iter()
+                    .map(|p| key(p.reference()))
+                    .collect(),
+                catalogue_records: catalogue.records,
+                catalogue_pictures: catalogue.pictures,
+                catalogue_warning: catalogue.warning,
                 draft: None,
                 findings: vec![],
                 summary: None,
@@ -233,6 +302,9 @@ fn prepare(
             "Project changed; cancel and reopen manufacturer review",
         ));
     }
+    if edit["kind"] == "reference_mapping" {
+        return crate::part_reference_review::prepare(session, s, edit);
+    }
     let edit: Edit = serde_json::from_value(edit).map_err(error)?;
     let d = s
         .row
@@ -241,7 +313,7 @@ fn prepare(
         .find(|d| d.id == edit.device)
         .ok_or_else(|| error("Choose a captured real device"))?;
     let device = edit.device.parse().map_err(error)?;
-    let source = edit
+    let mut source = edit
         .source
         .map(|part| {
             if part.key != s.row.new_part
@@ -256,6 +328,19 @@ fn prepare(
         })
         .transpose()?;
     let state = edit.state.parse()?;
+    if source.is_none()
+        && let Some(assignment) = &state.assignment
+        && session
+            .project()
+            .manufacturer_part(assignment.part)
+            .is_none()
+    {
+        source = s
+            .catalogue_sources
+            .iter()
+            .find(|p| p.reference() == assignment.part)
+            .cloned();
+    }
     if let Some(source) = &source
         && state.assignment.as_ref().map(|a| a.part) != Some(source.reference())
     {

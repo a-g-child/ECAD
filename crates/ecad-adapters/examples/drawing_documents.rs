@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         p.insert_sheet_in_document(
             DrawingSheet {
                 entries: Default::default(),
+                folder: String::new(),
                 inherited_variant: None,
                 kind: ecad_domain::SheetKind::Schematic,
                 template: None,
@@ -40,6 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         d.session().revision(),
         Command::DrawingDocument(DrawingDocumentCommand::Insert {
             document: ProjectDrawingDocument {
+                folders: Default::default(),
                 id,
                 number: "HARNESS".into(),
                 title: "Harness drawings".into(),

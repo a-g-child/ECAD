@@ -5,7 +5,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ArtworkRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) corner_radii: Option<[String; 4]>,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_pattern: Option<String>,
     pub shape: ShapeRow,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -43,6 +47,8 @@ impl From<&SymbolArtwork> for ArtworkRow {
     fn from(a: &SymbolArtwork) -> Self {
         Self {
             id: a.id.to_string(),
+            corner_radii: crate::rectangle::radii_row(a.corner_radii),
+            line_pattern: a.line_pattern.map(|v| v.key().into()),
             shape: match &a.shape {
                 SymbolArtworkShape::Path(p) => ShapeRow::Path {
                     points: p.iter().copied().map(pair).collect(),
@@ -67,7 +73,14 @@ impl TryFrom<ArtworkRow> for SymbolArtwork {
     type Error = BridgeError;
     fn try_from(a: ArtworkRow) -> Result<Self, Self::Error> {
         let a = Self {
+            corner_radii: crate::rectangle::parse_radii(a.corner_radii)?,
             id: a.id.parse().map_err(error)?,
+            line_pattern: a
+                .line_pattern
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(error)?,
             shape: match a.shape {
                 ShapeRow::Path { points } => SymbolArtworkShape::Path(
                     points.into_iter().map(point).collect::<Result<_, _>>()?,

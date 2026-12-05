@@ -37,24 +37,29 @@ export function registerElectricalContextMenu({ page, until }) {
         .click();
       const review = p.getByRole('dialog', { name: 'Manufacturer part mapping', exact: true });
       await review.waitFor();
-      assert.equal(
-        await review.getByRole('combobox', { name: 'Real device', exact: true }).inputValue(),
-        target,
-      );
+      assert.equal(await review.locator('.mapping-fixed-target').isVisible(), true);
+      assert.equal(await review.getByLabel('Target symbol', { exact: true }).isVisible(), false);
       await review.getByRole('button', { name: 'Cancel', exact: true }).click();
       await review.waitFor({ state: 'hidden' });
+      await ready(p);
+      await device.click({ button: 'right' });
+      await menu(p).getByRole('button', { name: 'Move to subsystem…', exact: true }).click();
+      const hierarchy = p.getByRole('dialog', { name: 'Hierarchy overview and detail' });
+      assert.equal(await hierarchy.getByLabel('Hierarchy operation').inputValue(), 'move_device');
+      assert.equal(await hierarchy.getByLabel('Hierarchy device').inputValue(), target);
+      await hierarchy.getByRole('button', { name: 'Cancel', exact: true }).click();
       await ready(p);
       await device.focus();
       await p.keyboard.press('Shift+F10');
       await menu(p).waitFor();
-      await p.keyboard.press('End');
-      assert.equal(
-        await menu(p)
-          .getByRole('button')
+      // End skips unavailable commands, including Locate for equipment without a drawing.
+      await until(async () => {
+        await p.keyboard.press('End');
+        return menu(p)
+          .locator('button:not(:disabled)')
           .last()
-          .evaluate((n) => n === document.activeElement),
-        true,
-      );
+          .evaluate((n) => n === document.activeElement);
+      });
       await p.keyboard.press('Escape');
       await menu(p).waitFor({ state: 'hidden' });
       await until(async () => await device.evaluate((n) => n === document.activeElement));

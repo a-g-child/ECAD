@@ -55,6 +55,8 @@ Include structured sheet layouts and title-block tables with row/cell split/merg
 | Physical location | A cabinet, mounting area, installation zone, or other place occupied by equipment. |
 | Device | An instance of a generic electrical component with identifiable terminals and electrical roles. |
 | Terminal | An identifiable electrical connection point on a device or interface. |
+| Connector | A named group of real terminals, used as an equipment port or a standalone connector. A port adds no extra equipment or BOM row. |
+| Cable attachment | An association between an ordered cable end and a connector, independent of the detailed core-to-contact wiring. |
 | Connection | A modeled electrical relationship between connection points; its precise relationship to wires and nets remains to be specified. |
 | Wire or conductor | An individual conducting element with properties and terminations. A conductor may belong to a cable. |
 | Cable | An identifiable assembly of conductors and applicable shields, pairs, and other structure. |
@@ -68,6 +70,8 @@ Include structured sheet layouts and title-block tables with row/cell split/merg
 | Drawing style | A named, reusable set of presentation properties that objects can inherit, with explicit overrides. |
 | Connector profile | A reusable contact arrangement, identifiers, orientation metadata, and graphical geometry that can be mapped to device terminals. |
 | Connection label | A placed pinout diagram and/or terminal table bound to a device or connector, using a reusable presentation template. |
+
+Planned connector presentation supports a single cable-to-connector overview and individually exposed contacts on a detail sheet, sharing the same actual connector, terminal, cable and conductor identities. Fresh mappings default to unique exact reference matching (`1` to `1`, `2` to `2`), with Custom for exceptions. Intentionally unused contacts remain distinct from unresolved contacts. See the [connector and cable contract](electrical-topology.md#connectors-and-cable-attachments).
 
 Drawing geometry must not implicitly determine electrical identity. A device may have several representations while remaining one device. Hierarchical interfaces must resolve to real internal connections without creating duplicate devices or cables.
 

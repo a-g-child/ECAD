@@ -11,22 +11,33 @@ import { pathCommand } from '../../shared/tools/path-keys';
 import { ConnectorHighlight, connectorToleranceUm } from '../../shared/tools/connector-highlight';
 import { send, inputId, errorText } from '../../bridge/transport';
 interface Cursor {
+  label?: string | null;
   point: PointerPosition;
   anchor: string | null;
+  symbol?: string | null;
   suppressed: boolean;
 }
 interface Waypoint {
+  label?: string;
   point: [string, string];
   vertical_first: boolean;
 }
 export class WireTool {
   active = false;
+  private overview = false;
+  get actionId() {
+    if (this.routing) return 'drawing.route.create';
+    return this.overview ? 'drawing.cable.create' : 'drawing.conductor.create';
+  }
   private row: WireRow | null = null;
   private generation = 0;
   private source: string | null = null;
+  private sourceLabel: string | null = null;
+  private sourceConnector: string | null = null;
+  private destinationSymbol: string | null = null;
   private origin: [string, string] | null = null;
   private get started() {
-    return !!this.source || !!this.origin;
+    return !!this.source || !!this.sourceConnector || !!this.origin;
   }
   private destination: string | null = null;
   private join: WireJoinInput | null = null;
@@ -175,7 +186,13 @@ export class WireTool {
     const hit = (event.target as Element).closest<SVGElement>('[data-object]')?.dataset.object;
     return {
       point,
+      label:
+        event.altKey || this.routing || (this.overview && !this.sourceConnector)
+          ? null
+          : ((event.target as Element).closest<SVGElement>('[data-free-label]')?.dataset
+              .globalLabel ?? (hit ? null : this.owner.drawing.freeLabelAt(point))),
       anchor: hit?.startsWith('anchor:') ? hit.slice(7) : null,
+      symbol: hit?.startsWith('symbol:') ? hit.slice(7) : null,
       suppressed: event.altKey,
     };
   }
@@ -268,7 +285,7 @@ export class WireTool {
       row: this.row,
       routing: this.routing,
       source: this.started,
-      destination: !!this.destination || !!this.join,
+      destination: !!this.destination || !!this.destinationSymbol || !!this.join,
       join: !!this.join,
       bends: this.points.length,
       choice: this.choice,
@@ -282,16 +299,17 @@ export class WireTool {
     this.choices.disabled = locked;
     this.owner.controls();
   }
-  async begin(context: Context, routeExisting = false) {
+  async begin(context: Context, routeExisting = false, overview = false) {
     this.clear();
     this.active = true;
     this.routing = routeExisting;
+    this.overview = overview;
     this.controls();
     const generation = this.generation;
     try {
       const reply = await send({
         type: 'wire',
-        request: { operation: 'begin', context, route_existing: routeExisting },
+        request: { operation: 'begin', context, route_existing: routeExisting, overview },
       });
       if (generation !== this.generation) return;
       this.row = reply.wire ?? null;
@@ -356,6 +374,7 @@ export class WireTool {
       this.controls();
       this.focus();
       const cursor = (p: PointerPosition): Cursor => ({
+        label: p.suppressed ? null : (p.freeLabel ?? this.owner.drawing.freeLabelAt(p)),
         point: p,
         anchor: null,
         suppressed: p.suppressed ?? false,
@@ -363,6 +382,7 @@ export class WireTool {
       return {
         point: (p) => {
           if (generation === this.generation) {
+            this.inside = true;
             this.cursor = cursor(p);
             this.queue();
           }
@@ -397,6 +417,10 @@ export class WireTool {
         session: this.row.session,
         placement: {
           source: this.source,
+          source_label: this.sourceLabel,
+          cursor_label: this.cursor.label ?? null,
+          source_connector: this.sourceConnector,
+          destination_symbol: this.destinationSymbol ?? this.cursor.symbol ?? null,
           ...(this.join ? { join: this.join } : {}),
           origin: this.origin,
           destination: this.destination ?? this.cursor.anchor,
@@ -424,6 +448,7 @@ export class WireTool {
     this.inside = true;
     this.cursor = cursor;
     this.destination = null;
+    this.destinationSymbol = null;
     this.join = null;
     this.choice = null;
     this.queue();
@@ -431,12 +456,48 @@ export class WireTool {
     if (!this.active || generation !== this.generation) return;
     const connector = this.row?.connector;
     const target = connector?.target.kind === 'anchor' ? connector.target.id : null;
-    if (wasStarted && connector?.target.kind === 'route') {
-      if (connector.available === false) {
-        this.errorMessage = connector.label;
-        this.report(this.errorMessage, true);
-        return;
+    const cableTarget =
+      connector?.kind === 'cable_connector' && connector.target.kind === 'symbol'
+        ? connector.target.id
+        : null;
+    if (connector?.available === false) {
+      this.errorMessage = connector.label;
+      this.report(this.errorMessage, true);
+      return;
+    }
+    if (cableTarget) {
+      if (!wasStarted) {
+        this.sourceConnector = cableTarget;
+        this.origin = this.row ? [...this.row.cursor] : null;
+      } else this.destinationSymbol = cableTarget;
+      this.queue();
+      await this.previews.drain();
+      if (
+        this.active &&
+        generation === this.generation &&
+        this.destinationSymbol &&
+        this.row?.valid
+      )
+        await this.finish();
+      return;
+    }
+    if (this.sourceConnector) {
+      if (this.row && wasStarted) {
+        const previous = this.points.at(-1)?.point ?? this.origin;
+        if (JSON.stringify(previous) !== JSON.stringify(this.row.cursor))
+          this.points.push({
+            point: [...this.row.cursor],
+            vertical_first: this.vertical,
+            label: cursor.label ?? undefined,
+          });
       }
+      this.queue();
+      await this.previews.drain();
+      return;
+    }
+
+    if (this.row?.cable && !wasStarted) return;
+    if (wasStarted && connector?.target.kind === 'route') {
       this.hover = null;
       this.join =
         connector.kind === 'free_end' && connector.end
@@ -463,6 +524,7 @@ export class WireTool {
         this.report(this.errorMessage, true);
         return;
       }
+      this.sourceLabel = cursor.label ?? null;
       this.source = target;
       this.origin = this.row ? [...this.row.cursor] : null;
       this.cursor = { ...cursor };
@@ -476,6 +538,10 @@ export class WireTool {
     this.queue();
     await this.previews.drain();
     if (!this.active || generation !== this.generation) return;
+    if (wasStarted && cursor.label && this.row?.valid) {
+      await this.finish();
+      return;
+    }
     if (this.destination) {
       if (this.destination === this.source) {
         this.destination = null;
@@ -494,13 +560,19 @@ export class WireTool {
       return;
     }
     this.destination = null;
+    this.destinationSymbol = null;
     this.choice = null;
     if (this.points.length) this.points.pop();
     else if (!this.row?.continuing) {
+      this.sourceLabel = null;
       this.source = null;
+      this.sourceConnector = null;
       this.origin = null;
     }
-    if (this.cursor) this.cursor.anchor = null;
+    if (this.cursor) {
+      this.cursor.anchor = null;
+      this.cursor.symbol = null;
+    }
     this.queue();
     await this.previews.drain();
   }
@@ -514,6 +586,7 @@ export class WireTool {
     this.committing = true;
     this.controls();
     const token = this.row.token;
+    const cable = this.row.cable;
     const continuing = this.row.continuing;
     const notices = this.row.join_notices ?? [];
     const joined = !!this.join;
@@ -527,13 +600,15 @@ export class WireTool {
       this.clear();
       await this.owner.apply(reply);
       this.owner.status(
-        joined
-          ? `Wires connected · one undo operation${notices.length ? ` · ${notices.join(' ')}` : ''}`
-          : existing
-            ? 'Existing route selected · drawing unchanged'
-            : continuing
-              ? 'Wire continued · one undo operation'
-              : 'Wire created · one undo operation',
+        cable
+          ? 'Cable connected'
+          : joined
+            ? `Wires connected · one undo operation${notices.length ? ` · ${notices.join(' ')}` : ''}`
+            : existing
+              ? 'Existing route selected · drawing unchanged'
+              : continuing
+                ? 'Wire continued · one undo operation'
+                : 'Wire created · one undo operation',
       );
     } catch (error) {
       if (generation !== this.generation) return;
@@ -585,11 +660,15 @@ export class WireTool {
     const active = this.active;
     this.generation++;
     this.active = false;
+    this.overview = false;
     this.routing = false;
     this.committing = false;
     this.errorMessage = this.previewMessage = '';
     this.row = null;
+    this.sourceLabel = null;
     this.source = null;
+    this.sourceConnector = null;
+    this.destinationSymbol = null;
     this.origin = null;
     this.destination = null;
     this.join = null;

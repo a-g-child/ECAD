@@ -71,6 +71,7 @@ fn fixture() -> Project {
                 id: SheetId::new(n).unwrap(),
                 kind: SheetKind::Cover,
                 template: (n == 3).then_some(SheetTemplate::Saved(pin)),
+                folder: String::new(),
                 inherited_variant: (n == 2).then_some(TemplateVariantId::new(2).unwrap()),
                 number: format!("S{n}"),
                 title: format!("Sheet {n}"),
@@ -107,6 +108,7 @@ fn document_default_adoption_requires_every_inheritor_and_retains_exact_inherita
     project
         .insert_drawing_document(
             ProjectDrawingDocument {
+                folders: Default::default(),
                 id: second,
                 number: "Other".into(),
                 title: "Unselected owner".into(),
@@ -313,6 +315,8 @@ fn previously_emitted_v8_graphical_text_variants_remain_readable() {
         .layout(&SheetPaper::default())
         .unwrap();
     let graphic = TemplateGraphic {
+        corner_radii: [0; 4],
+        line_pattern: LinePattern::Solid,
         id: TemplateGraphicId::new(55).unwrap(),
         bounds: FrameRect {
             x: 1000,

@@ -8,6 +8,7 @@ export class DesktopInput {
   focus = 'canvas';
   composing = false;
   pendingSequence = false;
+  private copying: Promise<boolean> | null = null;
   constructor(
     private owner: {
       snapshot: () => Snapshot | null;
@@ -43,9 +44,21 @@ export class DesktopInput {
     });
     document.addEventListener('keydown', (event) => {
       const target = event.target as HTMLElement;
+      const primary = navigator.platform.toLowerCase().includes('mac')
+        ? event.metaKey
+        : event.ctrlKey;
+      const key = event.key.toLowerCase();
+      const clipboardKey =
+        primary &&
+        !event.altKey &&
+        !event.shiftKey &&
+        this.focus === 'canvas' &&
+        (key === 'c' || key === 'v');
+      // A fast Paste can arrive while Copy is still updating the canvas. Keep its captured revision.
+      const afterCopy = clipboardKey && key === 'v' ? this.copying : null;
       if (
         !this.owner.snapshot() ||
-        this.owner.blocked() ||
+        (this.owner.blocked() && !afterCopy) ||
         this.composing ||
         event.isComposing ||
         target.matches('input,textarea,select,button,[contenteditable="true"]') ||
@@ -65,16 +78,13 @@ export class DesktopInput {
       if (
         event.key === 'Escape' &&
         !this.pendingSequence &&
+        !this.owner.tools().active &&
         this.owner.drawing.clearRouteSection()
       ) {
         event.preventDefault();
         return;
       }
       if (this.owner.tools().key(event)) return;
-      const primary = navigator.platform.toLowerCase().includes('mac')
-        ? event.metaKey
-        : event.ctrlKey;
-      const key = event.key.toLowerCase();
       const relevant =
         this.pendingSequence ||
         event.key.length === 1 ||
@@ -82,6 +92,7 @@ export class DesktopInput {
       if (!relevant) return;
       if (
         this.pendingSequence ||
+        clipboardKey ||
         (primary && ['s', 'z', 'o', 'p', 'k'].includes(key)) ||
         (!event.ctrlKey &&
           !event.metaKey &&
@@ -90,23 +101,38 @@ export class DesktopInput {
       )
         event.preventDefault();
       const captured = this.owner.context();
-      void this.owner.run(async () => {
-        const reply = await send({
-          type: 'key',
-          context: captured,
-          key: event.key,
-          control: event.ctrlKey,
-          meta: event.metaKey,
-          alt: event.altKey,
-          shift: event.shiftKey,
-          repeat: event.repeat,
-          composing: event.isComposing,
-          input: inputId(),
-          now_ms: Math.floor(performance.now()),
+      let delivered = false;
+      const deliver = () =>
+        this.owner.run(async () => {
+          const reply = await send({
+            type: 'key',
+            context: captured,
+            key: event.key,
+            control: event.ctrlKey,
+            meta: event.metaKey,
+            alt: event.altKey,
+            shift: event.shiftKey,
+            repeat: event.repeat,
+            composing: event.isComposing,
+            input: inputId(),
+            now_ms: Math.floor(performance.now()),
+          });
+          this.pendingSequence = reply.request === 'key_prefix';
+          await this.owner.apply(reply);
+          delivered = true;
         });
-        this.pendingSequence = reply.request === 'key_prefix';
-        await this.owner.apply(reply);
-      });
+      if (afterCopy) {
+        void afterCopy.then((ok) => {
+          if (ok && !this.owner.blocked() && !this.composing && this.focus === 'canvas')
+            return deliver();
+        });
+      } else if (clipboardKey && key === 'c') {
+        const copying = deliver().then(() => delivered);
+        this.copying = copying;
+        void copying.finally(() => {
+          if (this.copying === copying) this.copying = null;
+        });
+      } else void deliver();
     });
     document.addEventListener('keyup', (event) => {
       if (event.key === 'Alt') this.owner.tools().releaseAlt();

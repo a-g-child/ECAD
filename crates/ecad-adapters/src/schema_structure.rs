@@ -30,6 +30,8 @@ pub(crate) struct PortData {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CableData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) connector_refs: Option<[Option<crate::connector_data::ConnectorRefData>; 2]>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) class: String,
     #[serde(
@@ -97,6 +99,8 @@ impl From<&InterfacePort> for PortData {
 impl From<&Cable> for CableData {
     fn from(c: &Cable) -> Self {
         Self {
+            connector_refs: ([End::A, End::B].iter().any(|e| c.connector(*e).is_some()))
+                .then(|| [End::A, End::B].map(|e| c.connector(e).map(Into::into))),
             id: c.id().to_string(),
             class: c.class().to_owned(),
             structure: (!c.structure().is_empty()).then(|| c.structure().into()),
@@ -195,6 +199,13 @@ pub(crate) fn load_cables(
                 conductors,
             )?
             .with_class(value.class)?
+            .with_connectors(match value.connector_refs {
+                Some([a, b]) => [
+                    a.map(|r| r.parse()).transpose()?,
+                    b.map(|r| r.parse()).transpose()?,
+                ],
+                None => [None, None],
+            })
             .with_structure(
                 value
                     .structure

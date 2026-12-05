@@ -158,10 +158,18 @@ pub struct ActionContext {
     pub selection: BTreeSet<ObjectRef>,
     /// Captured segment index of the sole selected drawing route; transient, never document data.
     pub route_segment: Option<usize>,
+    /// Original same-view spans selected for a simultaneous geometry nudge.
+    pub route_segments: std::collections::BTreeMap<ecad_domain::RouteId, BTreeSet<usize>>,
+    /// Original cable spans, scoped by the captured drawing view.
+    pub cable_segments: std::collections::BTreeMap<ecad_domain::CableId, BTreeSet<usize>>,
     /// Original drawing view for placement actions.
     pub view: Option<ViewId>,
     /// Optional captured project sheet; supplied by sheet workspaces, absent in definition editors.
     pub sheet: Option<SheetId>,
+    /// Captured folder path within the Pages tree document.
+    pub sheet_folder: Option<String>,
+    /// Document branch targeted by a tree action.
+    pub sheet_document: Option<ecad_domain::DrawingDocumentId>,
     /// Original optional document anchor; popup coordinates never replace it.
     pub anchor: Option<DrawingPoint>,
     /// Host-owned transient placement state; it is not document data.
@@ -189,7 +197,11 @@ impl ActionContext {
             && self.focus == other.focus
             && self.selection == other.selection
             && self.route_segment == other.route_segment
+            && self.route_segments == other.route_segments
+            && self.cable_segments == other.cable_segments
             && self.view == other.view
+            && self.sheet_folder == other.sheet_folder
+            && self.sheet_document == other.sheet_document
             && self.sheet == other.sheet
             && self.tool_active == other.tool_active
             && self.composing == other.composing
@@ -200,11 +212,19 @@ impl ActionContext {
 /// Typed unavailability, shared by palette, menus, shortcuts, and execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionDisabled {
+    /// Copy sheet objects in this project first.
+    ClipboardEmpty,
+    /// No paper sheet has been copied in this session.
+    NoCopiedSheet,
     /// Select one real terminal/conductor or its anchor/route representation.
     PhysicalTraceTargetRequired,
+    /// Select a wire or overview cable joining two single-contact symbols.
+    SingleContactConnectionRequired,
     /// Select one orthogonal wire route in the active drawing view.
     OrthogonalRouteRequired,
-    /// Drawing-only deletion cannot resolve this complete selection.
+    /// Clear the selected spans before a whole-object edit or electrical deletion.
+    RouteSegmentsSelected,
+    /// Drawing or electrical deletion cannot resolve this complete selection.
     DrawingDelete(crate::DrawingDeleteError),
     /// Save a symbol revision or explicitly discard its draft before closing.
     UnsavedSymbol,
@@ -242,8 +262,12 @@ pub enum ActionDisabled {
     MissingTarget(ObjectRef),
     /// Placement requires an existing active drawing view.
     NoDrawingView,
+    /// The action requires a captured paper sheet.
+    NoSheet,
     /// Captured sheet is unavailable or its placed view differs from the captured source view.
     InvalidSheetContext(SheetId),
+    /// Sheet clipboard actions require a project tree destination.
+    ProjectTreeRequired,
     /// Placement is scoped to the original canvas context.
     CanvasRequired,
     /// There is no active transient tool to cancel.

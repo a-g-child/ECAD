@@ -729,6 +729,7 @@ dependencies = [
  "ecad-domain",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -741,6 +742,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tempfile",
 ]
 
 [[package]]

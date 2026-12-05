@@ -35,6 +35,14 @@ export function registerWireExport({ page, until, project, replaceProject, basel
         .locator('summary')
         .filter({ hasText: /^Reports$/ })
         .click();
+      await p
+        .locator('.menu-popup')
+        .getByRole('button', { name: 'Export CSV', exact: true })
+        .click();
+      await p
+        .locator('.menu-popup')
+        .getByRole('button', { name: 'Wire list', exact: true })
+        .click();
       const csv = await downloaded(p, () =>
         p
           .locator('.menu-popup')
@@ -109,6 +117,14 @@ export function registerWireExport({ page, until, project, replaceProject, basel
         .click();
       await p
         .locator('.menu-popup')
+        .getByRole('button', { name: 'Export CSV', exact: true })
+        .click();
+      await p
+        .locator('.menu-popup')
+        .getByRole('button', { name: 'Wire list', exact: true })
+        .click();
+      await p
+        .locator('.menu-popup')
         .getByRole('button', { name: 'Export wire list CSV', exact: true })
         .click();
       await until(async () =>
@@ -126,6 +142,14 @@ export function registerWireExport({ page, until, project, replaceProject, basel
       await p
         .locator('summary')
         .filter({ hasText: /^Reports$/ })
+        .click();
+      await p
+        .locator('.menu-popup')
+        .getByRole('button', { name: 'Export CSV', exact: true })
+        .click();
+      await p
+        .locator('.menu-popup')
+        .getByRole('button', { name: 'Wire list', exact: true })
         .click();
       const csv = await downloaded(p, () =>
         p

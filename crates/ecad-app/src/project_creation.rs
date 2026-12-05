@@ -28,6 +28,7 @@ pub fn new_project(
             number: "1".into(),
             title: "Schematic 1".into(),
             template: Some(SheetTemplate::StandardV1),
+            folder: String::new(),
             inherited_variant: None,
             paper: SheetPaper::default(),
             placement: Some(SheetViewPlacement {

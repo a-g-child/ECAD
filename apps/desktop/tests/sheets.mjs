@@ -23,10 +23,9 @@ export function registerSheetTests({
     await p.getByRole('tab', { name: 'Drawing', exact: true }).click();
     await clickCommand(p, 'Sheets and paper');
     await dialog(p).waitFor();
-    await until(async () => !(await control(p, 'Preview sheet').isDisabled()));
+    await until(async () => !(await control(p, 'Close').isDisabled()));
   }
   async function preview(p) {
-    await control(p, 'Preview sheet').click();
     await until(async () => !(await control(p, 'Apply sheet').isDisabled()));
   }
   async function apply(p) {
@@ -41,6 +40,45 @@ export function registerSheetTests({
   async function save(p) {
     await pressAction(p, 'Save project', 'Project saved');
   }
+  test('sheet preview ignores a delayed valid reply after a newer invalid edit', async () => {
+    const p = await page();
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    try {
+      await open(p);
+      await preview(p);
+      assert.equal(await control(p, 'Preview sheet').count(), 0);
+      let started;
+      const first = new Promise((resolve) => {
+        started = resolve;
+      });
+      await p.route('**/bridge', async (route) => {
+        const request = route.request().postDataJSON();
+        if (request.type !== 'preview_sheet' || request.sheet.title !== 'Earlier title')
+          return route.continue();
+        const response = await route.fetch();
+        started();
+        await held;
+        await route.fulfill({ response });
+      });
+      await field(p, 'Sheet title').fill('Earlier title');
+      await first;
+      await field(p, 'Sheet title').fill('');
+      assert.equal(await control(p, 'Apply sheet').isDisabled(), true);
+      release();
+      await until(async () => !!(await dialog(p).getByRole('alert').innerText()));
+      assert.equal(await control(p, 'Apply sheet').isDisabled(), true);
+      await field(p, 'Sheet title').fill('Latest title');
+      await preview(p);
+      await control(p, 'Close').click();
+      await dialog(p).waitFor({ state: 'hidden' });
+    } finally {
+      release();
+      await p.close();
+    }
+  });
   test('sheet paper and placement preview preserve geometry and open as an editable sheet', async () => {
     const p = await page();
     await save(p);
@@ -56,12 +94,16 @@ export function registerSheetTests({
     assert.equal(await field(p, 'Left margin (µm)').getAttribute('readonly'), '');
     assert.equal(await dialog(p).getByRole('combobox', { name: 'Paper preset' }).count(), 0);
     await field(p, 'Scale denominator').fill('0');
-    await control(p, 'Preview sheet').click();
     await until(async () => (await dialog(p).getByRole('alert').innerText()).includes('positive'));
     assert.equal(await control(p, 'Apply sheet').isDisabled(), true);
     assert.doesNotMatch(await p.title(), /^●/);
     const templates = dialog(p).getByRole('combobox', { name: 'Sheet template', exact: true });
-    await templates.selectOption({ label: 'A3 portrait saved layout' });
+    await templates.selectOption(
+      await templates
+        .getByRole('option', { name: /^A3 portrait saved layout/ })
+        .first()
+        .getAttribute('value'),
+    );
     const selectedTemplate = await templates.inputValue();
     assert.equal(await field(p, 'Paper width (µm)').inputValue(), '297000');
     assert.equal(await field(p, 'Paper height (µm)').inputValue(), '420000');
@@ -264,6 +306,13 @@ export function registerSheetTests({
     await p.keyboard.press('f');
     await until(async () => (await p.locator('svg.drawing').getAttribute('viewBox')) === coverBox);
     await p.locator('svg.drawing').click({ button: 'right' });
+    const sheetMenu = p.getByRole('dialog', { name: 'Drawing canvas actions', exact: true });
+    for (const name of ['Copy', 'Paste', 'Move precisely…']) {
+      assert.ok(await sheetMenu.getByRole('button', { name, exact: true }).isDisabled());
+    }
+    assert.equal(await sheetMenu.getByRole('button', { name: 'Paste sheet' }).count(), 0);
+    assert.equal(await p.getByRole('dialog', { name: 'Sheets and paper' }).isVisible(), false);
+    await sheetMenu.getByRole('button', { name: 'Sheet properties…' }).click();
     await dialog(p).waitFor();
     assert.equal(
       await dialog(p).getByRole('combobox', { name: 'Edit sheet' }).inputValue(),

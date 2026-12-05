@@ -1,6 +1,6 @@
 import type { CablePartReview } from './cable-part-types';
 import type { PartReview } from './manufacturer-part-types';
-import type { LabelReview, LabelScene } from './connection-label-types';
+import type { LabelAppearance, LabelReview, LabelScene } from './connection-label-types';
 import type { HierarchyReview, HierarchyScene } from './hierarchy-types';
 export interface Picture {
   data: string;
@@ -45,13 +45,17 @@ export interface Context {
   editor?: Revision | null;
   template_selection?:
     | { kind: 'paper' }
-    | { kind: 'cells'; variant: string; table: string; cells: string[] }
+    | { kind: 'cells'; variant: string; table: string; cells: string[]; whole?: boolean }
     | { kind: 'artwork'; variant: string; id: string };
   revision: Revision;
   selection: Target[];
   route_segment?: number | null;
+  route_segments?: Record<string, number[]>;
+  cable_segments?: Record<string, number[]>;
   view: string | null;
   sheet?: string | null;
+  sheet_folder?: string;
+  sheet_document?: string | null;
   focus: string;
 }
 export interface TreeRow {
@@ -65,6 +69,9 @@ export type TextFormat = Pick<
   'bold' | 'italic' | 'horizontal' | 'vertical'
 >;
 export interface SceneRow {
+  cable_symbols?: [string, string] | null;
+  terminal_unused?: boolean;
+  corner_radii?: import('../shared/drawing/rounded-rectangle').CornerRadii;
   rectangle_vertices?: [string, string][];
   route_mode?: 'orthogonal' | 'free';
   route_free_ends?: [boolean, boolean];
@@ -78,10 +85,15 @@ export interface SceneRow {
   symbol_pin?: SymbolPin;
   symbol?: {
     device?: string;
+    mirrored?: [boolean, boolean];
     source?: string;
     strokes: [number, number][][];
     artwork?: SymbolArtwork[];
     leads?: [number, number][][];
+    connector?: string | null;
+    cable_attachment?: boolean;
+    single_contact?: boolean;
+    overview_device?: string | null;
     text_colour: string;
   };
   text_format?: TextFormat;
@@ -93,6 +105,7 @@ export interface SceneRow {
   points: [number, number][];
   colour: string;
   width: number;
+  line_pattern?: LinePattern;
   text_height: number;
   font: string;
 }
@@ -107,6 +120,7 @@ export interface ActionRow {
   shortcuts: string[];
 }
 export interface DrawingDocumentRow {
+  folders: string[];
   id: string;
   is_default: boolean;
   number: string;
@@ -154,6 +168,16 @@ export interface DesignSearchRow {
   terms: string[];
 }
 export interface Snapshot {
+  global_labels: import('../net-label-placement').PlacedNetLabel[];
+  cable_cores: Record<string, [string, string][]>;
+  named_nets: [string, string][];
+  can_undo_sheet_deletion: boolean;
+  connectors: {
+    device: string;
+    id: string;
+    label: string;
+    contacts: [string, string, boolean][];
+  }[];
   project_id: string;
   hierarchy_trail: {
     source: { id: string; label: string } | null;
@@ -189,7 +213,12 @@ export interface Snapshot {
   actions: ActionRow[];
 }
 export interface PropertyRow {
+  /** Exact integer micrometre strings, converted only for presentation. */
+  coordinates?: [string, string][];
   ellipse?: boolean;
+  arc?: boolean;
+  sampled_fillet?: boolean;
+  corner_radii?: import('../shared/drawing/rounded-rectangle').CornerRadii;
   artwork_vertices?: [string, string][];
   choices?: [string, string][];
   axes?: [string | null, string | null];
@@ -238,7 +267,14 @@ export interface PathRow extends MoveRow {
   can_add: boolean;
   can_finish: boolean;
 }
+export type LinePattern = 'solid' | 'dashed' | 'dotted' | 'dash_dot';
+export interface CreationAppearance extends LabelAppearance {
+  line_pattern?: LinePattern;
+}
 export interface DrawingDefaults {
+  text_creation?: CreationAppearance;
+  route_creation?: CreationAppearance;
+  line_pattern?: LinePattern;
   text_format?: TextFormat;
   font: string;
   text_height: string;
@@ -265,6 +301,8 @@ export interface ProfileImport {
   changes: { key: string; label: string; before: string | null; after: string | null }[];
 }
 export interface SavedTemplateRow {
+  family: string;
+  publication_number: string | null;
   definition: string;
   revision: string;
   variant: string;
@@ -281,6 +319,7 @@ export interface SavedTemplateRow {
   bottom: string;
 }
 export interface SheetRow {
+  folder: string;
   entries: SheetEntry[];
   inherited_variant: string | null;
   id: string;
@@ -379,6 +418,10 @@ export interface TemplateAdoptionRow {
   }[];
 }
 export interface Reply {
+  line_session?: string;
+  line_preview?: { token: string; scene: SceneRow[] };
+  folder_target?: { document: string; path: string };
+  drawing_context?: Context;
   bom?: {
     project_handle: string;
     revision: Snapshot['revision'];
@@ -420,6 +463,7 @@ export interface Reply {
   host_destination?: Context;
   drawing_actions?: Record<string, boolean> | null;
   wire?: WireRow | null;
+  manufacturer_library?: import('./manufacturer-library-types').ManufacturerLibraryData;
   cable_library?: import('./cable-library-types').CableLibraryData;
   cable_preset?: {
     name: string;
@@ -429,6 +473,7 @@ export interface Reply {
   };
   symbol_library?: SymbolLibraryData;
   library_selection?: string;
+  library_revision_number?: string;
   route_cut?: {
     token: string;
     index: number;
@@ -489,6 +534,7 @@ export interface Reply {
   message: string | null;
 }
 export interface WireRow {
+  cable?: boolean;
   origin?: [string, string] | null;
   continuing?: boolean;
   join_notices?: string[];
@@ -510,7 +556,7 @@ export type WireJoinInput =
   | { kind: 'free_end'; route: string; end: 'A' | 'B'; position: [string, string] }
   | { kind: 'section'; route: string; segment: number; position: [string, string] };
 export interface WireConnectorRow {
-  kind?: 'terminal' | 'free_end' | 'section';
+  kind?: 'terminal' | 'free_end' | 'section' | 'cable_connector' | 'global_label';
   available?: boolean;
   end?: 'A' | 'B' | null;
   segment?: number | null;
@@ -540,7 +586,14 @@ export function validateReply(value: unknown): Reply {
     )
       throw new Error('Incompatible document projection');
     for (const object of [...s.objects, ...s.scene])
-      if (!/^[0-9a-f]{32}$/.test(object.target.id)) throw new Error('Invalid object identity');
+      if (
+        !(object.target.kind === 'object_label'
+          ? /^(?:(?:symbol|anchor):[0-9a-f]{32}|cable:[0-9a-f]{32}:[0-9a-f]{32})$/.test(
+              object.target.id,
+            )
+          : /^[0-9a-f]{32}$/.test(object.target.id))
+      )
+        throw new Error('Invalid object identity');
     for (const row of s.scene)
       if (row.points.some((p) => p.length !== 2 || !p.every(Number.isFinite)))
         throw new Error('Invalid scene coordinate');
@@ -579,6 +632,8 @@ export interface TemplateTable {
   cells: TemplateCell[];
 }
 export interface TemplateGraphic {
+  corner_radii?: import('../shared/drawing/rounded-rectangle').CornerRadii;
+  line_pattern?: LinePattern;
   text_format?: TextFormat;
   picture?: Picture;
   id: string;
@@ -609,7 +664,7 @@ export interface TemplateView {
   dirty: boolean;
   pending: boolean;
   variants: TemplateVariant[];
-  catalog: [string, string][];
+  catalog: SavedTemplateRow[];
   catalog_error: string | null;
 }
 
@@ -636,10 +691,13 @@ export type SymbolShape =
       format: TextFormat;
     };
 export interface SymbolArtwork {
+  corner_radii?: import('../shared/drawing/rounded-rectangle').CornerRadii;
+  line_pattern?: LinePattern;
   id: string;
   shape: SymbolShape;
 }
 export interface SymbolEditorRow {
+  connector_contacts?: number | null;
   snap_points: {
     artwork: string;
     other?: string;
@@ -667,6 +725,7 @@ export interface PinBinding {
   number: string | null;
 }
 export interface SymbolBody {
+  connector_contacts?: number | null;
   library?: boolean;
   key: string;
   name: string;
@@ -677,6 +736,8 @@ export interface SymbolBody {
 }
 
 export interface RouteSegmentRow {
+  cable?: boolean;
+  group_count: number;
   vertex: number | null;
   position: [string, string];
   session: string;
@@ -700,6 +761,7 @@ export interface LibraryRevision {
   body: SymbolBody;
 }
 export interface SymbolLibraryData {
+  assignments?: { symbol: string; part: string; label: string; default: boolean }[];
   pending: boolean;
   path: string;
   categories: { id: string; parent: string | null; name: string }[];
@@ -732,7 +794,12 @@ export interface DiagnosticsRow {
   };
   drafts: {
     target: Target;
-    kind: 'unconnected_terminal' | 'free_conductor_end' | 'unterminated_conductor' | 'empty_cable';
+    kind:
+      | 'unconnected_terminal'
+      | 'free_conductor_end'
+      | 'unterminated_conductor'
+      | 'empty_cable'
+      | 'overview_mismatch';
     free_ends: ('A' | 'B')[];
     cable: Target | null;
     message: string;

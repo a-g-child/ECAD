@@ -10,6 +10,7 @@ export interface HierarchyLayout {
 export interface HierarchyReview {
   review: string;
   token: string | null;
+  selected_object: import('./types').Target | null;
   selected_sheet: string | null;
   new_subsystem: string;
   new_port: string;

@@ -21,9 +21,9 @@ These documents specify behavior and acceptance criteria. A requirement in a con
 | Shared workspace | [UI design specification](ui-design-specification.md), [UI integration proposal](ui-integration-plan.md), [interface themes](interface-themes.md), [editor tabs](editor-tabs-plan.md), [workspace/sheets](workspace-and-sheet-implementation.md), [contextual editors](contextual-editor-integration.md), [layout delivery record](ui-layout-tasklist.md) |
 | Drawing and input | [Drawing workflows](drawing-workflows.md), [keyboard/actions](keyboard-actions.md) |
 | Templates | [Sheets and metadata](sheets-and-templates.md), [template editor](template-editor-plan.md) |
-| Symbols and electrical authoring | [Symbol library/editor](symbol-library-and-editor-plan.md), [two-device workflow](electrical-authoring-plan.md), [electrical fields and numbering](electrical-fields-and-numbering.md), [junctions and cable structure](electrical-topology.md) |
+| Symbols and electrical authoring | [Symbol library/editor](symbol-library-and-editor-plan.md), [two-device workflow](electrical-authoring-plan.md), [electrical fields and numbering](electrical-fields-and-numbering.md), [junctions and cable structure](electrical-topology.md), [connectors and cable views](electrical-topology.md#connectors-and-cable-attachments) |
 | Hierarchy and libraries | [Hierarchy and shared revisions](hierarchy-and-revisions.md) |
-| Manufacturer selections | [Manufacturer parts](manufacturer-parts.md) |
+| Manufacturer selections | [Manufacturer parts](manufacturer-parts.md), [symbol/MFP assignment tidy-up](symbol-mfp-assignment-plan.md) |
 | Reports and pinouts | [Connection reports](connection-reports.md), [connection labels](connection-labels.md) |
 
 ## History and maintenance

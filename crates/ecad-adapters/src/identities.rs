@@ -12,6 +12,19 @@ use ecad_domain::{
 pub struct RandomIds;
 
 impl RandomIds {
+    /// Allocate a UUID value for a typed batch identity allocator.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn fresh_value() -> Result<u128, getrandom::Error> {
+        random_value()
+    }
+    /// Allocate a stable device-local connector group identity.
+    /// # Errors
+    /// Propagates operating-system entropy failure.
+    pub fn connector() -> Result<ecad_domain::ConnectorId, getrandom::Error> {
+        Ok(ecad_domain::ConnectorId::new(random_value()?).expect("nonzero UUID"))
+    }
+
     /// Generate a reusable cable type identity using the operating system random source.
     pub fn cable_definition() -> Result<ecad_domain::CableDefinitionId, getrandom::Error> {
         Ok(ecad_domain::CableDefinitionId::new(random_value()?).expect("nonzero"))
@@ -165,6 +178,13 @@ impl RandomIds {
     pub fn drawing_document() -> Result<ecad_domain::DrawingDocumentId, getrandom::Error> {
         Ok(ecad_domain::DrawingDocumentId::new(random_value()?)
             .expect("UUID-v4 identity is nonzero"))
+    }
+
+    /// Generate a project-wide named net identity.
+    /// # Errors
+    /// Returns the OS entropy error.
+    pub fn net() -> Result<ecad_domain::NetId, getrandom::Error> {
+        Ok(ecad_domain::NetId::new(random_value()?).expect("UUID-v4 identity is nonzero"))
     }
 
     /// Generate a persistent sheet identity independently of its drawing number.

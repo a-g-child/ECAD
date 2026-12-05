@@ -6,16 +6,38 @@ use ecad_domain::*;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteSegmentPreview {
     revision: Revision,
-    route: DrawingRoute,
+    routes: Vec<DrawingRoute>,
+    segments: std::collections::BTreeMap<RouteId, std::collections::BTreeSet<usize>>,
 }
 impl RouteSegmentPreview {
     /// Captured original session revision, including for a no-op.
     pub fn revision(&self) -> Revision {
         self.revision
     }
-    /// Complete proposed route; electrical identity, anchors, view and appearance are unchanged.
+    /// First proposed route (the sole route for ordinary editing); bindings and appearance stay unchanged.
     pub fn route(&self) -> &DrawingRoute {
-        &self.route
+        &self.routes[0]
+    }
+    /// All proposed routes; one route for ordinary segment/waypoint editing.
+    pub fn routes(&self) -> &[DrawingRoute] {
+        &self.routes
+    }
+    /// Captured original spans for grouped nudging; empty for a single-span editor.
+    pub fn segments(
+        &self,
+    ) -> &std::collections::BTreeMap<RouteId, std::collections::BTreeSet<usize>> {
+        &self.segments
+    }
+    pub(crate) fn group(
+        revision: Revision,
+        routes: Vec<DrawingRoute>,
+        segments: std::collections::BTreeMap<RouteId, std::collections::BTreeSet<usize>>,
+    ) -> Self {
+        Self {
+            revision,
+            routes,
+            segments,
+        }
     }
 }
 /// Find the nearest orthogonal segment within an inclusive document-space tolerance.
@@ -31,26 +53,13 @@ pub fn nearest_route_segment(
         return Err(RouteError::OrthogonalRequired(route.id));
     }
     route.validate_geometry()?;
-    let tolerance = u128::from(tolerance_um);
-    Ok(route
-        .points
-        .windows(2)
-        .enumerate()
-        .filter_map(|(index, pair)| {
-            let a = pair[0];
-            let b = pair[1];
-            let x = position.x.clamp(a.x.min(b.x), a.x.max(b.x));
-            let y = position.y.clamp(a.y.min(b.y), a.y.max(b.y));
-            let dx = (i128::from(position.x) - i128::from(x)).unsigned_abs();
-            let dy = (i128::from(position.y) - i128::from(y)).unsigned_abs();
-            if dx > tolerance || dy > tolerance {
-                return None;
-            }
-            let distance = dx * dx + dy * dy;
-            (distance <= tolerance * tolerance).then_some((distance, index))
-        })
-        .min()
-        .map(|(_, index)| index))
+    ConnectionPath {
+        points: route.points.clone(),
+        mode: route.mode,
+        attached: route.anchors.map(|a| a.is_some()),
+    }
+    .nearest_segment(position, tolerance_um)
+    .map_err(|_| RouteError::InvalidGeometry(route.id))
 }
 /// Preview perpendicular segment movement with local elbows and fixed attached endpoints.
 /// Uses the domain's existing MoveSegment rule and validates the complete resulting project.
@@ -109,7 +118,8 @@ fn preview_edit(
     candidate.validate()?;
     Ok(RouteSegmentPreview {
         revision: session.revision(),
-        route: changed,
+        routes: vec![changed],
+        segments: Default::default(),
     })
 }
 

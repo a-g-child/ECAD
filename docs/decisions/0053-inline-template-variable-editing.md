@@ -14,7 +14,7 @@ Use the browser's undoable `insertText` editing operation for variable insertion
 
 ## Boundaries
 
-The picker exposes the existing typed field catalog; no new field scopes, arbitrary formulas, project metadata writes or persistence migrations are introduced. Placeholders remain editable text rather than rich-text chips. Plain-text clipboard syntax carries symbolic tokens, not resolved project values. Unknown complete variables require correction or explicit literal escaping. Schematic annotations remain literal until their domain supports typed bindings.
+The picker exposes the existing typed field catalog; no new field scopes, arbitrary formulas, project metadata writes or persistence migrations are introduced. Recognised references display as inline pills. The native textarea retains the underlying notation and editing history. Backspace and Delete consume a whole pill, and arrow keys step across it. Plain-text clipboard syntax carries symbolic tokens, not resolved project values. Unknown complete variables require correction or explicit literal escaping. Schematic annotations remain literal until their domain supports typed bindings.
 
 ## Verification
 

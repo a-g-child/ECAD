@@ -47,7 +47,7 @@ export class RouteSegmentTool {
   ) {
     dimension(this.coordinate, 'Wire segment coordinate (µm)');
     this.segment.setAttribute('aria-label', 'Wire segment');
-    dimension(this.y, 'Wire vertex Y (µm)');
+    dimension(this.y, `${this.noun} vertex Y (µm)`);
     this.previews = new PreviewQueue(
       send,
       (reply) => this.accept(reply),
@@ -90,6 +90,9 @@ export class RouteSegmentTool {
     owner.shell.placement.append(this.bar);
     this.controls();
   }
+  private get noun() {
+    return this.row?.cable ? 'Cable' : 'Wire';
+  }
   private controls() {
     this.bar.hidden = !this.active || this.dragging;
     this.owner.shell.placement.classList.toggle('route-segment-active', this.active);
@@ -98,50 +101,57 @@ export class RouteSegmentTool {
       this.coordinate.disabled =
       this.y.disabled =
         this.dragging || this.choosing || this.committing || !this.row;
+    this.segment.disabled ||= !!this.row?.group_count;
     this.applyButton.disabled =
       !this.valid || this.previews.busy || this.choosing || this.committing;
     this.cancelButton.disabled = this.committing;
     this.removeButton.disabled =
       !this.row ||
       this.row.vertex !== null ||
+      !!this.row.group_count ||
       this.dragging ||
       this.choosing ||
       this.committing ||
       this.previews.busy;
 
-    const vertex = this.row?.vertex != null;
+    const vertex = this.row?.vertex != null || !!this.row?.group_count;
     const checking = this.previews.busy || this.choosing;
     this.panel.update({
       active: this.active,
+      hint: `Drag: release to apply · Enter: Apply · Escape: Cancel · ${this.row?.cable ? 'Connector ends' : 'Pins'} stay fixed`,
       stage: !this.row
-        ? 'Preparing wire path'
+        ? `Preparing ${this.noun.toLowerCase()} path`
         : this.committing
-          ? 'Applying wire path'
+          ? `Applying ${this.noun.toLowerCase()} path`
           : this.errorMessage
             ? 'Check the geometry'
             : this.removing
               ? 'Review segment removal'
-              : vertex
-                ? 'Review interior vertex'
-                : 'Review segment',
+              : this.row.group_count
+                ? 'Review segment group'
+                : vertex
+                  ? 'Review interior vertex'
+                  : 'Review segment',
       instruction: this.dragging
         ? 'Release to apply the latest valid preview, or Escape to cancel.'
-        : this.removing
-          ? 'Review the reconnected path, then Apply. Both terminal positions stay fixed.'
-          : vertex
-            ? 'Set the interior vertex X/Y position, then Apply. Attached endpoint pins stay fixed.'
-            : `Set the segment ${this.row?.horizontal ? 'Y' : 'X'} coordinate, then Apply. Only drawing geometry changes.`,
+        : this.row?.group_count
+          ? 'Set shared X/Y offsets, then Apply. Horizontal spans shift vertically; vertical spans shift horizontally. Pins stay fixed.'
+          : this.removing
+            ? `Review the reconnected path, then Apply. Both ${this.row?.cable ? 'connector' : 'terminal'} positions stay fixed.`
+            : vertex
+              ? `Set the interior vertex X/Y position, then Apply. ${this.row?.cable ? 'Connector ends' : 'Attached endpoint pins'} stay fixed.`
+              : `Set the segment ${this.row?.horizontal ? 'Y' : 'X'} coordinate, then Apply. Only drawing geometry changes.`,
       error: this.errorMessage,
       feedback: checking
-        ? 'Checking the latest wire path…'
+        ? `Checking the latest ${this.noun.toLowerCase()} path…`
         : this.valid
-          ? 'Preview only · conductor identity and electrical endpoints stay unchanged'
+          ? `Preview only · ${this.row?.cable ? 'cable and core mappings' : 'conductor identity and electrical endpoints'} stay unchanged`
           : '',
     });
     this.applyButton.title =
       this.errorMessage ||
       (this.committing
-        ? 'Applying the captured wire path'
+        ? `Applying the captured ${this.noun.toLowerCase()} path`
         : checking
           ? 'Checking the latest geometry'
           : !this.valid
@@ -163,6 +173,7 @@ export class RouteSegmentTool {
           operation: 'begin',
           context,
           start: start ? [start.x, start.y] : null,
+          reference: start?.routeReference ?? null,
           vertex: start?.routeVertex ?? null,
           tolerance_um: start?.tolerance ?? 0,
         },
@@ -213,12 +224,14 @@ export class RouteSegmentTool {
     this.errorMessage = '';
     this.removing = false;
     this.propose(
-      this.row?.vertex !== null && this.row?.vertex !== undefined
-        ? {
-            kind: 'position',
-            point: [readDimension(this.coordinate) ?? '', readDimension(this.y) ?? ''],
-          }
-        : { kind: 'coordinate', value: readDimension(this.coordinate) ?? '' },
+      this.row?.group_count
+        ? { kind: 'position', point: [readDimension(this.coordinate), readDimension(this.y)] }
+        : this.row?.vertex !== null && this.row?.vertex !== undefined
+          ? {
+              kind: 'position',
+              point: [readDimension(this.coordinate) ?? '', readDimension(this.y) ?? ''],
+            }
+          : { kind: 'coordinate', value: readDimension(this.coordinate) ?? '' },
     );
   }
   private async remove() {
@@ -277,9 +290,10 @@ export class RouteSegmentTool {
   private accept(reply: Reply, capture = false) {
     if (!reply.route_segment) throw new Error('Missing wire segment preview');
     this.row = reply.route_segment;
+    this.segment.setAttribute('aria-label', `${this.noun} segment`);
     if (capture)
       this.selectionPoints =
-        this.row.vertex === null
+        !this.row.group_count && this.row.vertex === null
           ? (this.row.scene[0]?.points.slice(this.row.segment, this.row.segment + 2) ?? [])
           : [];
     this.errorMessage = '';
@@ -298,21 +312,32 @@ export class RouteSegmentTool {
         return option;
       }),
     );
+    if (this.row.group_count)
+      this.segment.replaceChildren(
+        element('option', '', `${this.row.group_count} selected segments`),
+      );
     if (this.row.vertex !== null) this.segment.value = `v:${this.row.vertex}`;
-    this.y.parentElement!.hidden = this.row.vertex === null;
-    this.axis.textContent = this.row.vertex !== null ? 'X' : this.row.horizontal ? 'Y' : 'X';
+    this.y.parentElement!.hidden = this.row.vertex === null && !this.row.group_count;
+    if (this.row.group_count) this.segment.disabled = true;
+    this.axis.textContent =
+      this.row.vertex !== null || this.row.group_count ? 'X' : this.row.horizontal ? 'Y' : 'X';
     dimension(
       this.coordinate,
-      this.row.vertex !== null
-        ? 'Wire vertex X (µm)'
-        : `Wire segment ${this.axis.textContent} (µm)`,
+      this.row.group_count
+        ? 'Segment group X (µm)'
+        : this.row.vertex !== null
+          ? `${this.noun} vertex X (µm)`
+          : `${this.noun} segment ${this.axis.textContent} (µm)`,
     );
     if (document.activeElement !== this.coordinate)
       writeDimension(
         this.coordinate,
-        this.row.vertex !== null ? this.row.position[0] : this.row.coordinate,
+        this.row.vertex !== null || this.row.group_count
+          ? this.row.position[0]
+          : this.row.coordinate,
       );
     if (document.activeElement !== this.y) writeDimension(this.y, this.row.position[1]);
+    dimension(this.y, this.row.group_count ? 'Segment group Y (µm)' : `${this.noun} vertex Y (µm)`);
     this.owner.drawing.preview(this.row.scene);
     if (this.selectionPoints.length === 2) {
       const marker = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
@@ -325,8 +350,10 @@ export class RouteSegmentTool {
     }
     this.report(
       this.dragging
-        ? 'Wire path preview · Release to apply · Escape cancels'
-        : 'Wire path preview · Apply or Escape to cancel',
+        ? this.row.group_count
+          ? `${this.row.group_count} connection segments · Release to apply together · Escape cancels`
+          : `${this.noun} path preview · Release to apply · Escape cancels`
+        : `${this.noun} path preview · Apply or Escape to cancel`,
     );
     this.controls();
   }
@@ -356,9 +383,10 @@ export class RouteSegmentTool {
         request: { operation: 'commit', token: this.row.token, input: inputId() },
       });
       if (generation !== this.generation) return;
+      const noun = this.noun;
       this.clear();
       await this.owner.apply(reply);
-      this.owner.status('Wire path updated');
+      this.owner.status(`${noun} path updated`);
     } catch (error) {
       if (generation !== this.generation) return;
       this.clear();
@@ -374,7 +402,7 @@ export class RouteSegmentTool {
       event.preventDefault();
       if (!event.repeat)
         this.owner.status(
-          'Electrical section cutting is not implemented yet. Collapse section reconnects the surrounding path.',
+          `Finish or cancel the ${this.noun.toLowerCase()} path edit before deleting.`,
         );
       return true;
     }

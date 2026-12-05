@@ -69,6 +69,59 @@ impl DrawingRectangle {
         Self::from_corners(*a, *c)
     }
 
+    /// Validate circular fillets in authored vertex order; adjacent tangent lengths must fit their edge.
+    pub fn fits_corner_radii(points: &[DrawingPoint], radii: [u32; 4]) -> bool {
+        Self::from_outline(points).is_some()
+            && (0..4).all(|i| {
+                let next = (i + 1) % 4;
+                let edge = points[i]
+                    .x
+                    .abs_diff(points[next].x)
+                    .max(points[i].y.abs_diff(points[next].y));
+                u64::from(radii[i]) + u64::from(radii[next]) <= edge
+            })
+    }
+
+    /// Finite straight sides and quarter circles of a rounded outline, in authored corner order.
+    /// Each pair contains the outgoing straight side and the optional arc at its starting corner.
+    pub fn rounded_sides(
+        points: &[DrawingPoint],
+        radii: [u32; 4],
+    ) -> Option<[(crate::SnapPrimitive, Option<crate::SnapPrimitive>); 4]> {
+        if radii == [0; 4] || !Self::fits_corner_radii(points, radii) {
+            return None;
+        }
+        let inset = |i: usize, j: usize| {
+            let step = |a: i64, b: i64| {
+                if a < b {
+                    a + i64::from(radii[i])
+                } else if a > b {
+                    a - i64::from(radii[i])
+                } else {
+                    a
+                }
+            };
+            DrawingPoint {
+                x: step(points[i].x, points[j].x),
+                y: step(points[i].y, points[j].y),
+            }
+        };
+        Some(std::array::from_fn(|i| {
+            let next = (i + 1) % 4;
+            let corner = points[i];
+            let a = inset(i, (i + 3) % 4);
+            let b = inset(i, next);
+            let centre = DrawingPoint {
+                x: if a.x == corner.x { b.x } else { a.x },
+                y: if a.y == corner.y { b.y } else { a.y },
+            };
+            (
+                crate::SnapPrimitive::Segment(b, inset(next, i)),
+                (radii[i] > 0).then_some(crate::SnapPrimitive::QuarterCircle { centre, corner }),
+            )
+        }))
+    }
+
     /// Clockwise rendering outline, starting at the minimum coordinate.
     pub fn outline(self) -> [DrawingPoint; 5] {
         [

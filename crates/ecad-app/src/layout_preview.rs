@@ -7,6 +7,20 @@ use std::collections::BTreeSet;
 /// Exact proposed drawing record; projections contain no authoritative mutable state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreviewObject {
+    /// Exact live-caption anchor, preserving owner identity and linked text.
+    ObjectLabel {
+        /// Representation whose caption is positioned.
+        owner: ObjectLabelOwner,
+        /// Exact text anchor in document micrometres.
+        position: DrawingPoint,
+    },
+    /// Exact cable depiction and its complete evaluated document-space geometry.
+    Cable {
+        /// Exact captured depiction.
+        link: SymbolCableLink,
+        /// Complete evaluated geometry for renderer-independent preview.
+        points: Vec<DrawingPoint>,
+    },
     /// Complete selected device representation.
     Symbol(SymbolRepresentation),
     /// Picture placement with its exact dimensions and content.
@@ -100,10 +114,45 @@ pub fn preview_layout(
             );
         }
     }
+    represented.extend(
+        candidate
+            .symbol_cable_links()
+            .filter(|l| {
+                l.view == view
+                    && (selection.contains(&ObjectRef::Symbol(l.a))
+                        || selection.contains(&ObjectRef::Symbol(l.b)))
+            })
+            .map(|l| ObjectRef::Cable(l.cable)),
+    );
+    for owner in candidate.object_label_owners() {
+        if (represented.contains(&owner.target())
+            || candidate.object_label_carried(owner, &selection))
+            && candidate.object_label_position(owner).is_ok()
+        {
+            represented.insert(ObjectRef::ObjectLabel(owner));
+        }
+    }
     let drawing = candidate.drawing();
     let objects = represented
         .into_iter()
         .map(|target| match target {
+            ObjectRef::ObjectLabel(owner) => PreviewObject::ObjectLabel {
+                owner,
+                position: candidate
+                    .object_label_position(owner)
+                    .expect("validated label position"),
+            },
+            ObjectRef::Cable(id) => {
+                let link = candidate
+                    .symbol_cable_link(view, id)
+                    .expect("affected cable");
+                PreviewObject::Cable {
+                    link: link.clone(),
+                    points: candidate
+                        .symbol_cable_points(link)
+                        .expect("validated cable path"),
+                }
+            }
             ObjectRef::Symbol(id) => PreviewObject::Symbol(
                 candidate
                     .symbol_representation(id)

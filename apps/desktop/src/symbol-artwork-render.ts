@@ -1,5 +1,7 @@
+import { roundedOutline } from './shared/drawing/rounded-rectangle';
 /** Retained artwork rendering shared by sheets, symbol editors and library previews. */
-import type { SymbolArtwork } from './bridge/types';
+import { linePattern } from './shared/drawing/line-pattern';
+import type { SymbolArtwork, LinePattern } from './bridge/types';
 import { textAppearance, textAnchorBaseline } from './text-appearance';
 import { renderText } from './text';
 const ns = 'http://www.w3.org/2000/svg';
@@ -10,16 +12,19 @@ export function renderSymbolArtwork(
   y: number,
   colour: string,
   width: number,
+  pattern?: LinePattern,
 ) {
   for (const item of artwork) {
     const s = item.shape;
     let node: SVGElement;
     if (s.kind === 'path') {
-      const p = document.createElementNS(ns, 'polyline');
-      p.setAttribute(
-        'points',
-        s.points.map(([a, b]) => `${x + Number(a) / 1000},${y + Number(b) / 1000}`).join(' '),
-      );
+      const points = s.points.map(([a, b]): [number, number] => [
+        x + Number(a) / 1000,
+        y + Number(b) / 1000,
+      ]);
+      const rounded = roundedOutline(points, item.corner_radii);
+      const p = document.createElementNS(ns, rounded ? 'path' : 'polyline');
+      p.setAttribute(rounded ? 'd' : 'points', rounded ?? points.map((p) => p.join(',')).join(' '));
       node = p;
     } else if (s.kind === 'ellipse') {
       const e = document.createElementNS(ns, 'ellipse');
@@ -61,6 +66,8 @@ export function renderSymbolArtwork(
       node.setAttribute('fill', 'none');
       node.setAttribute('stroke', colour);
       node.setAttribute('stroke-width', String(width));
+      for (const [key, value] of Object.entries(linePattern(item.line_pattern ?? pattern, width)))
+        node.setAttribute(key, value);
       node.setAttribute('stroke-linejoin', 'round');
     } else node.classList.add('symbol-artwork-text');
     group.append(node);

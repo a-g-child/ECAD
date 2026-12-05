@@ -108,6 +108,44 @@ export function registerDrawingGrid({ page, until, replaceProject, baseline, pro
     await p.close();
     await replaceProject(original);
   });
+  test('Grid intensity independently adjusts major and minor dots and lines and survives reload', async () => {
+    const p = await page({ electrical: false });
+    const dialog = settings(p);
+    const major = dialog.getByRole('slider', { name: 'Major intensity' });
+    const minor = dialog.getByRole('slider', { name: 'Minor intensity' });
+    for (const style of ['Dots', 'Lines']) {
+      await toggle(p).click({ button: 'right' });
+      assert.equal(await major.inputValue(), style === 'Dots' ? '50' : '100');
+      assert.equal(await minor.inputValue(), style === 'Dots' ? '50' : '0');
+      await dialog.getByRole('radio', { name: style, exact: true }).check();
+      await major.press(style === 'Dots' ? 'End' : 'Home');
+      await minor.press(style === 'Dots' ? 'Home' : 'End');
+      await dialog.getByRole('button', { name: 'Apply grid settings' }).click();
+      const dots = style === 'Dots';
+      const marks = p.locator(
+        'svg.drawing [data-drawing-grid] pattern ' + (dots ? 'circle' : 'path'),
+      );
+      const alpha = (mark) =>
+        mark.evaluate((node) => {
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.fillStyle = getComputedStyle(node)[node.tagName === 'circle' ? 'fill' : 'stroke'];
+          ctx.fillRect(0, 0, 1, 1);
+          return ctx.getImageData(0, 0, 1, 1).data[3];
+        });
+      assert.equal(await alpha(marks.first()), dots ? 255 : 0);
+      assert.equal(await alpha(marks.nth(1)), dots ? 0 : 255);
+      await p.reload();
+      await p.locator('svg.drawing [data-drawing-grid]').waitFor();
+    }
+    await toggle(p).click({ button: 'right' });
+    assert.equal(await major.inputValue(), '0');
+    assert.equal(await minor.inputValue(), '100');
+    await major.press('End');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await toggle(p).click({ button: 'right' });
+    assert.equal(await major.inputValue(), '0');
+    await p.close();
+  });
   test('Drawing grid spacing controls pointer placement while visibility and snap enablement stay independent', async () => {
     const original = JSON.parse(await readFile(project(), 'utf8'));
     await replaceProject(structuredClone(baseline()));

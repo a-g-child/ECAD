@@ -114,6 +114,9 @@ impl Project {
             .cables
             .retain(|id, _| !owned.contains(&OwnedObject::Cable(*id)));
         candidate
+            .connector_cables
+            .retain(|_, (id, _)| !owned.contains(&OwnedObject::Cable(*id)));
+        candidate
             .conductor_cables
             .retain(|_, id| !owned.contains(&OwnedObject::Cable(*id)));
         candidate

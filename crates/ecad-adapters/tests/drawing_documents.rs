@@ -5,6 +5,7 @@ use ecad_domain::*;
 use serde_json::{Value, json};
 fn doc(id: u128, number: &str) -> ProjectDrawingDocument {
     ProjectDrawingDocument {
+        folders: Default::default(),
         id: DrawingDocumentId::new(id).unwrap(),
         number: number.into(),
         title: format!("Package {number}\nTitle"),
@@ -15,6 +16,7 @@ fn doc(id: u128, number: &str) -> ProjectDrawingDocument {
 fn sheet(id: u128) -> DrawingSheet {
     DrawingSheet {
         entries: Default::default(),
+        folder: String::new(),
         inherited_variant: None,
         kind: ecad_domain::SheetKind::Schematic,
         template: None,
@@ -295,4 +297,59 @@ fn noops_failed_batches_registered_actions_and_electrical_library_boundaries_pre
             DrawingDocumentError::ReusableDocumentsUnsupported
         )))
     ));
+}
+
+#[test]
+fn folder_metadata_roundtrips_without_reordering_and_requires_the_folder_schema() {
+    let mut project = setup();
+    let mut doc = project.drawing_documents()[0].clone();
+    doc.folders.insert("Spares".into());
+    project.replace_drawing_document(doc).unwrap();
+    let mut first = project.sheets()[0].clone();
+    first.folder = "Controls/Inputs".into();
+    project.replace_sheet(first).unwrap();
+
+    let saved = encode_project(&project).unwrap();
+    assert_eq!(decode_project(&saved).unwrap(), project);
+    let mut raw: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(raw["schema_version"], 43);
+    raw["schema_version"] = json!(42);
+    assert!(decode_project(&raw.to_string()).is_err());
+    raw["schema_version"] = json!(43);
+    raw["sheets"][0]["folder"] = json!("Controls//Inputs");
+    assert!(decode_project(&raw.to_string()).is_err());
+}
+
+#[test]
+fn three_point_arc_requires_v44_and_rejects_degenerate_geometry() {
+    let mut project = setup();
+    let id = PolylineId::new(123).unwrap();
+    project
+        .insert_drawing_polyline(DrawingPolyline {
+            arc: true,
+            ellipse: false,
+            id,
+            view: ViewId::new(1).unwrap(),
+            corner_radii: [0; 4],
+            appearance: Default::default(),
+            points: [(0, 0), (5000, 2000), (10000, 0)]
+                .map(|(x, y)| DrawingPoint { x, y })
+                .into(),
+        })
+        .unwrap();
+    let encoded = encode_project(&project).unwrap();
+    assert_eq!(decode_project(&encoded).unwrap(), project);
+    let mut raw: Value = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(raw["schema_version"], 44);
+    raw["schema_version"] = json!(43);
+    assert!(decode_project(&raw.to_string()).is_err());
+    raw["schema_version"] = json!(44);
+    let arc = raw["drawing"]["polylines"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|p| p["arc"] == true)
+        .unwrap();
+    arc["points_um"] = json!([[0, 0], [5, 5], [10, 10]]);
+    assert!(decode_project(&raw.to_string()).is_err());
 }

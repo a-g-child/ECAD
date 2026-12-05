@@ -1,3 +1,4 @@
+import { AutomaticPreview } from '../../shared/tools/automatic-preview';
 import type {
   PlacementContinuation,
   ContinuationCapture,
@@ -11,6 +12,7 @@ import type {
   ConnectionLabel,
 } from '../../bridge/connection-label-types';
 import { element } from '../../shared/controls/ui';
+import { dimension, readDimension, writeDimension } from '../../shared/controls/dimensions';
 import { dialogFrame } from '../../shared/controls/dialog-frame';
 import { send, inputId, errorText } from '../../bridge/transport';
 import { ConnectorProfileControls, field, options } from './connector-profile-controls';
@@ -29,7 +31,14 @@ export class ConnectionLabelTool {
   private profile = new ConnectorProfileControls(() => this.edited());
   private note = element('div', 'settings-form');
   private error = element('p', 'settings-error');
-  private previewButton = element('button', 'plain', 'Preview connection label edit');
+  private automatic = new AutomaticPreview(
+    (current) => this.preview(current),
+    (error) => {
+      this.token = null;
+      this.error.textContent = errorText(error);
+    },
+    () => this.controls(),
+  );
   private applyButton = element('button', 'plain', 'Apply connection label edit');
   private cancelButton = element('button', 'plain', 'Cancel');
   private anotherButton = element('button', 'plain', 'Place another');
@@ -71,6 +80,11 @@ export class ConnectionLabelTool {
       ['Schematic µm per source unit', this.unit],
     ] as const)
       field(fields, name, input);
+    dimension(
+      this.unit,
+      'Schematic µm per source unit',
+      this.unit.parentElement!.firstElementChild as HTMLElement,
+    );
     this.source.rows = 6;
     this.source.spellcheck = false;
     this.source.wrap = 'off';
@@ -94,7 +108,6 @@ export class ConnectionLabelTool {
     };
     for (const n of [this.name, this.count, this.source, this.unit])
       n.addEventListener('input', () => this.edited());
-    this.previewButton.onclick = () => void this.work(() => this.preview());
     this.applyButton.onclick = () => void this.work(() => this.commit());
     this.anotherButton.title =
       'Place this new label, then review another label for the same equipment.';
@@ -105,6 +118,8 @@ export class ConnectionLabelTool {
     this.cancelButton.onclick = () => void this.work(() => this.cancel());
     this.dialog.addEventListener('compositionstart', () => {
       this.composing = true;
+      this.token = null;
+      this.automatic.reset();
       this.controls();
     });
     this.dialog.addEventListener('compositionend', () => {
@@ -116,7 +131,7 @@ export class ConnectionLabelTool {
       if (!this.pending && !this.composing) void this.work(() => this.cancel());
     });
     const actions = element('div', 'settings-actions');
-    actions.append(this.previewButton, this.applyButton, this.anotherButton, this.cancelButton);
+    actions.append(this.applyButton, this.anotherButton, this.cancelButton);
     this.dialog.append(
       element('h2', '', 'Connection labels and profiles'),
       element(
@@ -139,6 +154,7 @@ export class ConnectionLabelTool {
     return this.row !== null;
   }
   begin(row: LabelReview) {
+    this.automatic.reset();
     this.capture = this.owner.continuation.capture();
     this.row = row;
     this.token = null;
@@ -158,7 +174,7 @@ export class ConnectionLabelTool {
     ]);
     this.name.value = '-X1';
     this.count.value = '7';
-    this.unit.value = '100';
+    writeDimension(this.unit, '100');
     this.source.value = '';
     this.label.bind(row);
     this.profile.bind(row);
@@ -175,7 +191,7 @@ export class ConnectionLabelTool {
         } else if (d.kind === 'profile') this.profile.bind(row, d.profile as ConnectorProfile);
         else if (d.kind === 'import') {
           this.source.value = String(d.text ?? '');
-          this.unit.value = String(d.micrometres_per_unit ?? '');
+          writeDimension(this.unit, String(d.micrometres_per_unit ?? ''));
         } else if (d.kind === 'device') {
           this.name.value = String(d.designation ?? '');
           this.count.value = String(d.contacts ?? '');
@@ -187,7 +203,8 @@ export class ConnectionLabelTool {
     }
     this.show();
     this.dialog.showModal();
-    this.controls();
+    if (!this.error.textContent) this.edited(false);
+    else this.controls();
     this.owner.controls();
   }
   private show() {
@@ -204,17 +221,19 @@ export class ConnectionLabelTool {
     this.token = null;
     this.note.replaceChildren();
     this.error.textContent = '';
+    if (this.row && !this.composing) this.automatic.refresh();
     this.controls();
   }
   private controls() {
+    this.dialog.setAttribute('aria-busy', String(this.automatic.busy));
     for (const n of this.dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
       'input,select,textarea,button',
     ))
-      n.disabled = this.pending || this.composing;
+      n.disabled = this.pending;
     for (const n of [this.operation, this.target, this.copy]) n.disabled ||= this.dirty;
-    this.applyButton.disabled ||= !this.token;
+    this.applyButton.disabled ||= this.composing || !this.token;
     this.anotherButton.hidden = this.operation.value !== 'label' || !!this.target.value;
-    this.anotherButton.disabled ||= !this.token || this.anotherButton.hidden;
+    this.anotherButton.disabled ||= this.composing || !this.token || this.anotherButton.hidden;
   }
   private profileScene(p: ConnectorProfile): LabelScene {
     return {
@@ -260,7 +279,7 @@ export class ConnectionLabelTool {
       `${b.x - 5} ${b.y - 5} ${Math.max(10, b.width + 10)} ${Math.max(10, b.height + 10)}`,
     );
   }
-  private async preview() {
+  private async preview(current: () => boolean) {
     if (!this.row) return;
     this.token = null;
     this.note.replaceChildren();
@@ -274,14 +293,18 @@ export class ConnectionLabelTool {
           : op === 'device'
             ? { kind: op, designation: this.name.value, contacts: this.count.value }
             : op === 'import'
-              ? { kind: op, text: this.source.value, micrometres_per_unit: this.unit.value }
+              ? {
+                  kind: op,
+                  text: this.source.value,
+                  micrometres_per_unit: readDimension(this.unit),
+                }
               : { kind: 'remove', id: this.target.value };
     const r = await send({
       type: 'connection_labels',
       request: { operation: 'preview', review, edit },
     });
     const row = r.connection_labels;
-    if (this.row?.review !== review || row?.review !== review) return;
+    if (!current() || this.row?.review !== review || row?.review !== review) return;
     this.token = row.token;
     this.note.replaceChildren(element('p', 'settings-note', row.summary ?? ''));
     for (const note of row.diagnostics) this.note.append(element('p', 'settings-note', note));
@@ -348,6 +371,8 @@ export class ConnectionLabelTool {
     }
   }
   private async cancel() {
+    this.automatic.reset();
+    await this.automatic.drain();
     if (!this.row) return;
     const r = await send({
       type: 'connection_labels',
@@ -387,12 +412,14 @@ export class ConnectionLabelTool {
           this.row,
           this.row.labels.find((l) => l.id === id),
         );
+        this.edited(false);
       }
     } catch (e) {
       this.owner.status(errorText(e), true);
     }
   }
   clear() {
+    this.automatic.reset();
     this.row = null;
     this.capture = null;
     this.token = null;

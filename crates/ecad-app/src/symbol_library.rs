@@ -22,6 +22,15 @@ pub trait VersionedSymbolLibraryStore {
     /// # Errors
     /// Reports missing/unreadable/invalid stores without exposing partial state.
     fn load_snapshot(&self) -> Result<SymbolLibrarySnapshot<Self::Version>, Self::Error>;
+    /// Persist an explicit whole-definition deletion under the same writer/version checks.
+    /// # Errors
+    /// All unrelated published revisions retain their history protection.
+    fn save_deletion(
+        &self,
+        catalog: &SymbolLibrary,
+        expected: Option<&Self::Version>,
+        definition: SymbolDefinitionId,
+    ) -> Result<Self::Version, Self::Error>;
     /// Save only against the observed version; None permits creation only. Implementations
     /// retain all published bodies and document writer coordination/durability guarantees.
     /// # Errors
@@ -110,6 +119,26 @@ impl<S: VersionedSymbolLibraryStore> SymbolPublisher<S> {
             }
         }
         self.persist(candidate)
+    }
+    /// Permanently delete a selected definition, optionally suppressing its installed preset.
+    /// # Errors
+    /// A stale observation or failed write preserves the complete previous catalogue.
+    pub fn delete_definition(
+        &mut self,
+        id: SymbolDefinitionId,
+        preset: bool,
+    ) -> Result<(), S::Error> {
+        let mut candidate = self.catalog.clone();
+        candidate.delete_definition(id);
+        if preset {
+            candidate.exclude_preset(id);
+        }
+        let version = self
+            .store
+            .save_deletion(&candidate, self.version.as_ref(), id)?;
+        self.catalog = candidate;
+        self.version = Some(version);
+        Ok(())
     }
     /// Explicitly reload the complete store. Failed reloads retain previous observations.
     /// # Errors

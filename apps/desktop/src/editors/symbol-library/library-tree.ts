@@ -1,4 +1,5 @@
-/** Searchable category → definition → exact revision tree, shared with list selection. */
+import type { BindCatalogueMenu } from '../../shared/controls/catalogue-item-menu';
+/** Searchable category → definition tree; exact revisions are selected in the inspector, shared with list selection. */
 import type { SymbolLibraryData, LibraryRevision } from '../../bridge/types';
 import { element } from '../../shared/controls/ui';
 import { treeIcon } from '../../shared/controls/tree-icon';
@@ -27,6 +28,7 @@ export function matches(data: SymbolLibraryData, row: LibraryRevision, search: s
     ...row.tags,
     categoryPath(data, row.category),
     ...row.body.pins.map((p) => p.label),
+    ...(data.assignments ?? []).filter((a) => a.symbol === row.body.key).map((a) => a.label),
     row.number ? `revision ${row.number}` : '',
   ]
     .join(' ')
@@ -60,6 +62,8 @@ export class LibraryTree {
   constructor(
     private scope: (scope: LibraryScope) => void,
     private select: (row: LibraryRevision) => void,
+    private bindMenu: BindCatalogueMenu<LibraryRevision>,
+    private assign?: (symbol: string, part: string) => void,
   ) {
     this.root.setAttribute('role', 'tree');
     this.root.setAttribute('aria-label', 'Symbol categories and revisions');
@@ -158,6 +162,7 @@ export class LibraryTree {
       ['project', 'In this project'],
       ['removed', 'Removed'],
     ]) {
+      if (source === 'removed' && !data.revisions.some((r) => r.removed)) continue;
       const rows = data.revisions.filter(
         (r) => inScope(data, r, { source }) && matches(data, r, search),
       );
@@ -177,30 +182,44 @@ export class LibraryTree {
                 Number(b.number ?? 0) - Number(a.number ?? 0) ||
                 a.body.key.localeCompare(b.body.key),
             );
-          const preferred = versions.find((r) => r.recommended) ?? versions[0];
-          const node = branch(
-            parent,
-            `${source}:${id}`,
-            preferred.body.name,
-            () => {
-              this.scope({ source, definition: id });
-              this.select(preferred);
-            },
-            'symbol',
+          const preferred =
+            versions.find((r) => rowKey(r) === selected) ??
+            versions.find((r) => r.recommended) ??
+            versions[0];
+          const assignments = (data.assignments ?? []).filter(
+            (a) => a.symbol === preferred.body.key,
           );
-          for (const r of versions) {
-            const b = leaf(
-              `${r.number ? `Revision ${r.number}` : `Saved revision ${r.body.key.slice(-6)}`}${r.recommended ? ' · Recommended' : ''}`,
-              'revision',
-              () => {
-                this.scope({ source, definition: r.definition });
-                this.select(r);
-              },
+          const choose = () => {
+            this.scope({ source, definition: id });
+            this.select(preferred);
+          };
+          if (assignments.length) {
+            const children = branch(
+              parent,
+              `${source}:${id}`,
+              preferred.body.name,
+              choose,
+              'symbol',
             );
-            b.dataset.revision = r.body.key;
-            b.dataset.treeKey = rowKey(r);
-            b.setAttribute('aria-selected', String(rowKey(r) === selected));
-            node.append(b);
+            this.bindMenu(children.previousElementSibling as HTMLElement, preferred);
+            for (const assignment of assignments) {
+              const item = leaf(
+                `${assignment.label}${assignment.default ? ' · Default' : ''}`,
+                'device',
+                () => this.assign?.(assignment.symbol, assignment.part),
+              );
+              item.dataset.treeKey = `${source}:${id}:${assignment.part}`;
+              children.append(item);
+            }
+          } else {
+            const item = leaf(preferred.body.name, 'symbol', choose);
+            item.dataset.treeKey = `${source}:${id}`;
+            this.bindMenu(item, preferred);
+            item.setAttribute(
+              'aria-selected',
+              String(versions.some((r) => rowKey(r) === selected)),
+            );
+            parent.append(item);
           }
         }
       };

@@ -5,9 +5,11 @@ import { pickRouteSection } from './editors/sheet/route-section-selection';
 import { keyOf } from './bridge/types';
 import { paintMarquee, marqueeTargets, type Point } from './marquee';
 export interface PointerPosition {
+  freeLabel?: string;
   suppressed?: boolean;
   artworkVertex?: number;
   rectangleGrip?: import('./shared/drawing/rectangle').Grip;
+  routeReference?: string;
   routeVertex?: number;
   routeEnd?: 'A' | 'B';
   x: string;
@@ -27,7 +29,7 @@ interface InputHost {
   box: () => number[];
   setBox: (box: number[]) => void;
   choose: (target: Target | null, add: boolean) => void;
-  selectSection: (target: Target, position: PointerPosition) => void;
+  selectSection: (target: Target, position: PointerPosition, add?: boolean) => void;
   selectMany: (targets: Target[], add: boolean) => void;
   startMove: (target: Target, position: PointerPosition) => Promise<DragPlacement | null>;
   movement: () => {
@@ -52,6 +54,7 @@ interface Gesture {
   routeVertex?: number;
   routeEnd?: 'A' | 'B';
   sectionClick: boolean;
+  altSection: boolean;
 }
 export class CanvasInput {
   private gesture: Gesture | null = null;
@@ -121,25 +124,28 @@ export class CanvasInput {
       row?.target.kind === 'route' &&
       e.button === 0 &&
       !e.shiftKey &&
+      !e.altKey &&
       (e.target as Element).closest('.hit-path')
     ) {
       const point = this.position(e.clientX, e.clientY);
       if (point) row = this.routeStrokeTarget(row, point);
     }
+    const altSection =
+      e.button === 0 &&
+      e.altKey &&
+      !e.shiftKey &&
+      (row?.target.kind === 'route' || (row?.target.kind === 'cable' && !!row.cable_symbols));
     const sectionClick =
       e.button === 0 &&
       !e.shiftKey &&
+      !e.altKey &&
       row?.target.kind === 'route' &&
       this.host.selected().size === 1 &&
       this.host.selected().has(keyOf(row.target));
     const routeEnd = (e.target as Element).closest<SVGElement>('[data-route-end]')?.dataset
       .routeEnd as 'A' | 'B' | undefined;
-    if (row && e.button === 0) {
-      if (
-        e.shiftKey ||
-        !this.host.selected().has(keyOf(row.target)) ||
-        (routeEnd && this.host.selected().size !== 1)
-      )
+    if (row && e.button === 0 && !altSection) {
+      if (e.shiftKey || !this.host.selected().has(keyOf(row.target)))
         this.host.choose(row.target, e.shiftKey);
     }
     this.gesture = {
@@ -168,6 +174,7 @@ export class CanvasInput {
       routeEnd,
       cancelled: false,
       sectionClick,
+      altSection,
     };
     this.host.svg.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -194,6 +201,7 @@ export class CanvasInput {
       ]);
     } else if (g.kind === 'marquee') this.drawMarquee(g.from, this.world(e.clientX, e.clientY));
     else if (!g.add && g.target && point) {
+      if (g.routeEnd) point.freeLabel = this.freeLabelUnder(e);
       if (!g.placement) {
         const start = this.position(g.x, g.y);
         if (!start) return;
@@ -223,14 +231,25 @@ export class CanvasInput {
       else this.host.choose(null, g.add);
     }
     const point = this.position(e.clientX, e.clientY, e.altKey);
+    if (!g.moved && g.altSection && g.target && point) {
+      this.host.selectSection(g.target, point, true);
+      return;
+    }
     if (!g.moved && !g.add && g.target?.kind === 'route' && this.host.selected().size > 1)
       this.host.choose(g.target, false);
     if (!g.moved && g.sectionClick && g.target && point) this.host.selectSection(g.target, point);
+    if (g.routeEnd && point) point.freeLabel = this.freeLabelUnder(e);
     if (g.placement)
       void g.placement.then((handle) => {
         if (g.cancelled || !point) handle?.cancel();
         else void handle?.finish(point);
       });
+  }
+  private freeLabelUnder(event: PointerEvent) {
+    // The SVG owns pointer capture while a wire end is being dragged.
+    return document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<SVGElement>('[data-free-label]')?.dataset.globalLabel;
   }
   /** Escape, pointer loss and focus loss drop gestures without a partial edit. */
   cancel(): boolean {

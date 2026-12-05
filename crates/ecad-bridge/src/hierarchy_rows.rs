@@ -254,6 +254,7 @@ pub(crate) struct SheetChoice {
 pub(crate) struct ReviewRow {
     pub review: String,
     pub token: Option<String>,
+    pub selected_object: Option<crate::dto::Target>,
     pub selected_sheet: Option<String>,
     pub new_subsystem: String,
     pub new_port: String,

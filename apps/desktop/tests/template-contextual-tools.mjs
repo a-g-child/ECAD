@@ -120,8 +120,10 @@ export function registerTemplateContextualTools({ page, button, until }) {
     await button(p, 'Drawing templates').click();
     await editor.waitFor();
     await editor
-      .getByRole('combobox', { name: 'Saved template variants', exact: true })
-      .selectOption({ label: 'Custom paper regression' });
+      .locator('[data-template-key]')
+      .filter({ hasText: 'Custom paper regression' })
+      .first()
+      .click();
     await editor.getByRole('button', { name: 'Open selected template', exact: true }).click();
     await ready();
     assert.equal(await choice('Paper family').inputValue(), 'Custom');

@@ -29,6 +29,14 @@ function decode(raw: string | null): Pins {
     )
       throw new Error('Saved ribbon preferences contain invalid or duplicate pins.');
   }
+  const electrical = p.groups['electrical.connections'] as string[] | undefined;
+  if (electrical?.includes('project.nets.edit')) {
+    p.groups['electrical.connections'] = [
+      ...new Set(
+        electrical.map((id) => (id === 'project.nets.edit' ? 'drawing.global_label.place' : id)),
+      ),
+    ];
+  }
   return p;
 }
 export class RibbonPreferences {

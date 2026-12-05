@@ -103,7 +103,9 @@ pub(crate) fn inspect(
                 .into_iter()
                 .collect::<Vec<_>>()
                 .join(", ");
-            let reason = if !p.read_only.is_empty() {
+            let reason = if id==PropertyId::DrawingText && p.applicable.iter().all(|t|matches!(t,ObjectRef::ObjectLabel(_))) {
+                "Text follows the owning object. Rename the object to change this label.".into()
+            } else if !p.read_only.is_empty() {
                 p.read_only
                     .values()
                     .map(|r| {
@@ -131,6 +133,9 @@ pub(crate) fn inspect(
                 .then(|| crate::text_geometry::axes(project, &selection))
                 .flatten();
             let mut choices = Vec::new();
+            if id == PropertyId::LinePattern {
+                choices.extend([("solid", "Solid"), ("dashed", "Dashed"), ("dotted", "Dotted"), ("dash_dot", "Dash-dot")].map(|(k,v)| (k.into(),v.into())));
+            }
             if id == PropertyId::DrawingStyle {
                 choices.push(("Default".into(), "Default".into()));
                 for style in project.drawing().styles() {
@@ -141,7 +146,15 @@ pub(crate) fn inspect(
                 }
             }
             PropertyRow {
+                coordinates: match &p.value {
+                    SelectionValue::Uniform(PropertyValue::Point(p)) => Some(vec![[p.x.to_string(),p.y.to_string()]]),
+                    SelectionValue::Uniform(PropertyValue::Points(points)) => Some(points.iter().map(|p|[p.x.to_string(),p.y.to_string()]).collect()),
+                    _ => None,
+                },
+                sampled_fillet: id == PropertyId::DrawingVertices && matches!(selection.as_slice(), [ObjectRef::Polyline(path)] if project.drawing().polyline(*path).and_then(crate::rectangle::sampled_fillet).is_some()),
+                arc: matches!(selection.as_slice(), [ObjectRef::Polyline(path)] if project.drawing().polyline(*path).is_some_and(|p| p.arc)) && id == PropertyId::DrawingVertices,
                 ellipse: matches!(selection.as_slice(), [ObjectRef::Polyline(id)] if project.drawing().polyline(*id).is_some_and(|p| p.ellipse)) && id == PropertyId::DrawingVertices,
+                corner_radii: match (id, selection.as_slice()) { (PropertyId::DrawingVertices,[ObjectRef::Polyline(id)]) => project.drawing().polyline(*id).and_then(|p|crate::rectangle::radii_row(p.corner_radii)), _ => None },
                 artwork_vertices: match (id,selection.as_slice(),&p.value) {
                     (PropertyId::DrawingVertices,[ObjectRef::Polyline(_)],SelectionValue::Uniform(PropertyValue::Points(points))) =>
                         Some(points.iter().map(|p|[p.x.to_string(),p.y.to_string()]).collect()),
@@ -197,12 +210,7 @@ pub(crate) fn edit(
         .map_err(|e| BridgeError::new("model", e))
 }
 fn parse_value(id: PropertyId, text: &str) -> Result<PropertyValue, BridgeError> {
-    let bad = || {
-        BridgeError::new(
-            "value",
-            "Use a valid value in integer micrometres, or #rrggbb for colour",
-        )
-    };
+    let bad = || BridgeError::new("value", "Enter a valid value, or use #rrggbb for a colour");
     let value = match id.descriptor().value_kind {
         PropertyValueKind::Boolean => PropertyValue::Boolean(text.parse().map_err(|_| bad())?),
         PropertyValueKind::Text => PropertyValue::Text(text.into()),
@@ -323,6 +331,23 @@ pub(crate) fn patch(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    if changes.len() == 1 && changes.get("convert_fillet").and_then(|v| v.as_deref()) == Some("arc")
+    {
+        if let [ObjectRef::Polyline(id)] = targets.as_slice()
+            && let Some(path) = project.drawing().polyline(*id)
+            && let Some(points) = crate::rectangle::sampled_fillet(path)
+        {
+            let mut arc = path.clone();
+            arc.arc = true;
+            arc.points = points.into();
+            return Ok(vec![Command::Drawing(DrawingCommand::ReplacePolyline(arc))]);
+        }
+        return Err(BridgeError::new(
+            "arc",
+            "Select one sampled circular fillet to convert.",
+        ));
+    }
+    let radii = changes.remove("corner_radii");
     let rectangular = changes.contains_key("rectangle_vertices");
     if let Some(data) = changes.remove(if rectangular {
         "rectangle_vertices"
@@ -335,7 +360,13 @@ pub(crate) fn patch(
                 "Finish the rectangle resize before editing properties",
             ));
         }
-        return crate::rectangle::edit_path(project, &targets, data, rectangular);
+        return crate::rectangle::edit_path(project, &targets, data, rectangular, radii);
+    }
+    if radii.is_some() {
+        return Err(BridgeError::new(
+            "rectangle",
+            "Select a rectangle outline to edit corner rounding",
+        ));
     }
     let geometry = crate::text_geometry::edits(project, &targets, &mut changes)?;
     let mut proposals = BTreeMap::new();
@@ -380,4 +411,15 @@ pub(crate) fn stroke(project: &Project, target: ObjectRef) -> (String, f64) {
         _ => 0.25,
     };
     (colour, width)
+}
+
+/// Resolved stroke pattern; text and other non-stroke rows remain continuous.
+pub(crate) fn line_pattern(project: &Project, target: ObjectRef) -> &'static str {
+    match project
+        .property(target, PropertyId::LinePattern)
+        .map(|v| v.value)
+    {
+        Ok(PropertyValue::Text(v)) => v.parse::<LinePattern>().unwrap_or_default().key(),
+        _ => "solid",
+    }
 }

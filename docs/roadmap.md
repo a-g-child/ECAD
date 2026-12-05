@@ -1,6 +1,6 @@
 # Delivery roadmap
 
-Current queue as of 2026-11-21. Ordering is a recommended completion sequence based on the working editor and original scope; it is not a promise that these features are implemented. The [capability checklist](implementation-checklist.md) owns status and verification, while linked contracts own detailed acceptance criteria. Update this queue rather than appending parallel roadmaps to feature documents.
+Current queue as of 2026-11-30. Ordering is a recommended completion sequence based on the working editor and original scope; it is not a promise that these features are implemented. The [capability checklist](implementation-checklist.md) owns status and verification, while linked contracts own detailed acceptance criteria. Update this queue rather than appending parallel roadmaps to feature documents.
 
 ## Shared precision drafting
 
@@ -63,6 +63,33 @@ context actions, physical destination choice, hover cross-highlighting and
 ambiguous picking remain follow-ups. These tasks
 refine UI3–UI5 and UI4 integration; they do not replace R7/R8 or the original
 controller/conveyor milestone.
+
+## Symbol/MFP assignment tidy-up
+
+The compact workflow in the [symbol/MFP assignment plan](symbol-mfp-assignment-plan.md) is implemented: fixed/selectable symbol, MFP library browsing and default automatic reference matching with optional Custom connections. Offline occurrence bindings and exact history are retained; default-part management sits in the symbol inspector. Requirements, source declarations and BOM/findings are outside this mapper. The [capability checklist](implementation-checklist.md) records verification and aggregate limits. MFP-associated label/pinout integration remains planned and must compose through the connector/cable identities below.
+
+## Connector and cable views
+
+First bounded runtime slice delivered, 2026-11-30. Normal symbol-library cable
+attachments, real connector groups, detailed existing-device representations and
+selection-only MFP assignment are covered in decision 0167. Authored cable bends,
+reusable pinout adoption and multi-port artwork remain follow-through. The
+[connector and cable contract](electrical-topology.md#connectors-and-cable-attachments)
+extends the existing overview/detail foundation to equipment ports and standalone
+connectors. Default mapping is core `1` → pin `1`, `2` → `2`, through unique exact
+references; custom wiring remains explicit.
+
+| Slice | Deliverable and acceptance |
+| --- | --- |
+| 1. Real connector groups | Stable groups of owned real terminals, connector-local references and equipment/standalone ownership. Add commands, pinned/reusable identity handling, offline storage and explicit unused-versus-unresolved intent. Verify two independently numbered ports on one device without duplicating terminals or BOM rows. |
+| 2. Cable attachments and mapping | Address an exact connector at each cable end. Validate membership, prepare default exact-reference maps, retain custom links and spare ends, and commit actual conductor attachments with exact undo. Reopening or renaming does not rematch accepted wiring. |
+| 3. Shared overview and detail workflow | Draw one cable to one collapsed connector, expose its individual contacts on another sheet, and edit the same attachments through the map or real pin wiring. Place existing objects, navigate to their detail representations and preserve identity through hide/delete/undo. |
+| 4. Reusable pinout integration | Associate captured pinout/label definitions with the appropriate MFP sources and explicitly apply them to existing connector/cable identities. Keep publication, project adoption, face geometry and any optional protocol checking separate. |
+
+The first user-facing completion target is the Ethernet example: one cable on the
+overview, its actual chosen core-to-pin wiring on a separate sheet, both representing
+the same objects. It must support both automatic matching and a saved custom map.
+This does not replace the remaining lifecycle, hierarchy or Git milestones.
 
 ## Follow-through within established editors
 

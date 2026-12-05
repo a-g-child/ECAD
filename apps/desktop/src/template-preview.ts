@@ -21,7 +21,7 @@ export class TemplatePreview {
   locked = false;
   onRender: () => void = () => {};
   private box = [-10, -10, 317, 230];
-  constructor(readonly properties: () => void) {
+  constructor(readonly objectMenu: (event: MouseEvent) => void) {
     this.svg.classList.add('template-preview');
     this.svg.setAttribute('role', 'img');
     this.svg.setAttribute('aria-label', 'Template paper preview');
@@ -124,6 +124,7 @@ export class TemplatePreview {
 
 /** Read-only paper projection shared by the editor and saved-template chooser. */
 export function renderTemplatePaper(svg: SVGSVGElement, model: TemplateVariant) {
+  svg.classList.add('drawing-sheet-display');
   svg.replaceChildren();
   const [w, h, l, r, t, b] = model.paper.map((v) => Number(v) / 1000);
   const rect = document.createElementNS(ns, 'rect');

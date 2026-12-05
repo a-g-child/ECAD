@@ -1,3 +1,4 @@
+import type { BindCatalogueMenu } from '../../shared/controls/catalogue-item-menu';
 /** A configurable results grid. Selection always targets a concrete cable save. */
 import { element } from '../../shared/controls/ui';
 import type { CableCategory, LibraryCable } from '../../bridge/cable-library-types';
@@ -48,6 +49,7 @@ export class CableResults {
   constructor(
     search: HTMLInputElement,
     private select: (row: LibraryCable) => boolean,
+    private bindMenu: BindCatalogueMenu<LibraryCable>,
   ) {
     const table = element('table', 'cable-library-table');
     table.setAttribute('aria-label', 'Cable types');
@@ -63,7 +65,7 @@ export class CableResults {
     table.append(this.body);
     const toolbar = element('div', 'cable-results-heading');
     toolbar.append(this.heading, search, this.grid.tools);
-    this.root.append(toolbar, table, this.empty);
+    this.root.append(toolbar, this.grid.filterBar, table, this.empty);
   }
   update(rows: LibraryCable[], categories: CableCategory[], catalogue: LibraryCable[]) {
     this.rows = rows;
@@ -91,6 +93,9 @@ export class CableResults {
     }
     this.render();
   }
+  controls(composing: boolean) {
+    this.grid.controls(composing);
+  }
   highlight(definition?: string) {
     this.selection = definition;
     for (const row of this.body.rows)
@@ -115,16 +120,21 @@ export class CableResults {
         );
       });
     this.grid.markSort();
+    const focused = this.body.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.resultKey
+      : undefined;
     this.body.replaceChildren(
       ...sorted.map((row) => {
         const tr = element('tr');
         tr.dataset.cableDefinition = row.definition;
         tr.dataset.cableKey = row.key;
+        this.bindMenu(tr, row);
         this.grid.bindResult(tr, row.definition, () => this.select(row));
         for (const key of this.grid.visible) {
           const cell = tr.insertCell();
           if (key === 'Cable type') {
             const name = element('button', 'plain', row.name);
+            name.dataset.resultKey = row.key;
             name.title = [row.description, row.tags.join(', ')].filter(Boolean).join('\n');
             cell.append(name);
           } else cell.textContent = value(row, key);
@@ -132,6 +142,10 @@ export class CableResults {
         return tr;
       }),
     );
+    if (focused)
+      this.body
+        .querySelector<HTMLElement>(`[data-result-key="${CSS.escape(focused)}"]`)
+        ?.focus({ preventScroll: true });
     this.heading.textContent = `${sorted.length} cable type${sorted.length === 1 ? '' : 's'}`;
     this.empty.hidden = !!sorted.length;
     this.highlight(this.selection);

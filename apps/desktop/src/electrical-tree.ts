@@ -10,6 +10,7 @@ export function renderElectricalTree(
   choose: (target: Target, add: boolean) => void,
   opened: Map<string, boolean>,
   menu: (event: MouseEvent, target: Target) => void,
+  manageNets: () => void,
 ) {
   const selected = new Set(selection.map(keyOf));
   container.replaceChildren();
@@ -64,6 +65,21 @@ export function renderElectricalTree(
     for (const child of descendants) details.append(render(child, depth + 1));
     return details;
   };
+  const nets = element('details', 'tree-branch');
+  nets.dataset.node = 'global-labels';
+  nets.open = opened.get('global-labels') ?? true;
+  const summary = element('summary', '', 'Global labels');
+  const manage = element('button', 'tree-item', 'Manage named nets…');
+  manage.dataset.action = 'project.nets.edit';
+  manage.onclick = manageNets;
+  nets.append(summary, manage);
+  for (const [id, name] of snapshot.named_nets) {
+    const item = element('div', 'tree-item');
+    item.dataset.net = id;
+    item.append(treeIcon('label'), element('span', 'tree-label', name));
+    nets.append(item);
+  }
+  container.append(nets);
   const roots = children.get('root') ?? [];
   for (const [label, filter] of [
     ['FUNCTIONAL STRUCTURE', (r: (typeof roots)[number]) => r.target.kind !== 'view'],

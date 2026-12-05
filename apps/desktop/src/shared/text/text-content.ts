@@ -4,6 +4,7 @@ import type { TemplateRun, SheetField } from '../../bridge/types';
 import { element } from '../controls/ui';
 import { textEditor } from '../../text';
 import { formatTemplateText, parseTemplateText } from './template-text-codec';
+import { variablePills } from './variable-pills';
 import { TemplateVariablePicker } from './template-variable-picker';
 export class TextContentEditor {
   readonly runFields = element('div', 'template-run-fields text-content');
@@ -43,18 +44,21 @@ export class TextContentEditor {
       text,
       'Multiline text with {{field}} variables. Right-click or use Insert variable.',
     );
-    text.value = options.literal ? runs.map((run) => run.value).join('') : formatTemplateText(runs);
+    text.value = formatTemplateText(runs);
     const initialText = text.value;
     const initialRuns = structuredClone(runs);
     const insert = element('button', 'plain', 'Insert variable');
     insert.type = 'button';
     const label = element('label', 'template-text-label');
-    label.append(element('span', '', options.label ?? 'Text and variables'), text);
+    const picker = new TemplateVariablePicker(options.fields);
+    label.append(
+      element('span', '', options.label ?? 'Text and variables'),
+      variablePills(text, picker.labels),
+    );
     const toolbar = element('div', 'template-text-toolbar');
     toolbar.append(insert);
     const error = element('div', 'variable-error');
     error.setAttribute('role', 'alert');
-    const picker = new TemplateVariablePicker(options.fields);
     let composing = false;
     text.addEventListener('compositionstart', () => {
       composing = true;
@@ -65,11 +69,7 @@ export class TextContentEditor {
     text.addEventListener('input', () => {
       // An unchanged editor must not normalize legacy run boundaries or empty literal runs.
       const next =
-        text.value === initialText
-          ? structuredClone(initialRuns)
-          : options.literal
-            ? [{ kind: 'literal' as const, value: text.value }]
-            : parseTemplateText(text.value);
+        text.value === initialText ? structuredClone(initialRuns) : parseTemplateText(text.value);
       runs.splice(0, runs.length, ...next);
       error.textContent = '';
       changed();
@@ -90,15 +90,14 @@ export class TextContentEditor {
       });
     };
     insert.addEventListener('click', open);
-    if (!options.literal)
-      text.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        open();
-      });
+    text.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      open();
+    });
     controlHelp(text, 'Variables use {{field}}. Use \\{{ for literal braces.');
     controlHelp(insert, 'Choose a variable to insert at the caret or replace selected text.');
     this.runFields.append(label);
-    if (!options.literal) this.runFields.append(toolbar, error, picker.dialog);
+    this.runFields.append(toolbar, error, picker.dialog);
   }
 }
